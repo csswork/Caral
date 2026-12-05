@@ -93,7 +93,7 @@ struct HomeView: View {
     }
 }
 
-/// 大号连接按钮：未连接为石墨圆盘，连接后变为青柠实心并带呼吸光环。
+/// 大号连接按钮：未连接为墨色圆盘，连接后变为薰衣草紫实心并带呼吸光环。
 struct PowerButton: View {
     @Environment(AppModel.self) private var model
     @State private var hovering = false
@@ -115,11 +115,11 @@ struct PowerButton: View {
                 }
                 Circle()
                     .fill(on
-                        ? AnyShapeStyle(LinearGradient(colors: [Color(nsColor: NSColor(hex: 0xD8FF5C)), Theme.lime], startPoint: .top, endPoint: .bottom))
+                        ? AnyShapeStyle(LinearGradient(colors: [Theme.accentTop, Theme.accent], startPoint: .top, endPoint: .bottom))
                         : AnyShapeStyle(Theme.inset))
                     .overlay(Circle().strokeBorder(on ? Color.white.opacity(0.35) : Theme.strokeStrong, lineWidth: 1))
                     .padding(10)
-                    .shadow(color: on ? Theme.lime.opacity(0.35) : .clear, radius: hovering ? 26 : 18, y: 4)
+                    .shadow(color: on ? Theme.accent.opacity(0.4) : .clear, radius: hovering ? 26 : 18, y: 4)
                 VStack(spacing: 9) {
                     if model.busy {
                         ProgressView().controlSize(.regular).tint(on ? Theme.onAccent : Theme.text2)
@@ -129,7 +129,7 @@ struct PowerButton: View {
                     }
                     Text(model.busy ? (on ? L("home.disconnecting") : L("home.connecting")) : (on ? L("home.tap_disconnect") : L("home.tap_connect")))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(on ? Theme.onAccent.opacity(0.7) : Theme.text2)
+                        .foregroundStyle(on ? Theme.onAccent.opacity(0.85) : Theme.text2)
                 }
             }
             .frame(width: 168, height: 168)

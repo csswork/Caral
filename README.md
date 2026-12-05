@@ -13,7 +13,7 @@
 | `crates/caral-ffi` | UniFFI 导出给原生界面（错误以"错误码 + 参数"返回，便于多语言） |
 | `crates/caral-helper` | 虚拟网卡特权助手：以 root 运行内核，只转发白名单内的控制请求 |
 | `apps/macos` | SwiftUI 主窗口 + 菜单栏；亮/暗/跟随系统；语言包在 `Sources/Caral/i18n/*.json` |
-| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`icon/main.swift`（生成狞猫图标，几何与 App 内标志共用） |
+| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`icon/make-icon.swift`（由 `apps/macos/Assets/AppIcon-source.png` 生成 App 图标、App 内标志与菜单栏图标） |
 
 ## 开发
 

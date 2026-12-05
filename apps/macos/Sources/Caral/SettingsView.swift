@@ -162,12 +162,12 @@ private struct AppearanceTile: View {
 
     @ViewBuilder private var preview: some View {
         switch pref {
-        case .light: mini(bg: 0xF3F4F0, card: 0xFFFFFF, line: 0xDCDDD7)
-        case .dark: mini(bg: 0x101113, card: 0x1C1D21, line: 0x2F3136)
+        case .light: mini(bg: 0xF6F5FA, card: 0xFFFFFF, line: 0xDEDBE8)
+        case .dark: mini(bg: 0x121118, card: 0x201F29, line: 0x34323F)
         case .system:
             HStack(spacing: 0) {
-                mini(bg: 0xF3F4F0, card: 0xFFFFFF, line: 0xDCDDD7)
-                mini(bg: 0x101113, card: 0x1C1D21, line: 0x2F3136)
+                mini(bg: 0xF6F5FA, card: 0xFFFFFF, line: 0xDEDBE8)
+                mini(bg: 0x121118, card: 0x201F29, line: 0x34323F)
             }
         }
     }
@@ -176,7 +176,7 @@ private struct AppearanceTile: View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: NSColor(hex: bg))
             VStack(alignment: .leading, spacing: 5) {
-                RoundedRectangle(cornerRadius: 3).fill(Theme.lime).frame(width: 18, height: 6)
+                RoundedRectangle(cornerRadius: 3).fill(Theme.brand).frame(width: 18, height: 6)
                 RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: NSColor(hex: card))).frame(height: 18)
                 RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: NSColor(hex: line))).frame(width: 40, height: 4)
             }

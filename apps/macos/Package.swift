@@ -22,8 +22,8 @@ let package = Package(
             name: "Caral",
             dependencies: ["CaralCore"],
             path: "Sources/Caral",
-            // 语言包：每种语言一个 JSON，新增语言只需加文件
-            resources: [.copy("i18n")]
+            // 语言包：每种语言一个 JSON，新增语言只需加文件；Brand：标志与菜单栏图标（scripts/icon/make-icon.swift 生成）
+            resources: [.copy("i18n"), .copy("Brand")]
         ),
     ],
     swiftLanguageModes: [.v5]

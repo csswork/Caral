@@ -7,3 +7,5 @@
 /apps/macos/.build
 /apps/macos/CaralFFI.xcframework
 /apps/macos/Sources/CaralCore/CaralFFI.swift
+# 本地临时目录（含生图预览与本地 API 密钥，绝不提交）
+/tmp

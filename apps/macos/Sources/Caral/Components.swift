@@ -24,64 +24,45 @@ private struct PointerModifier: ViewModifier {
 
 // MARK: - 品牌
 
-/// 狞猫脸图形（与 App 图标同一份几何）：剪影 + 半透明内耳 + 镂空五官。
-struct CaracalShape: Shape {
-    enum Part { case silhouette, innerEars, cutouts }
-    var part: Part = .silhouette
+/// 品牌图片（由 scripts/icon/make-icon.swift 从图标原稿生成，放在 Sources/Caral/Brand/）。
+enum Brand {
+    /// 打包后的 App：Contents/Resources/Caral_Caral.bundle；开发时由 SwiftPM 的 Bundle.module 提供
+    private static let bundle: Bundle = {
+        if let url = Bundle.main.url(forResource: "Caral_Caral", withExtension: "bundle"), let b = Bundle(url: url) { return b }
+        return Bundle.module
+    }()
 
-    func path(in rect: CGRect) -> Path {
-        switch part {
-        case .silhouette: Path(CaracalGeometry.silhouette(in: rect))
-        case .innerEars: Path(CaracalGeometry.innerEars(in: rect))
-        case .cutouts: Path(CaracalGeometry.cutouts(in: rect))
-        }
+    static func image(_ name: String) -> NSImage? {
+        bundle.url(forResource: name, withExtension: "png", subdirectory: "Brand").flatMap(NSImage.init(contentsOf:))
     }
+
+    static let logo = image("logo")
+    static let menubar = image("menubar")
 }
 
-/// 青柠渐变猫脸，五官处透出下层背景。
-struct CaracalMark: View {
-    var body: some View {
-        ZStack {
-            CaracalShape().fill(LinearGradient(
-                colors: [Color(nsColor: NSColor(hex: 0xE6FF8A)), Color(nsColor: NSColor(hex: 0xC6F432)), Color(nsColor: NSColor(hex: 0x8FC21A))],
-                startPoint: .top, endPoint: .bottom
-            ))
-            CaracalShape(part: .innerEars).fill(.black.opacity(0.45)).blendMode(.destinationOut)
-            CaracalShape(part: .cutouts).fill(.black).blendMode(.destinationOut)
-        }
-        .compositingGroup()
-    }
-}
-
-/// 品牌标识：与 App 图标一致的石墨圆角方块 + 狞猫脸。
+/// 品牌标识：与 App 图标相同的紫色圆角方块 + 狞猫侧脸。
 struct LogoMark: View {
     var size: CGFloat = 28
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-            .fill(LinearGradient(
-                colors: [Color(nsColor: NSColor(hex: 0x26282C)), Color(nsColor: NSColor(hex: 0x0E0F11))],
-                startPoint: .top, endPoint: .bottom
-            ))
-            .frame(width: size, height: size)
-            .overlay(CaracalMark().padding(size * 0.12))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
-            .accessibilityHidden(true)
+        Group {
+            if let logo = Brand.logo {
+                Image(nsImage: logo).resizable().interpolation(.high)
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).fill(Theme.accent)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
-/// 菜单栏图标（模板图，自动适配菜单栏深浅色）：已连接为实心猫脸，未连接为半透明。
+/// 菜单栏图标（模板图，自动适配菜单栏深浅色）：已连接为实心剪影，未连接为半透明。
 enum MenuBarIcon {
     static func image(connected: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
-        let img = NSImage(size: size, flipped: true) { r in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setFillColor(NSColor.black.withAlphaComponent(connected ? 1 : 0.55).cgColor)
-            ctx.addPath(CaracalGeometry.silhouette(in: r.insetBy(dx: 0.5, dy: 0.5)))
-            ctx.fillPath()
-            ctx.setBlendMode(.clear)
-            ctx.addPath(CaracalGeometry.cutouts(in: r.insetBy(dx: 0.5, dy: 0.5)))
-            ctx.fillPath()
+        let img = NSImage(size: size, flipped: false) { r in
+            Brand.menubar?.draw(in: r, from: .zero, operation: .sourceOver, fraction: connected ? 1 : 0.55)
             return true
         }
         img.isTemplate = true
@@ -106,7 +87,7 @@ struct Card<Content: View>: View {
     }
 }
 
-/// 可点击卡片：悬停时表面提亮、描边加深；选中时为青柠描边与浅底。
+/// 可点击卡片：悬停时表面提亮、描边加深；选中时为紫色描边与浅底。
 struct CardButtonStyle: ButtonStyle {
     var selected = false
     var radius: CGFloat = Theme.radiusLarge
@@ -205,7 +186,7 @@ struct MetaLine: View {
 
 // MARK: - 按钮
 
-/// 主按钮：青柠胶囊 + 深色字。
+/// 主按钮：紫色胶囊。
 struct PrimaryButtonStyle: ButtonStyle {
     var large = false
 
@@ -428,7 +409,7 @@ struct SectionLabel: View {
     }
 }
 
-/// 状态圆点：连接时为带光晕的青柠点。
+/// 状态圆点：连接时为带光晕的紫色点。
 struct StatusDot: View {
     let on: Bool
     var size: CGFloat = 7
@@ -569,7 +550,7 @@ struct Sparkline: View {
     }
 }
 
-/// 选中标记：选中为青柠实心圆 + 对勾，未选中为空心圆。
+/// 选中标记：选中为紫色实心圆 + 对勾，未选中为空心圆。
 struct SelectionMark: View {
     let selected: Bool
     var size: CGFloat = 18

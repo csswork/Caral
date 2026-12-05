@@ -33,6 +33,14 @@ echo "==> 3/5 打包 xcframework"
 rm -rf "$XCF"
 xcodebuild -create-xcframework -library target/release/libcaral_ffi.a -headers "$GEN/include" -output "$XCF" >/dev/null
 
+# 图标：原稿或生成脚本更新后，重新生成 App 图标与 App 内的标志、菜单栏图标（后两者打进资源包，须在编译前生成）
+ICON_SRC="$APP_DIR/Assets/AppIcon-source.png"
+if [ ! -f "$APP_DIR/Assets/AppIcon.icns" ] || [ "$ICON_SRC" -nt "$APP_DIR/Assets/AppIcon.icns" ] || [ "$ROOT/scripts/icon/make-icon.swift" -nt "$APP_DIR/Assets/AppIcon.icns" ]; then
+  mkdir -p "$ROOT/build"
+  swiftc -O "$ROOT/scripts/icon/make-icon.swift" -o "$ROOT/build/make-icon"
+  "$ROOT/build/make-icon" "$ICON_SRC" "$APP_DIR"
+fi
+
 echo "==> 4/5 编译 SwiftUI 界面"
 (cd "$APP_DIR" && swift build -c release)
 BIN="$(cd "$APP_DIR" && swift build -c release --show-bin-path)/Caral"
@@ -44,13 +52,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Caral"
 # 语言包（SwiftPM 资源包）、图标、虚拟网卡助手
 cp -R "$(dirname "$BIN")/Caral_Caral.bundle" "$APP/Contents/Resources/"
-# 图标：猫脸几何与 App 内标志共用 CaracalGeometry.swift，几何或生成脚本更新后重新生成
-GEOM="$APP_DIR/Sources/Caral/CaracalGeometry.swift"
-if [ ! -f "$APP_DIR/Assets/AppIcon.icns" ] || [ "$GEOM" -nt "$APP_DIR/Assets/AppIcon.icns" ] || [ "$ROOT/scripts/icon/main.swift" -nt "$APP_DIR/Assets/AppIcon.icns" ]; then
-  mkdir -p "$ROOT/build"
-  swiftc -O "$ROOT/scripts/icon/main.swift" "$GEOM" -o "$ROOT/build/make-icon"
-  "$ROOT/build/make-icon" "$APP_DIR/Assets/AppIcon.icns"
-fi
 cp "$APP_DIR/Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp target/release/caral-helper "$APP/Contents/Resources/caral-helper"
 cp "$ROOT/vendor/mihomo/mihomo" "$APP/Contents/Resources/mihomo"

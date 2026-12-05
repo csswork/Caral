@@ -23,45 +23,50 @@ extension Color {
     }
 }
 
-/// 设计规范：石墨 + 青柠。浅色与深色两套色板（正文对比度 ≥ 4.5:1）。
-/// 青柠只用于「连接 / 选中 / 主操作」，其余层级靠石墨灰阶区分；卡片低对比、细描边、几乎无阴影。
+/// 设计规范：夜紫 + 奶油。浅色与深色两套色板（正文对比度 ≥ 4.5:1）。
+/// 薰衣草紫只用于「连接 / 选中 / 主操作」；延迟等状态用薄荷 / 蜜桃 / 玫瑰三色；卡片低对比、细描边、几乎无阴影。
 enum Theme {
-    // 背景与表面
-    static let bg = Color.adaptive(0xF3F4F0, 0x101113)
-    static let sidebar = Color.adaptive(0xEAEBE6, 0x0B0C0D)
-    static let surface = Color.adaptive(0xFFFFFF, 0x17181B)
-    static let surfaceHover = Color.adaptive(0xFAFAF7, 0x1C1D21)
-    static let inset = Color.adaptive(0xEDEEE9, 0x222327)
-    static let insetStrong = Color.adaptive(0xE2E3DD, 0x2C2E33)
-    static let stroke = Color.adaptive(0x15160F, 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.07)
-    static let strokeStrong = Color.adaptive(0x15160F, 0xFFFFFF, lightAlpha: 0.16, darkAlpha: 0.14)
-    static let shadow = Color.adaptive(0x15160F, 0x000000, lightAlpha: 0.06, darkAlpha: 0.4)
+    // 背景与表面（带一点紫调的墨色 / 奶油白）
+    static let bg = Color.adaptive(0xF6F5FA, 0x121118)
+    static let sidebar = Color.adaptive(0xECEAF4, 0x0D0C12)
+    static let surface = Color.adaptive(0xFFFFFF, 0x1A1922)
+    static let surfaceHover = Color.adaptive(0xFBFAFE, 0x201F29)
+    static let inset = Color.adaptive(0xEFEDF6, 0x262530)
+    static let insetStrong = Color.adaptive(0xE4E1EF, 0x302F3B)
+    static let stroke = Color.adaptive(0x1A1630, 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.07)
+    static let strokeStrong = Color.adaptive(0x1A1630, 0xFFFFFF, lightAlpha: 0.16, darkAlpha: 0.14)
+    static let shadow = Color.adaptive(0x1A1630, 0x000000, lightAlpha: 0.06, darkAlpha: 0.4)
 
     // 文字
-    static let text = Color.adaptive(0x141512, 0xF1F2EE)
-    static let text2 = Color.adaptive(0x4F524B, 0xA9ACA4)
-    static let text3 = Color.adaptive(0x686B64, 0x878A83)
+    static let text = Color.adaptive(0x17151F, 0xF3F1FA)
+    static let text2 = Color.adaptive(0x524E62, 0xADA9BC)
+    static let text3 = Color.adaptive(0x6B677A, 0x8C889C)
 
-    // 青柠：accent 用于填充（开关、进度、图标），accentText 用于文字（满足对比度），onAccent 为青柠上的文字
-    static let accent = Color.adaptive(0xA6DB1F, 0xC6F432)
-    static let accentText = Color.adaptive(0x4A7400, 0xC6F432)
-    static let accentSoft = Color.adaptive(0xA6DB1F, 0xC6F432, lightAlpha: 0.18, darkAlpha: 0.11)
-    static let accentLine = Color.adaptive(0x7FB000, 0xC6F432, lightAlpha: 0.55, darkAlpha: 0.45)
-    static let lime = Color(nsColor: NSColor(hex: 0xC6F432))
-    static let onAccent = Color(nsColor: NSColor(hex: 0x12130F))
+    // 薰衣草紫：accent 用于填充，accentText 用于文字，onAccent 为紫色填充上的文字 / 图标
+    static let accent = Color.adaptive(0x7B6CF0, 0xA99BFF)
+    static let accentText = Color.adaptive(0x5848D4, 0xBDB2FF)
+    static let accentSoft = Color.adaptive(0x7B6CF0, 0xA99BFF, lightAlpha: 0.12, darkAlpha: 0.14)
+    static let accentLine = Color.adaptive(0x6D5CE8, 0xA99BFF, lightAlpha: 0.5, darkAlpha: 0.5)
+    static let accentTop = Color.adaptive(0x9D90FF, 0xCFC7FF)
+    static let brand = Color(nsColor: NSColor(hex: 0xA99BFF))
+    static let onAccent = Color.adaptive(0xFFFFFF, 0x17132B)
 
-    static let amber = Color.adaptive(0xA65A00, 0xFFB547)
-    static let amberSoft = Color.adaptive(0xF59E0B, 0xFFB547, lightAlpha: 0.14, darkAlpha: 0.12)
-    static let red = Color.adaptive(0xC23A26, 0xFF7A66)
-    static let redSoft = Color.adaptive(0xE5484D, 0xFF7A66, lightAlpha: 0.12, darkAlpha: 0.13)
+    // 状态色：薄荷（快 / 正常）、蜜桃（一般 / 上传）、玫瑰（慢 / 错误）
+    static let mint = Color.adaptive(0x12775A, 0x6EE7B7)
+    static let mintFill = Color.adaptive(0x2DBE8A, 0x6EE7B7)
+    static let mintSoft = Color.adaptive(0x2DBE8A, 0x6EE7B7, lightAlpha: 0.13, darkAlpha: 0.12)
+    static let amber = Color.adaptive(0xA8531A, 0xFFB38A)
+    static let amberSoft = Color.adaptive(0xF08A4B, 0xFFB38A, lightAlpha: 0.14, darkAlpha: 0.12)
+    static let red = Color.adaptive(0xC0344C, 0xFF8597)
+    static let redSoft = Color.adaptive(0xE5486A, 0xFF8597, lightAlpha: 0.12, darkAlpha: 0.13)
     static let blue = Color.adaptive(0x2F6FD6, 0x7CB7FF)
 
-    // 主按钮：青柠底 + 深色字（两种外观一致）
-    static let primary = lime
+    // 主按钮：浅色下深紫底白字，深色下浅紫底深字
+    static let primary = Color.adaptive(0x6D5CE8, 0xB4A8FF)
     static let onPrimary = onAccent
-    // 反色块：选中的导航项、分段指示器（深色下为近白，浅色下为石墨）
-    static let inverse = Color.adaptive(0x1A1B18, 0xF1F2EE)
-    static let onInverse = Color.adaptive(0xF7F8F4, 0x121310)
+    // 反色块：选中的导航项、分段指示器
+    static let inverse = Color.adaptive(0x1C1A26, 0xF3F1FA)
+    static let onInverse = Color.adaptive(0xF8F7FC, 0x15131C)
 
     static let radius: CGFloat = 12
     static let radiusLarge: CGFloat = 16
@@ -76,7 +81,7 @@ enum Theme {
     static func delayColor(_ ms: UInt32?) -> Color {
         guard let ms else { return text3 }
         if ms == 0 { return red }
-        if ms < 150 { return accentText }
+        if ms < 150 { return mint }
         if ms < 300 { return amber }
         return red
     }
@@ -85,7 +90,7 @@ enum Theme {
     static func delayFill(_ ms: UInt32?) -> Color {
         guard let ms else { return strokeStrong }
         if ms == 0 { return red }
-        if ms < 150 { return accent }
+        if ms < 150 { return mintFill }
         if ms < 300 { return amber }
         return red
     }
@@ -93,7 +98,7 @@ enum Theme {
     static func delaySoft(_ ms: UInt32?) -> Color {
         guard let ms else { return inset }
         if ms == 0 { return redSoft }
-        if ms < 150 { return accentSoft }
+        if ms < 150 { return mintSoft }
         if ms < 300 { return amberSoft }
         return redSoft
     }
