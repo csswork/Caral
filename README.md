@@ -1,4 +1,6 @@
-# MyClash
+# Caral
+
+> 名字取自狞猫（Caracal）。
 
 轻量、安全、跨平台的代理客户端，兼容 Clash / Clash Meta 订阅。界面原生（macOS SwiftUI，Windows WinUI 规划中），核心用 Rust，内核为 mihomo 官方稳定版。
 
@@ -6,30 +8,30 @@
 
 | 路径 | 内容 |
 |---|---|
-| `crates/myclash-profile` | 订阅下载、解析（Clash YAML / 节点链接）、引用校验、安全生成运行配置 |
-| `crates/myclash-core` | 订阅存储（链接在钥匙串）、mihomo 进程与控制接口、系统代理、`Engine` 门面 |
-| `crates/myclash-ffi` | UniFFI 导出给原生界面（错误以"错误码 + 参数"返回，便于多语言） |
-| `crates/myclash-helper` | 虚拟网卡特权助手：以 root 运行内核，只转发白名单内的控制请求 |
-| `apps/macos` | SwiftUI 主窗口 + 菜单栏；亮/暗/跟随系统；语言包在 `Sources/MyClash/i18n/*.json` |
-| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`make-icon.swift`（生成闪电图标） |
+| `crates/caral-profile` | 订阅下载、解析（Clash YAML / 节点链接）、引用校验、安全生成运行配置 |
+| `crates/caral-core` | 订阅存储（链接在钥匙串）、mihomo 进程与控制接口、系统代理、`Engine` 门面 |
+| `crates/caral-ffi` | UniFFI 导出给原生界面（错误以"错误码 + 参数"返回，便于多语言） |
+| `crates/caral-helper` | 虚拟网卡特权助手：以 root 运行内核，只转发白名单内的控制请求 |
+| `apps/macos` | SwiftUI 主窗口 + 菜单栏；亮/暗/跟随系统；语言包在 `Sources/Caral/i18n/*.json` |
+| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`icon/main.swift`（生成狞猫图标，几何与 App 内标志共用） |
 
 ## 开发
 
 ```bash
 scripts/fetch-mihomo.sh          # 下载内核到 vendor/（首次）
 cargo test                       # 单元测试 + 本机 Clash Verge 订阅兼容性测试
-cargo test -p myclash-core --test e2e -- --ignored --nocapture   # 启动真实内核的端到端测试
-scripts/build-macos.sh --run     # 构建并打开 build/MyClash.app
+cargo test -p caral-core --test e2e -- --ignored --nocapture   # 启动真实内核的端到端测试
+scripts/build-macos.sh --run     # 构建并打开 build/Caral.app
 ```
 
 调试时可用独立数据目录，避免影响日常使用：
 
 ```bash
-open -n --env MYCLASH_DATA_DIR=/tmp/myclash-dev build/MyClash.app
+open -n --env CARAL_DATA_DIR=/tmp/caral-dev build/Caral.app
 ```
 
 ## 多语言
 
 每种语言一个扁平 JSON（`键 → 文案`，`{0}` 为参数，`<键>#one` 为数量为 1 时的写法）。
-新增语言：复制 `apps/macos/Sources/MyClash/i18n/en.json` 为 `<语言代码>.json` 并翻译，
-放进源码目录随应用发布，或直接放到 `~/Library/Application Support/MyClash/i18n/` 立即生效。
+新增语言：复制 `apps/macos/Sources/Caral/i18n/en.json` 为 `<语言代码>.json` 并翻译，
+放进源码目录随应用发布，或直接放到 `~/Library/Application Support/Caral/i18n/` 立即生效。

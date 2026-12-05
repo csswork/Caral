@@ -1,0 +1,809 @@
+//! Engine：界面层唯一需要调用的入口。所有方法都是同步的，界面应在后台线程调用。
+
+use std::collections::HashMap;
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use caral_profile::Profile;
+use caral_profile::fetch::{FetchOptions, check_url, fetch};
+use caral_profile::sanitize::{Controller as Ctl, Mode, RuntimeOptions, build_runtime_config};
+use caral_profile::validate::validate;
+
+use crate::controller::Controller;
+use crate::error::{CoreError, Result};
+#[cfg(target_os = "macos")]
+use crate::helper;
+use crate::mihomo::{self, CoreProcess};
+use crate::paths::{Paths, random_hex, write_private};
+use crate::store::{Incoming, ProfileMeta, Store};
+use crate::{secrets, sysproxy, verge};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProxyMode {
+    Rule,
+    Global,
+    Direct,
+}
+
+impl ProxyMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            ProxyMode::Rule => "rule",
+            ProxyMode::Global => "global",
+            ProxyMode::Direct => "direct",
+        }
+    }
+}
+
+/// 接管方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Take {
+    /// 设置系统代理（默认，无需管理员权限）
+    SystemProxy,
+    /// 增强模式：虚拟网卡接管全部流量（需要特权助手，M2 实现）
+    Tun,
+    /// 只开本地端口，不修改任何系统设置
+    PortOnly,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub mixed_port: u16,
+    pub allow_lan: bool,
+    pub mode: ProxyMode,
+    pub take: Take,
+    pub auto_connect: bool,
+    pub test_url: String,
+    /// 分组 → 选中的节点（未连接时也能选，连接后自动应用）
+    pub selections: HashMap<String, String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            mixed_port: 7890,
+            allow_lan: false,
+            mode: ProxyMode::Rule,
+            take: Take::SystemProxy,
+            auto_connect: false,
+            test_url: "https://www.gstatic.com/generate_204".into(),
+            selections: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Status {
+    pub connected: bool,
+    pub mode: ProxyMode,
+    pub take: Take,
+    pub uptime_secs: u64,
+    pub mixed_port: u16,
+    pub profile_id: Option<String>,
+    pub core_version: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Traffic {
+    pub up: u64,
+    pub down: u64,
+    pub total_up: u64,
+    pub total_down: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    pub name: String,
+    /// 协议或分组类型，如 Vless、AnyTLS、Selector
+    pub kind: String,
+    /// None = 未测速；Some(0) = 超时
+    pub delay_ms: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub name: String,
+    pub kind: String,
+    /// 只有 select 类型能手动选择；url-test/fallback 由内核自动挑选
+    pub selectable: bool,
+    pub now: String,
+    pub nodes: Vec<Node>,
+}
+
+#[derive(Default)]
+struct TrafficState {
+    up: AtomicU64,
+    down: AtomicU64,
+    total_up: AtomicU64,
+    total_down: AtomicU64,
+}
+
+/// 内核运行方式：普通用户进程（系统代理/仅端口），或由特权助手以 root 运行（虚拟网卡）。
+enum CoreHandle {
+    Local(CoreProcess),
+    #[cfg(target_os = "macos")]
+    Helper(helper::HelperCore),
+}
+
+impl CoreHandle {
+    fn controller(&self) -> &Controller {
+        match self {
+            CoreHandle::Local(c) => &c.controller,
+            #[cfg(target_os = "macos")]
+            CoreHandle::Helper(h) => &h.controller,
+        }
+    }
+    fn started(&self) -> std::time::Instant {
+        match self {
+            CoreHandle::Local(c) => c.started,
+            #[cfg(target_os = "macos")]
+            CoreHandle::Helper(h) => h.started,
+        }
+    }
+    fn is_alive(&mut self) -> bool {
+        match self {
+            CoreHandle::Local(c) => c.is_alive(),
+            #[cfg(target_os = "macos")]
+            CoreHandle::Helper(h) => h.is_alive(),
+        }
+    }
+    fn is_helper(&self) -> bool {
+        !matches!(self, CoreHandle::Local(_))
+    }
+}
+
+struct Running {
+    core: CoreHandle,
+    secret: String,
+    stop: Arc<AtomicBool>,
+    sysproxy: bool,
+    version: String,
+}
+
+struct Inner {
+    paths: Paths,
+    store: Store,
+    settings: Settings,
+    resources: Option<PathBuf>,
+    running: Option<Running>,
+}
+
+pub struct Engine {
+    inner: Mutex<Inner>,
+    traffic: Arc<TrafficState>,
+    rt: tokio::runtime::Runtime,
+}
+
+/// 记录"系统代理是我们设的"，崩溃后下次启动据此恢复，不误改其他软件设置的代理。
+const SYSPROXY_MARK: &str = "sysproxy.on";
+
+impl Engine {
+    /// `root`：数据目录（None 用系统默认位置）；`resources`：随 App 分发的 mihomo 与 geo 数据所在目录。
+    pub fn new(root: Option<PathBuf>, resources: Option<PathBuf>) -> Result<Self> {
+        Self::with_secrets(root, resources, secrets::system())
+    }
+
+    /// 测试用：订阅链接只存在内存里，不写入系统钥匙串。
+    #[doc(hidden)]
+    pub fn new_ephemeral(root: PathBuf, resources: Option<PathBuf>) -> Result<Self> {
+        Self::with_secrets(Some(root), resources, Box::new(secrets::Memory::default()))
+    }
+
+    fn with_secrets(
+        root: Option<PathBuf>,
+        resources: Option<PathBuf>,
+        secrets: Box<dyn secrets::SecretStore>,
+    ) -> Result<Self> {
+        // 使用默认数据目录时，先把旧名称 MyClash 的数据搬过来
+        let default_root = root.is_none();
+        let paths = Paths::new(root.unwrap_or_else(Paths::default_root));
+        if default_root {
+            crate::legacy::migrate_data_dir(&paths.root);
+        }
+        paths.ensure()?;
+        let settings: Settings = std::fs::read(paths.settings())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let store = Store::open(paths.clone(), secrets)?;
+        #[cfg(target_os = "macos")]
+        if default_root {
+            store.migrate_legacy_secrets();
+        }
+
+        // 上次崩溃留下的系统代理：只在确认是我们设置的情况下清除
+        let mark = paths.root.join(SYSPROXY_MARK);
+        if mark.exists() {
+            if sysproxy::points_to(settings.mixed_port) {
+                let _ = sysproxy::disable();
+            }
+            let _ = std::fs::remove_file(mark);
+        }
+
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .map_err(CoreError::Io)?;
+        Ok(Self {
+            inner: Mutex::new(Inner {
+                paths,
+                store,
+                settings,
+                resources,
+                running: None,
+            }),
+            traffic: Arc::default(),
+            rt,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    // ---------- 连接 ----------
+
+    pub fn status(&self) -> Status {
+        let mut g = self.lock();
+        // 内核意外退出时同步状态
+        if g.running.as_mut().is_some_and(|r| !r.core.is_alive()) {
+            Self::teardown(&mut g);
+        }
+        let s = &g.settings;
+        Status {
+            connected: g.running.is_some(),
+            mode: s.mode,
+            take: s.take,
+            uptime_secs: g
+                .running
+                .as_ref()
+                .map_or(0, |r| r.core.started().elapsed().as_secs()),
+            mixed_port: s.mixed_port,
+            profile_id: g.store.current_id().map(str::to_owned),
+            core_version: g
+                .running
+                .as_ref()
+                .map(|r| r.version.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn connect(&self) -> Result<()> {
+        let mut g = self.lock();
+        if g.running.is_some() {
+            return Ok(());
+        }
+        let take = g.settings.take;
+        let port = g.settings.mixed_port;
+        TcpListener::bind(("127.0.0.1", port)).map_err(|_| CoreError::PortInUse(port))?;
+
+        let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
+        let secret = random_hex(16);
+        Self::write_config(&g, &secret)?;
+        mihomo::ensure_geo(&g.paths.run(), g.resources.as_deref());
+        mihomo::check(&bin, &g.paths)?;
+
+        let core = match take {
+            #[cfg(target_os = "macos")]
+            Take::Tun => {
+                if helper::state() != helper::HelperState::Ready {
+                    return Err(CoreError::HelperRequired);
+                }
+                let yaml = std::fs::read_to_string(g.paths.config())?;
+                CoreHandle::Helper(helper::HelperCore::start(yaml, secret.clone())?)
+            }
+            #[cfg(not(target_os = "macos"))]
+            Take::Tun => return Err(CoreError::Unsupported),
+            _ => CoreHandle::Local(mihomo::start(&bin, &g.paths, secret.clone())?),
+        };
+        let version = core.controller().version().unwrap_or_default();
+        for (group, node) in &g.settings.selections {
+            let _ = core.controller().select(group, node);
+        }
+
+        let mut sysproxy_on = false;
+        if take == Take::SystemProxy {
+            let _ = std::fs::write(g.paths.root.join(SYSPROXY_MARK), b"");
+            sysproxy::enable("127.0.0.1", port, sysproxy::DEFAULT_BYPASS)?; // 失败时 core 被 drop，进程随之结束
+            sysproxy_on = true;
+        }
+
+        let stop = Arc::new(AtomicBool::new(false));
+        self.spawn_traffic(core.controller().clone(), stop.clone());
+        g.running = Some(Running {
+            core,
+            secret,
+            stop,
+            sysproxy: sysproxy_on,
+            version,
+        });
+        Ok(())
+    }
+
+    pub fn disconnect(&self) -> Result<()> {
+        let mut g = self.lock();
+        Self::teardown(&mut g);
+        Ok(())
+    }
+
+    fn teardown(g: &mut Inner) {
+        if let Some(r) = g.running.take() {
+            r.stop.store(true, Ordering::Relaxed);
+            if r.sysproxy && sysproxy::points_to(g.settings.mixed_port) {
+                let _ = sysproxy::disable();
+            }
+            let _ = std::fs::remove_file(g.paths.root.join(SYSPROXY_MARK));
+            drop(r); // 结束内核进程
+        }
+    }
+
+    fn write_config(g: &Inner, secret: &str) -> Result<()> {
+        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
+        let profile = g.store.load(&id)?;
+        let issues = validate(&profile);
+        if !issues.is_empty() {
+            let text: Vec<String> = issues.iter().take(3).map(ToString::to_string).collect();
+            return Err(CoreError::InvalidProfile(text.join("；")));
+        }
+        let s = &g.settings;
+        let opts = RuntimeOptions {
+            mixed_port: s.mixed_port,
+            allow_lan: s.allow_lan,
+            mode: match s.mode {
+                ProxyMode::Rule => Mode::Rule,
+                ProxyMode::Global => Mode::Global,
+                ProxyMode::Direct => Mode::Direct,
+            },
+            log_level: "warning",
+            controller: if cfg!(windows) {
+                Ctl::NamedPipe(r"\\.\pipe\caral-core".into())
+            } else {
+                Ctl::UnixSocket(g.paths.socket())
+            },
+            secret: secret.to_owned(),
+            tun: s.take == Take::Tun,
+            ipv6: false,
+        };
+        let (cfg, _report) = build_runtime_config(&profile, &opts);
+        write_private(
+            &g.paths.config(),
+            serde_yaml_ng::to_string(&cfg)?.as_bytes(),
+        )?;
+        Ok(())
+    }
+
+    /// 当前订阅或设置变化后，在不断开的情况下热重载。
+    /// 虚拟网卡模式下内核由助手以 root 运行，不允许直接重载配置，改为经助手重新启动。
+    /// 返回 true 表示需要调用方在释放锁之后重新连接。
+    #[must_use = "返回 true 时需要重新连接"]
+    fn reload_if_running(g: &mut Inner) -> Result<bool> {
+        let Some((secret, is_helper)) = g
+            .running
+            .as_ref()
+            .map(|r| (r.secret.clone(), r.core.is_helper()))
+        else {
+            return Ok(false);
+        };
+        if is_helper {
+            Self::teardown(g);
+            return Ok(true);
+        }
+        Self::write_config(g, &secret)?;
+        let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
+        mihomo::check(&bin, &g.paths)?;
+        let r = g.running.as_ref().unwrap();
+        r.core.controller().reload(&g.paths.config())?;
+        for (group, node) in &g.settings.selections {
+            let _ = r.core.controller().select(group, node);
+        }
+        Ok(false)
+    }
+
+    fn spawn_traffic(&self, ctl: Controller, stop: Arc<AtomicBool>) {
+        let t = self.traffic.clone();
+        std::thread::Builder::new()
+            .name("caral-traffic".into())
+            .spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = ctl.stream_traffic(&stop, |up, down| {
+                        t.up.store(up, Ordering::Relaxed);
+                        t.down.store(down, Ordering::Relaxed);
+                        t.total_up.fetch_add(up, Ordering::Relaxed);
+                        t.total_down.fetch_add(down, Ordering::Relaxed);
+                    });
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                t.up.store(0, Ordering::Relaxed);
+                t.down.store(0, Ordering::Relaxed);
+            })
+            .expect("创建流量线程失败");
+    }
+
+    pub fn traffic(&self) -> Traffic {
+        let t = &self.traffic;
+        Traffic {
+            up: t.up.load(Ordering::Relaxed),
+            down: t.down.load(Ordering::Relaxed),
+            total_up: t.total_up.load(Ordering::Relaxed),
+            total_down: t.total_down.load(Ordering::Relaxed),
+        }
+    }
+
+    // ---------- 设置 ----------
+
+    pub fn settings(&self) -> Settings {
+        self.lock().settings.clone()
+    }
+
+    fn save_settings(g: &Inner) -> Result<()> {
+        write_private(
+            &g.paths.settings(),
+            &serde_json::to_vec_pretty(&g.settings)?,
+        )?;
+        Ok(())
+    }
+
+    pub fn set_mode(&self, mode: ProxyMode) -> Result<()> {
+        let mut g = self.lock();
+        g.settings.mode = mode;
+        Self::save_settings(&g)?;
+        if let Some(r) = &g.running {
+            r.core.controller().set_mode(mode.as_str())?;
+            let _ = r.core.controller().close_connections(); // 让新模式立即对已有连接生效
+        }
+        Ok(())
+    }
+
+    /// 修改端口、局域网、接管方式等。已连接时需要重新连接才生效（返回 true 表示需要）。
+    pub fn update_settings(
+        &self,
+        mixed_port: u16,
+        allow_lan: bool,
+        take: Take,
+        auto_connect: bool,
+    ) -> Result<bool> {
+        let mut g = self.lock();
+        let s = &mut g.settings;
+        let needs_restart =
+            s.mixed_port != mixed_port || s.allow_lan != allow_lan || s.take != take;
+        s.mixed_port = mixed_port;
+        s.allow_lan = allow_lan;
+        s.take = take;
+        s.auto_connect = auto_connect;
+        Self::save_settings(&g)?;
+        Ok(needs_restart && g.running.is_some())
+    }
+
+    // ---------- 节点 ----------
+
+    pub fn groups(&self) -> Result<Vec<Group>> {
+        let g = self.lock();
+        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
+        let profile = g.store.load(&id)?;
+        let order: Vec<String> = profile
+            .seq("proxy-groups")
+            .iter()
+            .filter_map(|v| v["name"].as_str().map(str::to_owned))
+            .collect();
+        match &g.running {
+            Some(r) => {
+                let all = r.core.controller().proxies()?;
+                let mut names = order.clone();
+                if g.settings.mode == ProxyMode::Global {
+                    names.insert(0, "GLOBAL".into());
+                }
+                Ok(names
+                    .iter()
+                    .filter_map(|n| group_from_api(&all["proxies"], n))
+                    .collect())
+            }
+            None => Ok(groups_from_profile(&profile, &g.settings.selections)),
+        }
+    }
+
+    pub fn select(&self, group: &str, node: &str) -> Result<()> {
+        let mut g = self.lock();
+        if let Some(r) = &g.running {
+            r.core.controller().select(group, node)?;
+            let _ = r.core.controller().close_connections();
+        }
+        g.settings
+            .selections
+            .insert(group.to_owned(), node.to_owned());
+        Self::save_settings(&g)
+    }
+
+    /// 测试一个分组内全部节点的延迟（需要已连接），返回刷新后的分组。
+    pub fn test_group(&self, group: &str) -> Result<Vec<Group>> {
+        let (ctl, url) = {
+            let g = self.lock();
+            let r = g.running.as_ref().ok_or(CoreError::NotRunning)?;
+            (r.core.controller().clone(), g.settings.test_url.clone())
+        };
+        // 测速耗时数秒，期间不持有锁，界面仍可刷新状态
+        ctl.group_delay(group, &url, 5000)?;
+        self.groups()
+    }
+
+    // ---------- 订阅 ----------
+
+    pub fn profiles(&self) -> Vec<ProfileMeta> {
+        self.lock().store.list().to_vec()
+    }
+
+    pub fn use_profile(&self, id: &str) -> Result<()> {
+        let mut g = self.lock();
+        let prev = g.store.current_id().map(str::to_owned);
+        g.store.set_current(id)?;
+        if prev.as_deref() != Some(id) {
+            g.settings.selections.clear(); // 不同订阅的分组名不通用
+            Self::save_settings(&g)?;
+        }
+        let reconnect = Self::reload_if_running(&mut g)?;
+        drop(g);
+        if reconnect {
+            self.connect()?;
+        }
+        Ok(())
+    }
+
+    fn fetch_opts(&self) -> FetchOptions {
+        let g = self.lock();
+        let via_proxy = g
+            .running
+            .as_ref()
+            .map(|_| format!("http://127.0.0.1:{}", g.settings.mixed_port));
+        FetchOptions {
+            via_proxy,
+            ..FetchOptions::default()
+        }
+    }
+
+    /// 下载订阅：先直连；已连接且直连失败时再经由自身代理重试（订阅地址被墙的情况）。
+    fn download(&self, url: &str) -> Result<caral_profile::fetch::Fetched> {
+        let with_proxy = self.fetch_opts();
+        let direct = FetchOptions {
+            via_proxy: None,
+            ..with_proxy.clone()
+        };
+        match self.rt.block_on(fetch(url, &direct)) {
+            Ok(f) => Ok(f),
+            Err(e)
+                if with_proxy.via_proxy.is_some() && matches!(e, caral_profile::Error::Http(_)) =>
+            {
+                Ok(self.rt.block_on(fetch(url, &with_proxy))?)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn add_subscription(&self, url: &str, name: Option<String>) -> Result<ProfileMeta> {
+        let parsed = check_url(url, false)?;
+        let f = self.download(url)?; // 下载期间不持锁
+        let name = name
+            .filter(|n| !n.trim().is_empty())
+            .or(f.suggested_name)
+            .unwrap_or_else(|| parsed.host_str().unwrap_or("订阅").to_owned());
+        let body = serde_yaml_ng::to_string(&f.profile.doc)?;
+        let mut g = self.lock();
+        let meta = g.store.add(
+            body.as_bytes(),
+            Incoming {
+                name,
+                url: Some(url.trim().to_owned()),
+                userinfo: f.userinfo,
+                update_interval_hours: f.update_interval_hours,
+                updated_at: None,
+            },
+        )?;
+        Ok(meta)
+    }
+
+    pub fn update_subscription(&self, id: &str) -> Result<ProfileMeta> {
+        let url = self
+            .lock()
+            .store
+            .url(id)?
+            .ok_or(CoreError::UnknownProfile)?;
+        let f = self.download(&url)?;
+        let body = serde_yaml_ng::to_string(&f.profile.doc)?;
+        let mut g = self.lock();
+        let meta = g.store.replace(
+            id,
+            body.as_bytes(),
+            Incoming {
+                userinfo: f.userinfo,
+                update_interval_hours: f.update_interval_hours,
+                ..Default::default()
+            },
+        )?;
+        let reconnect = g.store.current_id() == Some(id) && Self::reload_if_running(&mut g)?;
+        drop(g);
+        if reconnect {
+            self.connect()?;
+        }
+        Ok(meta)
+    }
+
+    pub fn rename_subscription(&self, id: &str, name: &str) -> Result<()> {
+        self.lock().store.rename(id, name)
+    }
+
+    pub fn remove_subscription(&self, id: &str) -> Result<()> {
+        let mut g = self.lock();
+        if g.store.current_id() == Some(id) && g.running.is_some() {
+            Self::teardown(&mut g);
+        }
+        g.store.remove(id)
+    }
+
+    /// 本机 Clash Verge 中可导入的订阅数量（用于界面提示）。
+    pub fn verge_importable(&self) -> u32 {
+        let Some(dir) = verge::default_dir() else {
+            return 0;
+        };
+        let g = self.lock();
+        let existing: Vec<&str> = g.store.list().iter().map(|p| p.name.as_str()).collect();
+        verge::list(&dir)
+            .iter()
+            .filter(|v| !existing.contains(&v.name.as_str()))
+            .count() as u32
+    }
+
+    /// 导入 Clash Verge 的订阅（复制已下载的内容和链接，不修改 Clash Verge）。返回导入数量。
+    pub fn import_from_verge(&self) -> Result<u32> {
+        let Some(dir) = verge::default_dir() else {
+            return Ok(0);
+        };
+        let mut g = self.lock();
+        let existing: Vec<String> = g.store.list().iter().map(|p| p.name.clone()).collect();
+        let mut n = 0;
+        for vp in verge::list(&dir) {
+            if existing.contains(&vp.name) {
+                continue; // 已导入过同名订阅
+            }
+            let Ok(body) = std::fs::read(&vp.file) else {
+                continue;
+            };
+            let incoming = Incoming {
+                name: vp.name,
+                url: vp.url,
+                userinfo: vp.userinfo,
+                update_interval_hours: vp.update_interval_hours,
+                updated_at: vp.updated_at,
+            };
+            if g.store.add(&body, incoming).is_ok() {
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
+    // ---------- 虚拟网卡助手 ----------
+
+    #[cfg(target_os = "macos")]
+    pub fn helper_state(&self) -> helper::HelperState {
+        helper::state()
+    }
+
+    /// 安装/更新特权助手（会弹出系统管理员授权框，`prompt` 为框内说明文字）。
+    #[cfg(target_os = "macos")]
+    pub fn install_helper(&self, prompt: &str) -> Result<()> {
+        let (resources, run) = {
+            let g = self.lock();
+            mihomo::ensure_geo(&g.paths.run(), g.resources.as_deref());
+            (g.resources.clone(), g.paths.run())
+        };
+        let bin = mihomo::find(resources.as_deref()).ok_or(CoreError::NoCore)?;
+        helper::install(resources.as_deref(), &bin, &run, prompt)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn uninstall_helper(&self, prompt: &str) -> Result<()> {
+        let mut g = self.lock();
+        if g.running.as_ref().is_some_and(|r| r.core.is_helper()) {
+            Self::teardown(&mut g);
+        }
+        drop(g);
+        helper::uninstall(prompt)
+    }
+
+    /// 退出 App 前调用：断开并恢复系统代理。
+    pub fn shutdown(&self) {
+        let mut g = self.lock();
+        Self::teardown(&mut g);
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn delay_of(v: &Value) -> Option<u32> {
+    v["history"]
+        .as_array()?
+        .last()
+        .map(|h| h["delay"].as_u64().unwrap_or(0) as u32)
+}
+
+fn group_from_api(all: &Value, name: &str) -> Option<Group> {
+    let g = all.get(name)?;
+    let members = g["all"].as_array()?;
+    let kind = g["type"].as_str().unwrap_or_default().to_owned();
+    Some(Group {
+        name: name.to_owned(),
+        selectable: kind == "Selector",
+        now: g["now"].as_str().unwrap_or_default().to_owned(),
+        kind,
+        nodes: members
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|m| Node {
+                name: m.to_owned(),
+                kind: all[m]["type"].as_str().unwrap_or_default().to_owned(),
+                delay_ms: all.get(m).and_then(delay_of),
+            })
+            .collect(),
+    })
+}
+
+fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>) -> Vec<Group> {
+    let kind_of: HashMap<&str, &str> = p
+        .seq("proxies")
+        .iter()
+        .filter_map(|x| Some((x["name"].as_str()?, x["type"].as_str()?)))
+        .collect();
+    let group_kind: HashMap<&str, &str> = p
+        .seq("proxy-groups")
+        .iter()
+        .filter_map(|x| Some((x["name"].as_str()?, x["type"].as_str()?)))
+        .collect();
+    p.seq("proxy-groups")
+        .iter()
+        .filter_map(|x| {
+            let name = x["name"].as_str()?.to_owned();
+            let kind = x["type"].as_str().unwrap_or_default().to_owned();
+            let nodes: Vec<Node> = x["proxies"]
+                .as_sequence()
+                .map(|s| {
+                    s.iter()
+                        .filter_map(|m| m.as_str())
+                        .map(|m| Node {
+                            name: m.to_owned(),
+                            kind: kind_of
+                                .get(m)
+                                .or(group_kind.get(m))
+                                .map_or("Direct", |k| k)
+                                .to_owned(),
+                            delay_ms: None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let now = selections
+                .get(&name)
+                .cloned()
+                .or_else(|| nodes.first().map(|n| n.name.clone()))
+                .unwrap_or_default();
+            Some(Group {
+                selectable: kind == "select",
+                now,
+                kind,
+                name,
+                nodes,
+            })
+        })
+        .collect()
+}

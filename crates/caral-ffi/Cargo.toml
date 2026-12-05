@@ -1,0 +1,17 @@
+[package]
+name = "caral-ffi"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# staticlib 链接进 macOS App；cdylib 供 uniffi-bindgen 读取接口元数据
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+[dependencies]
+caral-core = { version = "0.1.0", path = "../caral-core" }
+thiserror = "2.0.21"
+uniffi = { version = "0.33.0", features = ["cli"] }

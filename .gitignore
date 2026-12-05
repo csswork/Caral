@@ -5,5 +5,5 @@
 /vendor
 /build
 /apps/macos/.build
-/apps/macos/MyClashFFI.xcframework
-/apps/macos/Sources/MyClashCore/MyClashFFI.swift
+/apps/macos/CaralFFI.xcframework
+/apps/macos/Sources/CaralCore/CaralFFI.swift

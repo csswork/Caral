@@ -1,0 +1,24 @@
+[package]
+name = "caral-profile"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+percent-encoding = "2.3.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "gzip", "http2"], optional = true }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+serde_yaml_ng = "0.10.0"
+thiserror = "2.0.21"
+url = "2.5.9"
+
+[features]
+default = ["fetch"]
+# 下载订阅（HTTP 客户端）。特权助手不需要，关掉以缩小以 root 运行的代码量
+fetch = ["dep:reqwest"]
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt"] }
