@@ -4,6 +4,12 @@ import Observation
 import ServiceManagement
 import SwiftUI
 
+struct TrafficSample: Identifiable {
+    let id: Int
+    let up: Double
+    let down: Double
+}
+
 /// 界面状态。所有 Rust 调用都放到后台线程，结果回到主线程更新界面。
 @MainActor @Observable
 final class AppModel {
@@ -14,32 +20,45 @@ final class AppModel {
     var tab: Tab = .home
     var status: CoreStatus?
     var traffic = TrafficInfo(up: 0, down: 0, totalUp: 0, totalDown: 0)
+    var history: [TrafficSample] = (0 ..< 60).map { TrafficSample(id: $0, up: 0, down: 0) }
     var groups: [ProxyGroup] = []
     var selectedGroup: String?
     var profiles: [ProfileInfo] = []
     var settings: AppSettings?
     var vergeCount: UInt32 = 0
+    var helperState: HelperState = .notInstalled
 
     var busy = false
     var testing = false
+    var installingHelper = false
     var updatingId: String?
     var message: String?
+    var showHelperSheet = false
+
+    var appearance: AppearancePref {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            NSApp.appearance = appearance.nsAppearance
+        }
+    }
 
     let engine: MyClash?
     private var timer: Timer?
     private var ticking = false
+    private var sampleId = 60
 
     private init() {
-        var startupError: String?
+        appearance = AppearancePref(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
+        var startupError: Error?
         do {
             // MYCLASH_DATA_DIR：开发调试时使用独立的数据目录
             let dataDir = ProcessInfo.processInfo.environment["MYCLASH_DATA_DIR"]
             engine = try MyClash(dataDir: dataDir, resourcesDir: Bundle.main.resourceURL?.path)
         } catch {
             engine = nil
-            startupError = error.readable
+            startupError = error
         }
-        message = startupError
+        if let startupError { message = describe(startupError) }
         reloadAll {
             if self.settings?.autoConnect == true, !self.profiles.isEmpty { self.toggleConnect() }
         }
@@ -48,22 +67,32 @@ final class AppModel {
         }
     }
 
+    func applyAppearance() {
+        NSApp.appearance = appearance.nsAppearance
+    }
+
     // MARK: - 派生状态
 
     var connected: Bool { status?.connected ?? false }
     var mode: ProxyMode { status?.mode ?? settings?.mode ?? .rule }
+    var takeOver: TakeOver { status?.takeOver ?? settings?.takeOver ?? .systemProxy }
     var currentProfile: ProfileInfo? { profiles.first { $0.id == status?.profileId } }
     var selectableGroups: [ProxyGroup] { groups.filter(\.selectable) }
     var mainGroup: ProxyGroup? { selectableGroups.first }
+    var currentGroup: ProxyGroup? { selectableGroups.first { $0.name == selectedGroup } ?? mainGroup }
 
-    var currentGroup: ProxyGroup? {
-        selectableGroups.first { $0.name == selectedGroup } ?? mainGroup
-    }
-
-    /// 主分组当前选中的节点（及其延迟）。
     var currentNode: ProxyNode? {
         guard let g = mainGroup else { return nil }
         return g.nodes.first { $0.name == g.now }
+    }
+
+    // MARK: - 错误文案
+
+    /// Rust 错误码 → 当前语言文案；没有对应翻译时用核心给出的中文原文。
+    func describe(_ error: Error) -> String {
+        guard let e = error.coreError else { return error.localizedDescription }
+        let key = "error.\(e.code)"
+        return Localizer.shared.has(key) ? L(key, e.detail) : e.message
     }
 
     // MARK: - 后台执行
@@ -78,13 +107,18 @@ final class AppModel {
                 let r = try work(engine)
                 await MainActor.run { done(r) }
             } catch {
-                let m = error.readable
                 await MainActor.run {
                     let model = AppModel.shared
-                    model.message = m
                     model.busy = false
                     model.testing = false
+                    model.installingHelper = false
                     model.updatingId = nil
+                    if error.coreError?.code == "cancelled" { return }
+                    if error.coreError?.code == "helper_required" {
+                        model.showHelperSheet = true
+                        return
+                    }
+                    model.message = model.describe(error)
                 }
             }
         }
@@ -98,16 +132,20 @@ final class AppModel {
             self.status = s
             self.traffic = t
             self.ticking = false
+            self.sampleId += 1
+            self.history.removeFirst()
+            self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down)))
             if wasConnected != s.connected { self.refreshGroups() }
         }
     }
 
     func reloadAll(then: @escaping @MainActor () -> Void = {}) {
-        perform({ e in (e.status(), e.profiles(), e.settings(), e.vergeImportable()) }) { s, p, st, v in
+        perform({ e in (e.status(), e.profiles(), e.settings(), e.vergeImportable(), e.helperState()) }) { s, p, st, v, h in
             self.status = s
             self.profiles = p
             self.settings = st
             self.vergeCount = v
+            self.helperState = h
             self.refreshGroups()
             then()
         }
@@ -148,6 +186,48 @@ final class AppModel {
         }
     }
 
+    /// 切换接管方式。虚拟网卡需要特权助手，未安装时先弹出安装说明。
+    func setTakeOver(_ t: TakeOver) {
+        guard let s = settings, s.takeOver != t else { return }
+        if t == .tun, helperState != .ready {
+            showHelperSheet = true
+            return
+        }
+        saveSettings(port: s.mixedPort, allowLan: s.allowLan, takeOver: t, autoConnect: s.autoConnect)
+    }
+
+    // MARK: - 虚拟网卡助手
+
+    func installHelper() {
+        installingHelper = true
+        let prompt = L("helper.auth_prompt")
+        perform({ e in
+            try e.installHelper(prompt: prompt)
+            return e.helperState()
+        }) { h in
+            self.helperState = h
+            self.installingHelper = false
+            self.showHelperSheet = false
+            self.message = L("helper.installed")
+            if h == .ready { self.setTakeOver(.tun) }
+        }
+    }
+
+    func uninstallHelper() {
+        let prompt = L("helper.auth_prompt_uninstall")
+        perform({ e in
+            try e.uninstallHelper(prompt: prompt)
+            return (e.helperState(), e.settings(), e.status())
+        }) { h, st, s in
+            self.helperState = h
+            self.settings = st
+            self.status = s
+            if st.takeOver == .tun {
+                self.saveSettings(port: st.mixedPort, allowLan: st.allowLan, takeOver: .systemProxy, autoConnect: st.autoConnect)
+            }
+        }
+    }
+
     // MARK: - 节点
 
     func select(group: String, node: String) {
@@ -160,7 +240,7 @@ final class AppModel {
     func testCurrentGroup() {
         guard let g = currentGroup, !testing else { return }
         guard connected else {
-            message = "请先连接，再测试节点延迟"
+            message = L("nodes.connect_first")
             return
         }
         testing = true
@@ -194,7 +274,7 @@ final class AppModel {
             self.status = s
             self.busy = false
             self.vergeCount = 0
-            self.message = n > 0 ? "已从 Clash Verge 导入 \(n) 个订阅" : "没有需要导入的新订阅"
+            self.message = n > 0 ? L("subs.imported", n) : L("subs.nothing_to_import")
             self.refreshGroups()
         }
     }
@@ -231,6 +311,7 @@ final class AppModel {
     // MARK: - 设置
 
     func saveSettings(port: UInt16, allowLan: Bool, takeOver: TakeOver, autoConnect: Bool) {
+        busy = true
         perform({ e in
             let restart = try e.updateSettings(mixedPort: port, allowLan: allowLan, takeOver: takeOver, autoConnect: autoConnect)
             if restart {
@@ -241,6 +322,7 @@ final class AppModel {
         }) { st, s in
             self.settings = st
             self.status = s
+            self.busy = false
         }
     }
 
@@ -250,9 +332,17 @@ final class AppModel {
             do {
                 if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } catch {
-                message = "设置开机启动失败：\(error.localizedDescription)"
+                message = L("settings.launch_failed", error.localizedDescription)
             }
         }
+    }
+
+    func copyTerminalCommand() {
+        let p = status?.mixedPort ?? settings?.mixedPort ?? 7890
+        let cmd = "export https_proxy=http://127.0.0.1:\(p) http_proxy=http://127.0.0.1:\(p) all_proxy=socks5://127.0.0.1:\(p)"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(cmd, forType: .string)
+        message = L("menu.copied")
     }
 
     func shutdown() {

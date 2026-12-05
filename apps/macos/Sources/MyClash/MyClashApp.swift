@@ -4,6 +4,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        MainActor.assumeIsolated { AppModel.shared.applyAppearance() }
         if let dir = ProcessInfo.processInfo.environment["MYCLASH_SNAPSHOT_DIR"] {
             Task { @MainActor in await Snapshot.run(into: dir) }
         }
@@ -22,22 +23,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MyClashApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel.shared
+    @State private var i18n = Localizer.shared
 
     var body: some Scene {
         Window("MyClash", id: "main") {
             MainView()
                 .environment(model)
-                .preferredColorScheme(.dark)
+                .environment(i18n)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1040, height: 700)
+        .windowToolbarStyle(.unifiedCompact)
+        .defaultSize(width: 1080, height: 740)
 
         MenuBarExtra {
             MenuBarView()
                 .environment(model)
-                .preferredColorScheme(.dark)
+                .environment(i18n)
         } label: {
-            Image(systemName: model.connected ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle")
+            Image(systemName: model.connected ? "bolt.fill" : "bolt")
+                .accessibilityLabel("MyClash")
         }
         .menuBarExtraStyle(.window)
     }

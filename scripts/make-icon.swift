@@ -33,9 +33,8 @@ func render(_ px: CGFloat) -> Data {
         NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.08, alpha: 1),
     ])!.draw(in: tile, angle: -90)
     // 顶部柔光
-    NSGradient(colors: [NSColor(calibratedRed: 0.31, green: 0.82, blue: 0.63, alpha: 0.22), .clear])!
-        .draw(in: NSBezierPath(ovalIn: tile.insetBy(dx: -120 * s, dy: -120 * s).offsetBy(dx: 0, dy: 360 * s)),
-              relativeCenterPosition: .zero)
+    NSGradient(colors: [NSColor(calibratedRed: 0.31, green: 0.82, blue: 0.63, alpha: 0.16), .clear])!
+        .draw(in: tile, angle: -90)
     NSGraphicsContext.restoreGraphicsState()
 
     // 闪电：SF Symbol 作为蒙版，填充绿色渐变

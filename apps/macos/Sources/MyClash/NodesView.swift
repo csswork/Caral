@@ -4,102 +4,162 @@ import SwiftUI
 struct NodesView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
+    @State private var sortByDelay = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            HStack(alignment: .bottom) {
-                PageHeader(
-                    title: "节点",
-                    subtitle: "\(model.currentProfile?.name ?? "") · 点击即切换" + (model.connected ? "" : "，连接后可测速")
-                )
-                Spacer()
-                Button(model.testing ? "测速中…" : "全部测速") { model.testCurrentGroup() }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(model.testing)
+        VStack(alignment: .leading, spacing: 22) {
+            PageHeader(title: L("nodes.title"), subtitle: subtitle) {
+                Button {
+                    model.testCurrentGroup()
+                } label: {
+                    HStack(spacing: 6) {
+                        if model.testing {
+                            ProgressView().controlSize(.small).tint(Theme.onPrimary)
+                        } else {
+                            Image(systemName: "bolt.horizontal")
+                        }
+                        Text(model.testing ? L("nodes.testing") : L("nodes.test_all"))
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(model.testing)
             }
 
             if model.selectableGroups.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(model.selectableGroups, id: \.name) { g in
-                            chip(g.name, on: g.name == model.currentGroup?.name) { model.selectedGroup = g.name }
+                            GroupChip(group: g, selected: g.name == model.currentGroup?.name) {
+                                withAnimation(.easeOut(duration: 0.15)) { model.selectedGroup = g.name }
+                            }
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             }
 
-            TextField("搜索节点", text: $query)
-                .textFieldStyle(.plain)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.1)))
+            HStack(spacing: 10) {
+                FieldBox(icon: "magnifyingglass", height: 36) {
+                    TextField(L("nodes.search"), text: $query)
+                }
+                Segmented(
+                    items: [
+                        .init(value: false, title: L("nodes.sort_default")),
+                        .init(value: true, title: L("nodes.sort_delay")),
+                    ],
+                    selection: sortByDelay,
+                    compact: true
+                ) { sortByDelay = $0 }
+                .frame(width: 190)
+            }
 
             if let g = model.currentGroup {
-                if !g.selectable || g.kind.lowercased().contains("url") {
-                    Text("这个分组由内核自动选择最快节点").foregroundStyle(Theme.text3)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                    ForEach(filtered(g), id: \.name) { n in
-                        NodeCell(node: n, selected: n.name == g.now) {
-                            model.select(group: g.name, node: n.name)
+                let nodes = visible(g)
+                if nodes.isEmpty {
+                    EmptyState(icon: "magnifyingglass", text: L("nodes.no_match"))
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 236), spacing: 12)], spacing: 12) {
+                        ForEach(nodes, id: \.name) { n in
+                            Button { model.select(group: g.name, node: n.name) } label: {
+                                NodeCell(node: n, selected: n.name == g.now)
+                            }
+                            .buttonStyle(CardButtonStyle(selected: n.name == g.now, radius: 14, padding: 14))
+                            .accessibilityAddTraits(n.name == g.now ? .isSelected : [])
                         }
                     }
                 }
             } else {
-                Text("当前订阅没有可手动选择的分组").foregroundStyle(Theme.text3)
+                EmptyState(icon: "globe", text: L("nodes.no_group"))
             }
         }
     }
 
-    private func filtered(_ g: ProxyGroup) -> [ProxyNode] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? g.nodes : g.nodes.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    private var subtitle: String {
+        guard let g = model.currentGroup else { return "" }
+        let base = L("nodes.subtitle", g.nodes.count)
+        return model.connected ? base : base + " · " + L("nodes.connect_to_test")
     }
 
-    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+    private func visible(_ g: ProxyGroup) -> [ProxyNode] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        var nodes = q.isEmpty ? g.nodes : g.nodes.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        if sortByDelay {
+            nodes.sort { a, b in
+                let da = a.delayMs.flatMap { $0 == 0 ? nil : $0 } ?? .max
+                let db = b.delayMs.flatMap { $0 == 0 ? nil : $0 } ?? .max
+                return da < db
+            }
+        }
+        return nodes
+    }
+}
+
+private struct GroupChip: View {
+    let group: ProxyGroup
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 13))
-                .foregroundStyle(on ? Theme.text : Theme.text2)
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(on ? Color.white.opacity(0.08) : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(on ? Color.white.opacity(0.5) : Color.white.opacity(0.1)))
-                .contentShape(Capsule())
+            HStack(spacing: 6) {
+                Text(group.name).font(.system(size: 13, weight: selected ? .semibold : .medium)).lineLimit(1)
+                Text("\(group.nodes.count)")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(selected ? Theme.onPrimary.opacity(0.75) : Theme.text3)
+            }
+            .foregroundStyle(selected ? Theme.onPrimary : Theme.text)
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(selected ? Theme.primary : (hovering ? Theme.surfaceHover : Theme.surface), in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? .clear : (hovering ? Theme.strokeStrong : Theme.stroke)))
+            .contentShape(Capsule())
+            .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointer()
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 private struct NodeCell: View {
     let node: ProxyNode
     let selected: Bool
-    let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(node.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                    Spacer()
-                    if selected { Text("使用中 ✓").font(.system(size: 12)).foregroundStyle(Theme.accent) }
-                }
-                HStack {
-                    Text(Fmt.nodeKind(node.kind)).foregroundStyle(Theme.text3)
-                    Spacer()
-                    Text(Theme.delayText(node.delayMs)).font(Theme.mono).foregroundStyle(Theme.delayColor(node.delayMs))
-                }
-                .font(.system(size: 12))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(node.name)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 15))
+                    .foregroundStyle(selected ? Theme.accent : Theme.strokeStrong)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-            .background(selected ? Theme.accent.opacity(0.08) : Theme.panel, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Theme.accent.opacity(0.7) : Theme.stroke))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 6) {
+                Tag(text: Fmt.nodeKind(node.kind))
+                Spacer()
+                DelayBadge(ms: node.delayMs)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .frame(minHeight: 58, alignment: .top)
+    }
+}
+
+struct EmptyState: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 26)).foregroundStyle(Theme.text3)
+            Text(text).font(.system(size: 13)).foregroundStyle(Theme.text2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
     }
 }

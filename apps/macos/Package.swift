@@ -18,7 +18,13 @@ let package = Package(
                 .linkedFramework("SystemConfiguration"),
             ]
         ),
-        .executableTarget(name: "MyClash", dependencies: ["MyClashCore"], path: "Sources/MyClash"),
+        .executableTarget(
+            name: "MyClash",
+            dependencies: ["MyClashCore"],
+            path: "Sources/MyClash",
+            // 语言包：每种语言一个 JSON，新增语言只需加文件
+            resources: [.copy("i18n")]
+        ),
     ],
     swiftLanguageModes: [.v5]
 )
