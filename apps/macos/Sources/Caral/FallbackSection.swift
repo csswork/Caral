@@ -8,6 +8,7 @@ struct FallbackSection: View {
 
     /// 一次最多列出的行数
     private let limit = 50
+    @State private var confirmingClear = false
 
     var body: some View {
         let list = model.pendingFallbackDomains
@@ -19,6 +20,11 @@ struct FallbackSection: View {
                     .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
                     .help(L("rules.reload"))
                     .accessibilityLabel(L("rules.reload"))
+                Button { confirmingClear = true } label: { Icon(.trash, size: IconSize.m) }
+                    .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
+                    .disabled(model.fallbackDomains.isEmpty)
+                    .help(L("batch.clear"))
+                    .accessibilityLabel(L("batch.clear"))
                 if model.aiConfig.enabled {
                     Button { model.requestBatch() } label: {
                         HStack(spacing: Space.s) {
@@ -33,11 +39,18 @@ struct FallbackSection: View {
             }
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.aiConfig.enabled ? L("batch.hint") : L("batch.hint_off"))
-                    .font(.system(size: FontSize.footnote))
-                    .foregroundStyle(Theme.text3)
-                    .padding(.horizontal, Space.xl)
-                    .padding(.vertical, Space.l)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text(model.aiConfig.enabled ? L("batch.hint") : L("batch.hint_off"))
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        Icon(.lock, size: IconSize.xs)
+                        Text(L("batch.storage"))
+                    }
+                }
+                .font(.system(size: FontSize.footnote))
+                .foregroundStyle(Theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Space.xl)
+                .padding(.vertical, Space.l)
 
                 if let pending = model.batchPending {
                     RowDivider(inset: 0)
@@ -77,6 +90,12 @@ struct FallbackSection: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
         }
         .task(id: model.connected) { model.refreshFallbackDomains() }
+        .alert(L("batch.clear_confirm"), isPresented: $confirmingClear) {
+            Button(L("batch.clear"), role: .destructive) { model.clearFallbackDomains() }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("batch.clear_hint"))
+        }
     }
 }
 

@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 已结束的连接最多保留条数
@@ -17,6 +18,10 @@ const MAX_FAILED: usize = 200;
 const PENDING_GRACE: Duration = Duration::from_secs(3);
 /// 规则测试的试连在这段时间内不计入连接记录
 const PROBE_TTL: Duration = Duration::from_secs(15);
+/// 兜底域名最多保留个数，超出时淘汰最久没出现的
+const MAX_FALLBACK: usize = 2000;
+/// 兜底域名多久没再出现就清理（秒）
+const FALLBACK_TTL_SECS: i64 = 90 * 86_400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ConnState {
@@ -58,7 +63,8 @@ pub struct Conn {
 }
 
 /// 落到兜底规则（MATCH）的域名汇总：没有命中任何具体规则、走了默认策略。AI 批量判断的对象。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 每出现一条新连接累计一次，持久化保存（见 [`ConnStore::take_fallback_if_dirty`]）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FallbackDomain {
     pub domain: String,
     /// 最近一次连接的端口
@@ -82,6 +88,9 @@ pub struct ConnStore {
     /// 规则测试发起的试连（来源地址 → 发起时间）：日志结果交给测试，不计入连接记录
     probe_sources: HashMap<String, Instant>,
     probe_results: HashMap<String, Conn>,
+    /// 兜底域名（持久化），按域名累计
+    fallback: HashMap<String, FallbackDomain>,
+    fallback_dirty: bool,
 }
 
 impl ConnStore {
@@ -103,6 +112,10 @@ impl ConnStore {
             let Some(mut conn) = parse_connection(c) else { continue };
             if self.probe_sources.contains_key(&conn.source) {
                 continue;
+            }
+            let is_new = !self.live.contains_key(&conn.id) && !self.pending.iter().any(|(_, p)| p.source == conn.source);
+            if is_new {
+                self.note_route(&conn);
             }
             // 内核的单连接计数是成批增长的（数据先进缓冲再整批转发），按 1 秒差值算会忽有忽无，
             // 这里与上一次的速度取平均做平滑
@@ -155,6 +168,7 @@ impl ConnStore {
         if self.live.values().any(|l| l.source == c.source) || self.pending.iter().any(|(_, p)| p.source == c.source) {
             return;
         }
+        self.note_route(&c);
         self.pending.push((Instant::now(), c));
         if self.pending.len() > MAX_CLOSED {
             self.pending.remove(0);
@@ -216,28 +230,86 @@ impl ConnStore {
         self.probe_results.remove(source)
     }
 
-    /// 汇总落到兜底规则的域名（不含 IP），按出现次数、再按最近时间排序。
-    pub fn fallback_domains(&self, limit: usize) -> Vec<FallbackDomain> {
-        let mut by_domain: HashMap<String, FallbackDomain> = HashMap::new();
-        for c in self.list() {
-            if c.rule != "MATCH" || !c.host.chars().any(|ch| ch.is_ascii_alphabetic()) || c.host.contains(':') {
-                continue;
+    /// 一条新连接：命中兜底规则的域名累计一次；之后命中了具体规则的域名（如订阅更新后新增了规则）移出兜底列表。
+    fn note_route(&mut self, c: &Conn) {
+        if !c.host.chars().any(|ch| ch.is_ascii_alphabetic()) || c.host.contains(':') {
+            return; // IP 不参与
+        }
+        let domain = c.host.to_lowercase();
+        if c.rule != "MATCH" {
+            if self.fallback.remove(&domain).is_some() {
+                self.fallback_dirty = true;
             }
-            let e = by_domain.entry(c.host.to_lowercase()).or_insert_with(|| FallbackDomain {
-                domain: c.host.to_lowercase(),
-                port: c.port.clone(),
-                count: 0,
-                last_seen: c.start,
-                exit: c.chain.last().cloned().unwrap_or_default(),
-            });
-            e.count += 1;
-            if c.start > e.last_seen {
-                e.last_seen = c.start;
-                e.port = c.port.clone();
-                e.exit = c.chain.last().cloned().unwrap_or_default();
+            return;
+        }
+        let exit = c.chain.last().cloned().unwrap_or_default();
+        let e = self.fallback.entry(domain.clone()).or_insert_with(|| FallbackDomain {
+            domain,
+            port: c.port.clone(),
+            count: 0,
+            last_seen: c.start,
+            exit: exit.clone(),
+        });
+        e.count = e.count.saturating_add(1);
+        if c.start >= e.last_seen {
+            e.last_seen = c.start;
+            e.port = c.port.clone();
+            e.exit = exit;
+        }
+        self.fallback_dirty = true;
+        if self.fallback.len() > MAX_FALLBACK {
+            self.prune_fallback(unix_now());
+        }
+    }
+
+    /// 清理过期的，并在超出上限时淘汰最久没出现的。
+    fn prune_fallback(&mut self, now: i64) {
+        let before = self.fallback.len();
+        self.fallback.retain(|_, d| now - d.last_seen < FALLBACK_TTL_SECS);
+        if self.fallback.len() > MAX_FALLBACK {
+            let mut seen: Vec<i64> = self.fallback.values().map(|d| d.last_seen).collect();
+            seen.sort_unstable_by(|a, b| b.cmp(a));
+            let cutoff = seen[MAX_FALLBACK - 1];
+            self.fallback.retain(|_, d| d.last_seen >= cutoff);
+            // 同一时刻的过多时再按域名截断，保证不超过上限
+            if self.fallback.len() > MAX_FALLBACK {
+                let mut keys: Vec<String> = self.fallback.keys().cloned().collect();
+                keys.sort();
+                for k in keys.into_iter().skip(MAX_FALLBACK) {
+                    self.fallback.remove(&k);
+                }
             }
         }
-        let mut list: Vec<FallbackDomain> = by_domain.into_values().collect();
+        if self.fallback.len() != before {
+            self.fallback_dirty = true;
+        }
+    }
+
+    /// 载入上次保存的兜底域名（启动时）。
+    pub fn load_fallback(&mut self, list: Vec<FallbackDomain>) {
+        self.fallback = list.into_iter().map(|d| (d.domain.clone(), d)).collect();
+        self.prune_fallback(unix_now());
+        self.fallback_dirty = false;
+    }
+
+    /// 有变化时取出全部兜底域名用于写盘，并清除变化标记。
+    pub fn take_fallback_if_dirty(&mut self) -> Option<Vec<FallbackDomain>> {
+        if !self.fallback_dirty {
+            return None;
+        }
+        self.fallback_dirty = false;
+        Some(self.fallback.values().cloned().collect())
+    }
+
+    /// 清空兜底域名（保存的文件由调用方删除，所以不标记为需要写盘）。
+    pub fn clear_fallback(&mut self) {
+        self.fallback.clear();
+        self.fallback_dirty = false;
+    }
+
+    /// 兜底域名，按出现次数、再按最近时间排序。
+    pub fn fallback_domains(&self, limit: usize) -> Vec<FallbackDomain> {
+        let mut list: Vec<FallbackDomain> = self.fallback.values().cloned().collect();
         list.sort_by(|a, b| b.count.cmp(&a.count).then(b.last_seen.cmp(&a.last_seen)).then(a.domain.cmp(&b.domain)));
         list.truncate(limit);
         list
@@ -480,6 +552,52 @@ mod tests {
         assert_eq!((l[0].count, l[0].exit.as_str()), (2, "香港 01"));
         assert_eq!((l[1].port.as_str(), l[1].exit.as_str()), ("80", "DIRECT"));
         assert_eq!(s.fallback_domains(1).len(), 1);
+    }
+
+    #[test]
+    fn fallback_counts_each_connection_once_and_persists() {
+        let mut s = ConnStore::default();
+        let t0 = Instant::now();
+        // 同一条连接：日志先到、轮询随后看到 → 只计一次
+        let mut c = conn("a", 10);
+        c["metadata"]["host"] = json!("x.example.com");
+        s.apply_log("[TCP] 127.0.0.1:5000 --> x.example.com:443 match Match using 🐟 漏网之鱼[香港 01]");
+        s.apply_snapshot_at(&snapshot(json!([c.clone()])), t0);
+        s.apply_snapshot_at(&snapshot(json!([c])), t0 + Duration::from_secs(1));
+        let l = s.fallback_domains(10);
+        assert_eq!(l.iter().map(|d| (d.domain.as_str(), d.count)).collect::<Vec<_>>(), [("x.example.com", 1)]);
+
+        // 有变化才需要写盘；写盘后再载入，结果一致
+        let saved = s.take_fallback_if_dirty().unwrap();
+        assert!(s.take_fallback_if_dirty().is_none());
+        let mut restored = ConnStore::default();
+        restored.load_fallback(saved);
+        assert_eq!(restored.fallback_domains(10), l);
+
+        // 之后命中了具体规则 → 移出兜底列表
+        restored.apply_log("[TCP] 127.0.0.1:6000 --> x.example.com:443 match DomainSuffix(example.com) using DIRECT");
+        assert!(restored.fallback_domains(10).is_empty());
+        assert!(restored.take_fallback_if_dirty().is_some());
+
+        // 过期的在载入时清理
+        let old = FallbackDomain { domain: "old.com".into(), port: "443".into(), count: 3, last_seen: unix_now() - FALLBACK_TTL_SECS - 1, exit: "DIRECT".into() };
+        restored.load_fallback(vec![old]);
+        assert!(restored.fallback_domains(10).is_empty());
+    }
+
+    #[test]
+    fn fallback_is_capped() {
+        let mut s = ConnStore::default();
+        let now = unix_now();
+        let list = (0..MAX_FALLBACK + 50)
+            .map(|i| FallbackDomain { domain: format!("d{i}.com"), port: "443".into(), count: 1, last_seen: now - i as i64, exit: String::new() })
+            .collect();
+        s.load_fallback(list);
+        s.apply_log("[TCP] 127.0.0.1:1 --> new.com:443 match Match using DIRECT");
+        let all = s.fallback_domains(usize::MAX);
+        assert_eq!(all.len(), MAX_FALLBACK);
+        assert!(all.iter().any(|d| d.domain == "new.com"), "新出现的保留");
+        assert!(all.iter().all(|d| d.domain != format!("d{}.com", MAX_FALLBACK + 49)), "最久没出现的被淘汰");
     }
 
     #[test]

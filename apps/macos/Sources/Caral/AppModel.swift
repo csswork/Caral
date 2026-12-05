@@ -484,6 +484,17 @@ final class AppModel {
         }
     }
 
+    /// 清空兜底域名记录（本地文件一并删除），同时丢弃这批的判断结果与勾选。
+    func clearFallbackDomains() {
+        perform({ try $0.clearFallbackDomains() }) { _ in
+            self.fallbackDomains = []
+            self.batchResults = [:]
+            self.batchSelected.removeAll()
+            self.batchPending = nil
+            self.message = L("batch.cleared")
+        }
+    }
+
     /// 还需要处理的域名：已被启用的自定义规则覆盖的不再列出。
     var pendingFallbackDomains: [FallbackDomainInfo] {
         fallbackDomains.filter { !coveredByCustomRule($0.domain) }

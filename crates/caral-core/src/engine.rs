@@ -257,11 +257,17 @@ pub struct Engine {
     conns: Arc<Mutex<ConnStore>>,
     /// AI 判断结果的本地缓存
     ai_cache: Mutex<ai::Cache>,
+    /// 兜底域名的保存位置（数据目录下）
+    fallback_path: PathBuf,
     rt: tokio::runtime::Runtime,
 }
 
 /// AI 判断结果的缓存文件（数据目录下）
 const AI_CACHE: &str = "ai-cache.json";
+/// 兜底域名（走了默认策略的域名）的保存文件（数据目录下）
+const FALLBACK_FILE: &str = "fallback.json";
+/// 连接期间每隔多少秒检查一次兜底域名是否需要写盘
+const FALLBACK_SAVE_SECS: u32 = 30;
 /// 钥匙串里 AI API Key 的账户名
 const AI_KEY: &str = "api-key";
 
@@ -322,6 +328,15 @@ impl Engine {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
 
+        let fallback_path = paths.root.join(FALLBACK_FILE);
+        let mut conns = ConnStore::default();
+        if let Some(list) = std::fs::read(&fallback_path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+        {
+            conns.load_fallback(list);
+        }
+
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -337,8 +352,9 @@ impl Engine {
                 ai_secrets,
             }),
             traffic: Arc::default(),
-            conns: Arc::default(),
+            conns: Arc::new(Mutex::new(conns)),
             ai_cache: Mutex::new(ai_cache),
+            fallback_path,
             rt,
         })
     }
@@ -430,6 +446,8 @@ impl Engine {
     pub fn disconnect(&self) -> Result<()> {
         let mut g = self.lock();
         Self::teardown(&mut g);
+        drop(g);
+        save_fallback(&self.conns, &self.fallback_path);
         Ok(())
     }
 
@@ -510,17 +528,24 @@ impl Engine {
     /// 连接记录：每秒轮询活动连接，同时订阅日志补上短连接、捕获拨号失败。内核停止时把活动连接转为已结束。
     fn spawn_connections(&self, ctl: Controller, stop: Arc<AtomicBool>) {
         let store = self.conns.clone();
+        let fallback_path = self.fallback_path.clone();
         let (poll_ctl, poll_stop) = (ctl.clone(), stop.clone());
         std::thread::Builder::new()
             .name("caral-connections".into())
             .spawn(move || {
+                let mut tick = 0u32;
                 while !poll_stop.load(Ordering::Relaxed) {
                     if let Ok(v) = poll_ctl.connections() {
                         store.lock().unwrap_or_else(|e| e.into_inner()).apply_snapshot(&v);
                     }
+                    tick += 1;
+                    if tick.is_multiple_of(FALLBACK_SAVE_SECS) {
+                        save_fallback(&store, &fallback_path);
+                    }
                     std::thread::sleep(Duration::from_secs(1));
                 }
                 store.lock().unwrap_or_else(|e| e.into_inner()).close_all_live();
+                save_fallback(&store, &fallback_path);
             })
             .expect("创建连接记录线程失败");
 
@@ -685,6 +710,19 @@ impl Engine {
     /// 落到兜底规则的域名（来自连接记录），按出现次数排序。
     pub fn fallback_domains(&self, limit: usize) -> Vec<crate::connections::FallbackDomain> {
         self.conns.lock().unwrap_or_else(|e| e.into_inner()).fallback_domains(limit)
+    }
+
+    /// 清空兜底域名记录，并删除保存的文件。
+    pub fn clear_fallback_domains(&self) -> Result<()> {
+        // 删除文件时继续持有记录锁，避免与定时写盘交错
+        let mut store = self.conns.lock().unwrap_or_else(|e| e.into_inner());
+        store.clear_fallback();
+        let removed = std::fs::remove_file(&self.fallback_path);
+        drop(store);
+        match removed {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     /// 这些域名里本地还没有缓存结果的（保持顺序，最多 [`ai::MAX_BATCH`] 个）——也就是批量判断实际会发送的内容。
@@ -1238,12 +1276,24 @@ impl Engine {
     pub fn shutdown(&self) {
         let mut g = self.lock();
         Self::teardown(&mut g);
+        drop(g);
+        save_fallback(&self.conns, &self.fallback_path);
     }
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// 兜底域名有变化时写盘。在持有记录锁的情况下写，避免多个线程同时写同一个文件。
+fn save_fallback(store: &Mutex<ConnStore>, path: &std::path::Path) {
+    let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(list) = s.take_fallback_if_dirty()
+        && let Ok(bytes) = serde_json::to_vec(&list)
+    {
+        let _ = write_private(path, &bytes);
     }
 }
 
@@ -1525,6 +1575,42 @@ mod tests {
         assert_eq!(engine.ai_cached_many(&qs, "zh-Hans").len(), 3);
         assert!(engine.ai_judge_batch(&qs, "zh-Hans").unwrap().is_empty());
         assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn fallback_domains_survive_restart_and_can_be_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FALLBACK_FILE);
+        {
+            let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+            engine
+                .conns
+                .lock()
+                .unwrap()
+                .apply_log("[TCP] 127.0.0.1:5000 --> x.example.com:443 match Match using DIRECT");
+            assert_eq!(engine.fallback_domains(10).len(), 1);
+        } // 退出时写盘
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        let l = engine.fallback_domains(10);
+        assert_eq!(l.iter().map(|d| (d.domain.as_str(), d.count)).collect::<Vec<_>>(), [("x.example.com", 1)]);
+
+        engine.clear_fallback_domains().unwrap();
+        assert!(engine.fallback_domains(10).is_empty());
+        assert!(!path.exists());
+        drop(engine);
+        assert!(!path.exists(), "清空后退出不应再写回");
+        engine_clear_is_idempotent(dir.path());
+    }
+
+    fn engine_clear_is_idempotent(root: &std::path::Path) {
+        let engine = Engine::new_ephemeral(root.to_path_buf(), None).unwrap();
+        assert!(engine.fallback_domains(10).is_empty());
+        engine.clear_fallback_domains().unwrap();
     }
 
     #[test]

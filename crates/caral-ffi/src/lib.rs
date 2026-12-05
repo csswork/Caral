@@ -624,6 +624,11 @@ impl CaralEngine {
             .collect()
     }
 
+    /// 清空兜底域名记录（同时删除本地保存的文件）。
+    pub fn clear_fallback_domains(&self) -> R<()> {
+        Ok(self.engine.clear_fallback_domains()?)
+    }
+
     /// 批量判断一次最多发送的域名数。
     pub fn ai_max_batch(&self) -> u32 {
         core::ai::MAX_BATCH as u32
