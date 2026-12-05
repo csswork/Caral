@@ -171,6 +171,105 @@ pub struct ConnectionInfo {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AiConfigInfo {
+    pub enabled: bool,
+    /// deepseek / custom
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    /// 钥匙串里是否已有 API Key（不返回内容）
+    pub has_key: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AiRoute {
+    Proxy,
+    Direct,
+    Reject,
+    Unknown,
+}
+
+/// 一次 AI 判断要发送的全部数据（界面在发送前展示给用户）。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AiQueryInfo {
+    pub domain: String,
+    pub port: u16,
+    pub route: AiRoute,
+    /// 命中的规则类型（如 MATCH、GEOSITE），不知道时为空
+    pub matched_rule_type: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AiSuggestion {
+    Proxy,
+    Direct,
+    Reject,
+    Keep,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AiVerdictInfo {
+    pub service: String,
+    pub category: String,
+    /// cn / global / mixed / unknown
+    pub region: String,
+    pub suggestion: AiSuggestion,
+    pub confidence: f32,
+    pub reason: String,
+    /// 建议添加的规则；为空表示没有合适的规则
+    pub rule_kind: Option<CustomRuleKind>,
+    pub rule_value: String,
+}
+
+fn ai_query_in(q: AiQueryInfo) -> core::ai::Query {
+    core::ai::Query {
+        domain: q.domain,
+        port: q.port,
+        current_route: match q.route {
+            AiRoute::Proxy => core::ai::Route::Proxy,
+            AiRoute::Direct => core::ai::Route::Direct,
+            AiRoute::Reject => core::ai::Route::Reject,
+            AiRoute::Unknown => core::ai::Route::Unknown,
+        },
+        matched_rule_type: q.matched_rule_type,
+    }
+}
+
+fn ai_verdict_out(v: core::ai::Verdict) -> AiVerdictInfo {
+    AiVerdictInfo {
+        service: v.service,
+        category: v.category,
+        region: v.region,
+        suggestion: match v.suggestion {
+            core::ai::Suggestion::Proxy => AiSuggestion::Proxy,
+            core::ai::Suggestion::Direct => AiSuggestion::Direct,
+            core::ai::Suggestion::Reject => AiSuggestion::Reject,
+            core::ai::Suggestion::Keep => AiSuggestion::Keep,
+        },
+        confidence: v.confidence,
+        reason: v.reason,
+        rule_kind: v.rule_kind.map(|k| match k {
+            core::CustomKind::DomainSuffix => CustomRuleKind::DomainSuffix,
+            core::CustomKind::Domain => CustomRuleKind::Domain,
+            core::CustomKind::DomainKeyword => CustomRuleKind::DomainKeyword,
+            core::CustomKind::IpCidr => CustomRuleKind::IpCidr,
+            core::CustomKind::ProcessName => CustomRuleKind::ProcessName,
+        }),
+        rule_value: v.rule_value,
+    }
+}
+
+fn ai_config_out(c: core::AiConfig) -> AiConfigInfo {
+    AiConfigInfo {
+        enabled: c.settings.enabled,
+        provider: c.settings.provider,
+        base_url: c.settings.base_url,
+        model: c.settings.model,
+        has_key: c.has_key,
+    }
+}
+
 /// 规则测试结果：内核对目标的真实决定，以及试连是否成功。
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProbeInfo {
@@ -447,6 +546,42 @@ impl CaralEngine {
             error: p.error,
             matched: p.matched,
         })
+    }
+
+    pub fn ai_config(&self) -> AiConfigInfo {
+        ai_config_out(self.engine.ai_config())
+    }
+
+    /// 保存 AI 配置。`api_key`：nil 表示不改，空字符串表示删除。
+    pub fn set_ai_config(
+        &self,
+        enabled: bool,
+        provider: String,
+        base_url: String,
+        model: String,
+        api_key: Option<String>,
+    ) -> R<AiConfigInfo> {
+        let settings = core::ai::AiSettings { enabled, provider, base_url, model };
+        Ok(ai_config_out(self.engine.set_ai_config(settings, api_key)?))
+    }
+
+    /// 将要发送给 AI 服务的内容（JSON 文本），发送前展示给用户。
+    pub fn ai_preview(&self, query: AiQueryInfo) -> String {
+        ai_query_in(query).preview()
+    }
+
+    /// 本地缓存的判断结果，不发送请求。
+    pub fn ai_cached(&self, query: AiQueryInfo, lang: String) -> Option<AiVerdictInfo> {
+        self.engine.ai_cached(&ai_query_in(query), &lang).map(ai_verdict_out)
+    }
+
+    /// 发送给 AI 服务判断（耗时数秒）。
+    pub fn ai_judge(&self, query: AiQueryInfo, lang: String) -> R<AiVerdictInfo> {
+        Ok(ai_verdict_out(self.engine.ai_judge(&ai_query_in(query), &lang)?))
+    }
+
+    pub fn clear_ai_cache(&self) -> R<()> {
+        Ok(self.engine.clear_ai_cache()?)
     }
 
     /// 连接记录：活动、已结束与失败，最新的在前。

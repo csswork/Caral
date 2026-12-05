@@ -64,6 +64,8 @@ struct SettingsView: View {
                     .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
                 }
 
+                AiSettingsSection()
+
                 // 高级
                 section(L("settings.advanced")) {
                     VStack(spacing: 0) {

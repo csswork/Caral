@@ -46,6 +46,18 @@ final class AppModel {
     /// 规则测试
     var probing = false
     var probeResult: ProbeInfo?
+    /// 从连接记录发起的测试：规则页打开后据此自动测试
+    var pendingProbeTarget: String?
+
+    /// AI 判断
+    var aiConfig = AiConfigInfo(enabled: false, provider: "deepseek", baseUrl: "https://api.deepseek.com", model: "deepseek-chat", hasKey: false)
+    /// 等待用户确认发送的内容（确认前不会发出任何请求）
+    var aiPending: AiQueryInfo?
+    var aiJudging = false
+    var aiVerdict: AiVerdictInfo?
+    /// 判断结果对应的域名，与当前测试结果不一致时不显示
+    var aiVerdictHost: String?
+    var aiFromCache = false
     var installingHelper = false
     var updatingId: String?
     var message: String?
@@ -131,6 +143,7 @@ final class AppModel {
                     model.loadingRules = false
                     model.savingCustomRules = false
                     model.probing = false
+                    model.aiJudging = false
                     model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
@@ -170,6 +183,7 @@ final class AppModel {
             self.vergeCount = v
             self.helperState = h
             self.refreshGroups()
+            self.loadAiConfig()
             then()
         }
     }
@@ -382,10 +396,83 @@ final class AppModel {
             return
         }
         probing = true
+        aiPending = nil
         perform({ try $0.probe(target: t) }) { r in
             self.probeResult = r
             self.probing = false
         }
+    }
+
+    // MARK: - AI 判断
+
+    func loadAiConfig() {
+        perform({ $0.aiConfig() }) { self.aiConfig = $0 }
+    }
+
+    /// 保存 AI 配置。apiKey 为 nil 表示不改，空字符串表示删除。
+    func saveAiConfig(enabled: Bool, provider: String, baseUrl: String, model aiModel: String, apiKey: String?) {
+        perform({ try $0.setAiConfig(enabled: enabled, provider: provider, baseUrl: baseUrl, model: aiModel, apiKey: apiKey) }) {
+            self.aiConfig = $0
+        }
+    }
+
+    func clearAiCache() {
+        perform({ try $0.clearAiCache() }) { _ in
+            self.aiVerdict = nil
+            self.message = L("ai.cache_cleared")
+        }
+    }
+
+    /// 由测试结果得出要发送的内容：只有域名、端口、大致走向和命中的规则类型，不含分组名、节点名。
+    func aiQuery(for r: ProbeInfo) -> AiQueryInfo {
+        let last = r.chain.last?.uppercased() ?? ""
+        let route: AiRoute = r.chain.isEmpty ? .unknown
+            : last == "DIRECT" ? .direct
+            : last.hasPrefix("REJECT") ? .reject
+            : .proxy
+        return AiQueryInfo(domain: r.host, port: r.port, route: route, matchedRuleType: r.rule)
+    }
+
+    /// 发送前展示给用户的内容。
+    func aiPreview(_ q: AiQueryInfo) -> String {
+        engine?.aiPreview(query: q) ?? ""
+    }
+
+    /// 请求 AI 判断：有本地缓存直接显示；否则先展示要发送的内容，等用户确认。
+    func requestAi(for r: ProbeInfo, refresh: Bool = false) {
+        let q = aiQuery(for: r)
+        if !refresh, let cached = engine?.aiCached(query: q, lang: Localizer.shared.code) {
+            aiVerdict = cached
+            aiVerdictHost = r.host
+            aiFromCache = true
+            return
+        }
+        aiPending = q
+    }
+
+    /// 用户确认后才真正发送。
+    func confirmAi() {
+        guard let q = aiPending, !aiJudging else { return }
+        aiJudging = true
+        let lang = Localizer.shared.code
+        perform({ try $0.aiJudge(query: q, lang: lang) }) { v in
+            self.aiVerdict = v
+            self.aiVerdictHost = q.domain
+            self.aiFromCache = false
+            self.aiPending = nil
+            self.aiJudging = false
+        }
+    }
+
+    /// 按 AI 的建议添加自定义规则（打开预填好的表单，保存前仍可修改）。
+    func addRule(from v: AiVerdictInfo, host: String) {
+        let target: RuleTarget = switch v.suggestion {
+        case .direct: .direct
+        case .reject: .reject
+        default: .proxy
+        }
+        pendingRuleDraft = CustomRuleItem(kind: v.ruleKind ?? .domainSuffix, value: v.ruleValue.isEmpty ? host : v.ruleValue, target: target, enabled: true)
+        tab = .rules
     }
 
     // MARK: - 订阅

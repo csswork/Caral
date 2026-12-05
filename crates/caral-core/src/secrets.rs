@@ -1,4 +1,4 @@
-//! 订阅链接（含 token）存放在系统钥匙串，不落盘明文。
+//! 订阅链接（含 token）与 AI 服务的 API Key 存放在系统钥匙串，不落盘明文。两者分属不同的钥匙串条目。
 
 use crate::error::{CoreError, Result};
 
@@ -9,25 +9,27 @@ pub trait SecretStore: Send {
 }
 
 const SERVICE: &str = "Caral 订阅链接";
+const AI_SERVICE: &str = "Caral AI 密钥";
 
+/// 系统钥匙串，参数为钥匙串条目的服务名。
 #[cfg(target_os = "macos")]
-pub struct Keychain;
+pub struct Keychain(&'static str);
 
 #[cfg(target_os = "macos")]
 impl SecretStore for Keychain {
     fn set(&self, key: &str, value: &str) -> Result<()> {
-        security_framework::passwords::set_generic_password(SERVICE, key, value.as_bytes())
+        security_framework::passwords::set_generic_password(self.0, key, value.as_bytes())
             .map_err(|e| CoreError::Secret(e.to_string()))
     }
     fn get(&self, key: &str) -> Result<Option<String>> {
-        match security_framework::passwords::get_generic_password(SERVICE, key) {
+        match security_framework::passwords::get_generic_password(self.0, key) {
             Ok(v) => Ok(String::from_utf8(v).ok()),
             Err(e) if e.code() == -25300 => Ok(None), // errSecItemNotFound
             Err(e) => Err(CoreError::Secret(e.to_string())),
         }
     }
     fn delete(&self, key: &str) -> Result<()> {
-        match security_framework::passwords::delete_generic_password(SERVICE, key) {
+        match security_framework::passwords::delete_generic_password(self.0, key) {
             Ok(()) => Ok(()),
             Err(e) if e.code() == -25300 => Ok(()),
             Err(e) => Err(CoreError::Secret(e.to_string())),
@@ -55,7 +57,15 @@ impl SecretStore for Memory {
 
 pub fn system() -> Box<dyn SecretStore> {
     #[cfg(target_os = "macos")]
-    return Box::new(Keychain);
+    return Box::new(Keychain(SERVICE));
+    #[cfg(not(target_os = "macos"))]
+    return Box::new(Memory::default());
+}
+
+/// AI 服务的 API Key。
+pub fn system_ai() -> Box<dyn SecretStore> {
+    #[cfg(target_os = "macos")]
+    return Box::new(Keychain(AI_SERVICE));
     #[cfg(not(target_os = "macos"))]
     return Box::new(Memory::default());
 }

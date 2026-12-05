@@ -191,6 +191,7 @@ dependencies = [
  "caral-profile",
  "libc",
  "percent-encoding",
+ "reqwest",
  "security-framework",
  "serde",
  "serde_json",

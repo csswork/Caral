@@ -9,6 +9,8 @@ base64 = "0.23.1"
 libc = "0.2.191"
 caral-profile = { version = "0.1.0", path = "../caral-profile" }
 percent-encoding = "2.3.2"
+# AI 判断：调用 OpenAI 兼容接口（与 caral-profile 下载订阅用同一版本和特性，不额外增加编译量）
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "gzip", "http2"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 serde_yaml_ng = "0.10.0"

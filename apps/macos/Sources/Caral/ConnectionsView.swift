@@ -279,6 +279,10 @@ private struct ConnRow: View {
                 Button(L("custom.target_direct")) { model.addRule(for: conn, target: .direct) }
                 Button(L("custom.target_reject")) { model.addRule(for: conn, target: .reject) }
             }
+            Button(L("conns.test_host")) {
+                model.pendingProbeTarget = conn.port.isEmpty ? conn.host : "\(conn.host):\(conn.port)"
+                model.tab = .rules
+            }
             Button(L("conns.copy_host")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(conn.host, forType: .string)

@@ -13,6 +13,7 @@ use serde_json::Value;
 use caral_profile::Profile;
 use caral_profile::custom::{self, CustomRule};
 
+use crate::ai;
 use crate::connections::{Conn, ConnStore, parse_target};
 use caral_profile::fetch::{FetchOptions, check_url, fetch};
 use caral_profile::sanitize::{Controller as Ctl, Mode, RuntimeOptions, build_runtime_config};
@@ -70,6 +71,8 @@ pub struct Settings {
     pub selections: HashMap<String, String>,
     /// 用户自定义规则，对所有订阅生效，插在订阅规则之前
     pub custom_rules: Vec<CustomRule>,
+    /// AI 判断（默认关闭；API Key 存钥匙串，不在这里）
+    pub ai: ai::AiSettings,
 }
 
 impl Default for Settings {
@@ -83,6 +86,7 @@ impl Default for Settings {
             test_url: "https://www.gstatic.com/generate_204".into(),
             selections: HashMap::new(),
             custom_rules: Vec::new(),
+            ai: ai::AiSettings::default(),
         }
     }
 }
@@ -146,6 +150,13 @@ pub struct Probe {
     pub error: Option<String>,
     /// 是否从内核日志拿到了命中信息（没拿到时 rule / chain 为空）
     pub matched: bool,
+}
+
+/// AI 判断的配置（API Key 只告诉界面「有没有」，不返回内容）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiConfig {
+    pub settings: ai::AiSettings,
+    pub has_key: bool,
 }
 
 /// 自定义规则及其在当前订阅下的解析情况。
@@ -236,14 +247,23 @@ struct Inner {
     settings: Settings,
     resources: Option<PathBuf>,
     running: Option<Running>,
+    /// AI 服务的 API Key（钥匙串里与订阅链接分开的条目）
+    ai_secrets: Box<dyn secrets::SecretStore>,
 }
 
 pub struct Engine {
     inner: Mutex<Inner>,
     traffic: Arc<TrafficState>,
     conns: Arc<Mutex<ConnStore>>,
+    /// AI 判断结果的本地缓存
+    ai_cache: Mutex<ai::Cache>,
     rt: tokio::runtime::Runtime,
 }
+
+/// AI 判断结果的缓存文件（数据目录下）
+const AI_CACHE: &str = "ai-cache.json";
+/// 钥匙串里 AI API Key 的账户名
+const AI_KEY: &str = "api-key";
 
 /// 记录"系统代理是我们设的"，崩溃后下次启动据此恢复，不误改其他软件设置的代理。
 const SYSPROXY_MARK: &str = "sysproxy.on";
@@ -251,19 +271,25 @@ const SYSPROXY_MARK: &str = "sysproxy.on";
 impl Engine {
     /// `root`：数据目录（None 用系统默认位置）；`resources`：随 App 分发的 mihomo 与 geo 数据所在目录。
     pub fn new(root: Option<PathBuf>, resources: Option<PathBuf>) -> Result<Self> {
-        Self::with_secrets(root, resources, secrets::system())
+        Self::with_secrets(root, resources, secrets::system(), secrets::system_ai())
     }
 
     /// 测试用：订阅链接只存在内存里，不写入系统钥匙串。
     #[doc(hidden)]
     pub fn new_ephemeral(root: PathBuf, resources: Option<PathBuf>) -> Result<Self> {
-        Self::with_secrets(Some(root), resources, Box::new(secrets::Memory::default()))
+        Self::with_secrets(
+            Some(root),
+            resources,
+            Box::new(secrets::Memory::default()),
+            Box::new(secrets::Memory::default()),
+        )
     }
 
     fn with_secrets(
         root: Option<PathBuf>,
         resources: Option<PathBuf>,
         secrets: Box<dyn secrets::SecretStore>,
+        ai_secrets: Box<dyn secrets::SecretStore>,
     ) -> Result<Self> {
         // 使用默认数据目录时，先把旧名称 MyClash 的数据搬过来
         let default_root = root.is_none();
@@ -291,6 +317,11 @@ impl Engine {
             let _ = std::fs::remove_file(mark);
         }
 
+        let ai_cache: ai::Cache = std::fs::read(paths.root.join(AI_CACHE))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -303,9 +334,11 @@ impl Engine {
                 settings,
                 resources,
                 running: None,
+                ai_secrets,
             }),
             traffic: Arc::default(),
             conns: Arc::default(),
+            ai_cache: Mutex::new(ai_cache),
             rt,
         })
     }
@@ -602,6 +635,89 @@ impl Engine {
             chain: c.chain,
             matched,
         })
+    }
+
+    // ---------- AI 判断 ----------
+
+    pub fn ai_config(&self) -> AiConfig {
+        let g = self.lock();
+        AiConfig {
+            settings: g.settings.ai.clone(),
+            has_key: g.ai_secrets.get(AI_KEY).ok().flatten().is_some_and(|k| !k.trim().is_empty()),
+        }
+    }
+
+    /// 保存 AI 配置。`api_key`：None 表示不改，空字符串表示删除。
+    pub fn set_ai_config(&self, settings: ai::AiSettings, api_key: Option<String>) -> Result<AiConfig> {
+        let url = settings.base_url.trim();
+        if !(url.starts_with("https://") || url.starts_with("http://")) {
+            return Err(CoreError::AiBadUrl);
+        }
+        let mut g = self.lock();
+        match api_key.as_deref().map(str::trim) {
+            Some("") => g.ai_secrets.delete(AI_KEY)?,
+            Some(k) => g.ai_secrets.set(AI_KEY, k)?,
+            None => {}
+        }
+        g.settings.ai = ai::AiSettings {
+            base_url: url.to_owned(),
+            model: settings.model.trim().to_owned(),
+            ..settings
+        };
+        Self::save_settings(&g)?;
+        drop(g);
+        Ok(self.ai_config())
+    }
+
+    /// 本地缓存里的判断结果（不发送任何请求）。
+    pub fn ai_cached(&self, q: &ai::Query, lang: &str) -> Option<ai::Verdict> {
+        self.ai_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&q.domain, lang)
+    }
+
+    /// 发送给 AI 服务判断。只发送 `q` 里的内容（界面已在发送前展示给用户）；结果写入本地缓存。
+    pub fn ai_judge(&self, q: &ai::Query, lang: &str) -> Result<ai::Verdict> {
+        let (settings, key, proxy, cache_path) = {
+            let g = self.lock();
+            if !g.settings.ai.enabled {
+                return Err(CoreError::AiDisabled);
+            }
+            let key = g.ai_secrets.get(AI_KEY)?.filter(|k| !k.trim().is_empty()).ok_or(CoreError::AiNoKey)?;
+            let proxy = g.running.as_ref().map(|_| format!("http://127.0.0.1:{}", g.settings.mixed_port));
+            (g.settings.ai.clone(), key, proxy, g.paths.root.join(AI_CACHE))
+        };
+        let endpoint = settings.endpoint();
+        let resp = self.rt.block_on(async {
+            // 先直连；连不上且已连接时再经自身代理（接口在境外的情况）
+            let mut r = ai_call(&endpoint, &key, &ai::request_body(&settings, q, lang, true), None).await;
+            if matches!(r, Err(AiCallError::Network(_))) && proxy.is_some() {
+                r = ai_call(&endpoint, &key, &ai::request_body(&settings, q, lang, true), proxy.as_deref()).await;
+            }
+            // 部分兼容接口不支持 JSON 输出模式，去掉后重试一次
+            if let Err(AiCallError::Http(400, msg)) = &r
+                && msg.contains("response_format")
+            {
+                r = ai_call(&endpoint, &key, &ai::request_body(&settings, q, lang, false), None).await;
+            }
+            r
+        });
+        let resp = resp.map_err(|e| CoreError::Ai(e.to_string()))?;
+        let verdict = ai::parse_response(&resp, q).ok_or_else(|| CoreError::Ai("unreadable".into()))?;
+        let mut cache = self.ai_cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache.put(&q.domain, lang, verdict.clone());
+        if let Ok(bytes) = serde_json::to_vec(&*cache) {
+            let _ = write_private(&cache_path, &bytes);
+        }
+        Ok(verdict)
+    }
+
+    /// 清空 AI 判断的本地缓存。
+    pub fn clear_ai_cache(&self) -> Result<()> {
+        let path = self.lock().paths.root.join(AI_CACHE);
+        self.ai_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     /// 连接记录：活动、已结束与失败，最新的在前。
@@ -1087,6 +1203,52 @@ impl Drop for Engine {
     }
 }
 
+enum AiCallError {
+    /// 网络不通、超时等，可以换线路重试
+    Network(String),
+    /// 服务返回了错误状态码
+    Http(u16, String),
+}
+
+impl std::fmt::Display for AiCallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AiCallError::Network(e) => write!(f, "{e}"),
+            AiCallError::Http(s, m) => write!(f, "HTTP {s} {m}"),
+        }
+    }
+}
+
+/// 调用 OpenAI 兼容的 chat/completions。错误信息取服务返回的 error.message，不包含 API Key。
+async fn ai_call(endpoint: &str, key: &str, body: &Value, proxy: Option<&str>) -> std::result::Result<Value, AiCallError> {
+    let net = |e: reqwest::Error| AiCallError::Network(e.without_url().to_string());
+    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(45));
+    b = match proxy {
+        Some(p) => b.proxy(reqwest::Proxy::all(p).map_err(net)?),
+        None => b.no_proxy(),
+    };
+    let resp = b
+        .build()
+        .map_err(net)?
+        .post(endpoint)
+        .bearer_auth(key)
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(net)?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(net)?;
+    if !status.is_success() {
+        let msg = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| text.chars().take(160).collect());
+        return Err(AiCallError::Http(status.as_u16(), msg));
+    }
+    serde_json::from_str(&text).map_err(|e| AiCallError::Network(e.to_string()))
+}
+
 /// 内核返回的规则类型（DomainSuffix、GeoIP、IPCIDR…）→ 配置文件写法（DOMAIN-SUFFIX、GEOIP、IP-CIDR…）。
 pub(crate) fn rule_kind(api: &str) -> String {
     match api {
@@ -1255,6 +1417,92 @@ fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 本机模拟的 OpenAI 兼容接口：按顺序返回给定的 (状态码, 响应体)，并记录收到的请求。
+    fn mock_ai(responses: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for (status, body) in responses {
+                let Ok((mut s, _)) = listener.accept() else { return };
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let (mut head, mut len) = (String::new(), 0usize);
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                    head.push_str(&line);
+                }
+                let mut req = vec![0u8; len];
+                r.read_exact(&mut req).unwrap();
+                log.lock().unwrap().push(format!("{head}\n{}", String::from_utf8_lossy(&req)));
+                let _ = write!(s, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (url, seen)
+    }
+
+    fn completion(content: &str) -> String {
+        serde_json::json!({ "choices": [{ "message": { "role": "assistant", "content": content } }] }).to_string()
+    }
+
+    #[test]
+    fn ai_judge_end_to_end_with_mock_service() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        let verdict = r#"{"service":"GitHub","category":"开发","region":"global","suggestion":"proxy","confidence":0.9,"reason":"境外服务","rule":{"type":"domain-suffix","value":"githubusercontent.com"}}"#;
+        // 第一次：接口不支持 JSON 输出模式（400），去掉后重试成功
+        let (url, seen) = mock_ai(vec![
+            (400, r#"{"error":{"message":"response_format is not supported"}}"#.into()),
+            (200, completion(verdict)),
+            (401, r#"{"error":{"message":"invalid api key"}}"#.into()),
+        ]);
+        let q = ai::Query { domain: "raw.githubusercontent.com".into(), port: 443, current_route: ai::Route::Proxy, matched_rule_type: "MATCH".into() };
+
+        // 未开启 / 未填 Key 时拒绝发送
+        assert!(matches!(engine.ai_judge(&q, "zh-Hans"), Err(CoreError::AiDisabled)));
+        let mut s = ai::AiSettings { enabled: true, provider: "custom".into(), base_url: url, model: "mock".into() };
+        engine.set_ai_config(s.clone(), None).unwrap();
+        assert!(matches!(engine.ai_judge(&q, "zh-Hans"), Err(CoreError::AiNoKey)));
+        assert!(matches!(engine.set_ai_config(ai::AiSettings { base_url: "ftp://x".into(), ..s.clone() }, None), Err(CoreError::AiBadUrl)));
+        assert!(engine.set_ai_config(s.clone(), Some("sk-test-secret".into())).unwrap().has_key);
+
+        let v = engine.ai_judge(&q, "zh-Hans").unwrap();
+        assert_eq!((v.service.as_str(), v.suggestion, v.rule_value.as_str()), ("GitHub", ai::Suggestion::Proxy, "githubusercontent.com"));
+
+        // 请求只包含约定的字段；Key 只出现在认证头里
+        let reqs = seen.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 2);
+        assert!(reqs[0].contains("response_format") && !reqs[1].contains("response_format"));
+        let (head, body) = reqs[1].split_once("\n\n").unwrap();
+        assert!(head.contains("authorization: Bearer sk-test-secret") || head.contains("Authorization: Bearer sk-test-secret"));
+        assert!(!body.contains("sk-test-secret"));
+        let body: Value = serde_json::from_str(body).unwrap();
+        let user: Value = serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(user, serde_json::to_value(&q).unwrap());
+
+        // 结果已缓存（换语言则没有）；缓存文件落盘
+        assert!(engine.ai_cached(&q, "zh-Hans").is_some());
+        assert!(engine.ai_cached(&q, "en").is_none());
+        assert!(dir.path().join(AI_CACHE).exists());
+
+        // Key 无效：给出服务返回的原因，不包含 Key
+        let err = engine.ai_judge(&q, "en").unwrap_err();
+        assert!(matches!(&err, CoreError::Ai(m) if m.contains("401") && m.contains("invalid api key") && !m.contains("sk-test")));
+
+        // 删除 Key、清空缓存
+        s.enabled = false;
+        assert!(!engine.set_ai_config(s, Some(String::new())).unwrap().has_key);
+        engine.clear_ai_cache().unwrap();
+        assert!(engine.ai_cached(&q, "zh-Hans").is_none());
+    }
 
     #[test]
     fn parses_rule_lines() {

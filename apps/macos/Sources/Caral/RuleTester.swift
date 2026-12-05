@@ -41,6 +41,16 @@ struct RuleTester: View {
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
         }
+        .onAppear(perform: takePendingTarget)
+        .onChange(of: model.pendingProbeTarget != nil) { takePendingTarget() }
+    }
+
+    /// 从连接记录跳转过来时，填入目标并立即测试。
+    private func takePendingTarget() {
+        guard let t = model.pendingProbeTarget else { return }
+        model.pendingProbeTarget = nil
+        target = t
+        model.probe(t)
     }
 }
 
@@ -91,6 +101,9 @@ private struct ProbeResultView: View {
                 Spacer(minLength: 0)
                 Text(L("probe.note")).font(.system(size: FontSize.caption)).foregroundStyle(Theme.text3).lineLimit(1)
             }
+
+            RowDivider(inset: 0)
+            AiJudgeArea(probe: r)
         }
         .padding(Space.xl)
     }

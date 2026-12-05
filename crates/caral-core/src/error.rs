@@ -42,6 +42,14 @@ pub enum CoreError {
     Unsupported,
     #[error("规则无效：{0}")]
     InvalidRule(caral_profile::custom::RuleIssue),
+    #[error("AI 判断未开启")]
+    AiDisabled,
+    #[error("还没有填写 AI 服务的 API Key")]
+    AiNoKey,
+    #[error("AI 服务的接口地址需以 http:// 或 https:// 开头")]
+    AiBadUrl,
+    #[error("AI 服务请求失败：{0}")]
+    Ai(String),
 }
 
 impl CoreError {
@@ -76,6 +84,10 @@ impl CoreError {
             CoreError::Cancelled => "cancelled",
             CoreError::Unsupported => "unsupported",
             CoreError::InvalidRule(i) => i.code(),
+            CoreError::AiDisabled => "ai_disabled",
+            CoreError::AiNoKey => "ai_no_key",
+            CoreError::AiBadUrl => "ai_bad_url",
+            CoreError::Ai(_) => "ai_failed",
         }
     }
 
@@ -97,7 +109,8 @@ impl CoreError {
             | CoreError::Controller(s)
             | CoreError::SysProxy(s)
             | CoreError::Secret(s)
-            | CoreError::Helper(s) => s.clone(),
+            | CoreError::Helper(s)
+            | CoreError::Ai(s) => s.clone(),
             _ => String::new(),
         }
     }

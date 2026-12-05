@@ -34,6 +34,7 @@ enum Snapshot {
                 captureRuleEditor(to: url(dir, "\(appearance.rawValue)-\(lang)-rule-editor-group"), appearance: appearance, target: .group(name: g))
             }
         }
+        await captureAi(into: dir)
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
         model.tab = .home
@@ -65,6 +66,47 @@ enum Snapshot {
             }
         }
         try? lines.joined(separator: "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent("probe.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// AI 判断的三种界面状态（确认发送、判断结果、设置）。只改内存里的状态：不写钥匙串、不发请求。
+    private static func captureAi(into dir: String) async {
+        let model = AppModel.shared
+        guard let probe = model.probeResult else { return }
+        let saved = model.aiConfig
+        model.aiConfig = AiConfigInfo(enabled: true, provider: "deepseek", baseUrl: "https://api.deepseek.com", model: "deepseek-chat", hasKey: true)
+        for appearance in [AppearancePref.light, .dark] {
+            model.appearance = appearance
+            Localizer.shared.preference = "zh-Hans"
+            model.tab = .rules
+            model.aiVerdict = nil
+            model.aiPending = model.aiQuery(for: probe)
+            try? await Task.sleep(for: .seconds(1.2))
+            captureMain(to: url(dir, "\(appearance.rawValue)-ai-confirm"))
+            model.aiPending = nil
+            model.aiVerdict = AiVerdictInfo(service: "GitHub", category: "开发工具", region: "global", suggestion: .proxy, confidence: 0.92,
+                                            reason: "GitHub 是境外代码托管平台，在中国大陆直连通常较慢或不稳定，建议走代理。",
+                                            ruleKind: .domainSuffix, ruleValue: "github.com")
+            model.aiVerdictHost = probe.host
+            model.aiFromCache = false
+            try? await Task.sleep(for: .seconds(1.2))
+            captureMain(to: url(dir, "\(appearance.rawValue)-ai-verdict"))
+            // 设置页的 AI 区块在首屏以下，单独渲染
+            let host = NSHostingView(rootView: AiSettingsSection()
+                .frame(width: 860)
+                .padding(Space.xxl)
+                .background(Theme.bg)
+                .environment(AppModel.shared)
+                .environment(Localizer.shared))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.appearance = appearance.nsAppearance
+            w.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .seconds(0.5))
+            write(host, to: url(dir, "\(appearance.rawValue)-ai-settings"))
+        }
+        model.aiVerdict = nil
+        model.aiConfig = saved
     }
 
     private static func url(_ dir: String, _ name: String) -> URL {
