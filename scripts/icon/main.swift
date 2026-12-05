@@ -17,7 +17,7 @@ func catLayer(size: CGFloat) -> NSImage {
         ctx.saveGState()
         ctx.addPath(CaracalGeometry.silhouette(in: r))
         ctx.clip()
-        NSGradient(colors: [color(0xB4F7D8), color(0x4FD1A1), color(0x1FA97A)])!.draw(in: r, angle: 90)
+        NSGradient(colors: [color(0xE6FF8A), color(0xC6F432), color(0x8FC21A)])!.draw(in: r, angle: 90)
         ctx.restoreGState()
         // 内耳：半透明挖空，透出一点背景色
         ctx.setBlendMode(.destinationOut)
@@ -50,21 +50,21 @@ func render(_ px: CGFloat) -> Data {
     shadow.shadowOffset = NSSize(width: 0, height: -10 * s)
     NSGraphicsContext.saveGraphicsState()
     shadow.set()
-    color(0x161B22).setFill()
+    color(0x141517).setFill()
     path.fill()
     NSGraphicsContext.restoreGraphicsState()
 
     NSGraphicsContext.saveGraphicsState()
     path.addClip()
-    NSGradient(colors: [color(0x222A35), color(0x0C0F14)])!.draw(in: tile, angle: -90)
-    NSGradient(colors: [color(0x4FD1A1, 0.14), .clear])!.draw(in: tile, angle: -90)
+    NSGradient(colors: [color(0x26282C), color(0x0E0F11)])!.draw(in: tile, angle: -90)
+    NSGradient(colors: [color(0xC6F432, 0.10), .clear])!.draw(in: tile, angle: -90)
     NSGraphicsContext.restoreGraphicsState()
 
     // 猫脸：占方块约 70%，带柔和辉光
     let side = 600 * s
     let catRect = NSRect(x: (px - side) / 2, y: (px - side) / 2 - 8 * s, width: side, height: side)
     let glow = NSShadow()
-    glow.shadowColor = color(0x4FD1A1, 0.45)
+    glow.shadowColor = color(0xC6F432, 0.40)
     glow.shadowBlurRadius = 50 * s
     NSGraphicsContext.saveGraphicsState()
     glow.set()

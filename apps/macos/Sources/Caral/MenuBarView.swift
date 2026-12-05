@@ -9,7 +9,7 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                LogoMark(size: 34)
+                LogoMark(size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.connected ? L("status.connected") : L("status.disconnected"))
                         .font(.system(size: 15, weight: .semibold))
@@ -39,8 +39,8 @@ struct MenuBarView: View {
                 ) { model.setMode($0) }
                 Segmented(
                     items: [
-                        .init(value: TakeOver.systemProxy, title: L("take.system"), icon: "network"),
-                        .init(value: .tun, title: L("take.tun"), icon: "point.3.connected.trianglepath.dotted"),
+                        .init(value: TakeOver.systemProxy, title: L("take.system"), icon: .monitor),
+                        .init(value: .tun, title: L("take.tun"), icon: .route),
                     ],
                     selection: model.takeOver == .portOnly ? nil : model.takeOver,
                     compact: true
@@ -50,38 +50,44 @@ struct MenuBarView: View {
                 }
             }
 
-            HStack {
-                Label(model.connected ? Fmt.speed(model.traffic.down) : "—", systemImage: "arrow.down")
-                Spacer()
-                Label(model.connected ? Fmt.speed(model.traffic.up) : "—", systemImage: "arrow.up")
+            HStack(spacing: 0) {
+                speed(.arrowDown, model.connected ? Fmt.speed(model.traffic.down) : "—", Theme.accentText)
+                Rectangle().fill(Theme.stroke).frame(width: 1, height: 18)
+                speed(.arrowUp, model.connected ? Fmt.speed(model.traffic.up) : "—", Theme.amber)
             }
-            .font(Theme.mono)
-            .foregroundStyle(Theme.text2)
-            .padding(.horizontal, 12)
-            .frame(height: 34)
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(height: 36)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.stroke))
 
             if let g = model.mainGroup {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L("menu.quick_nodes", g.name)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text3).padding(.horizontal, 6).padding(.bottom, 4)
+                    Text(L("menu.quick_nodes", g.name)).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.text3).lineLimit(1).padding(.horizontal, 8).padding(.bottom, 4)
                     ForEach(topNodes(g), id: \.name) { n in
                         MenuNodeRow(node: n, selected: n.name == g.now) { model.select(group: g.name, node: n.name) }
                     }
                 }
             }
 
-            Divider().overlay(Theme.stroke)
+            Rectangle().fill(Theme.stroke).frame(height: 1)
 
             VStack(spacing: 0) {
-                MenuRow(icon: "macwindow", title: L("menu.open_main"), shortcut: "⌘O") { openMain() }
-                MenuRow(icon: "terminal", title: L("menu.copy_terminal"), shortcut: nil) { model.copyTerminalCommand() }
-                MenuRow(icon: "power", title: L("menu.quit"), shortcut: "⌘Q") { NSApp.terminate(nil) }
+                MenuRow(icon: .window, title: L("menu.open_main"), shortcut: "⌘O") { openMain() }
+                MenuRow(icon: .terminal, title: L("menu.copy_terminal"), shortcut: nil) { model.copyTerminalCommand() }
+                MenuRow(icon: .power, title: L("menu.quit"), shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }
         .padding(16)
         .frame(width: 340)
         .background(Theme.bg)
         .foregroundStyle(Theme.text)
+    }
+
+    private func speed(_ icon: IconName, _ v: String, _ tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Icon(icon, size: 12, weight: 1.8).foregroundStyle(tint)
+            Text(v).font(Theme.mono).foregroundStyle(Theme.text).contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func openMain() {
@@ -111,10 +117,8 @@ private struct MenuNodeRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(selected ? Theme.accent : Theme.strokeStrong)
-                Text(node.name).font(.system(size: 13)).lineLimit(1)
+                Capsule().fill(selected ? Theme.accent : Theme.delayFill(node.delayMs)).frame(width: 3, height: 14)
+                Text(node.name).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
                 Spacer()
                 DelayBadge(ms: node.delayMs)
             }
@@ -130,7 +134,7 @@ private struct MenuNodeRow: View {
 }
 
 private struct MenuRow: View {
-    let icon: String
+    let icon: IconName
     let title: String
     let shortcut: String?
     let action: () -> Void
@@ -139,7 +143,7 @@ private struct MenuRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text2).frame(width: 18)
+                Icon(icon, size: 15).foregroundStyle(Theme.text2).frame(width: 18)
                 Text(title).font(.system(size: 13))
                 Spacer()
                 if let shortcut { Text(shortcut).font(.system(size: 12)).foregroundStyle(Theme.text3) }

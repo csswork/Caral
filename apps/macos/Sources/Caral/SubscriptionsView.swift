@@ -17,9 +17,9 @@ struct SubscriptionsView: View {
             if model.vergeCount > 0 {
                 Card(padding: 16) {
                     HStack(spacing: 14) {
-                        IconTile(icon: "arrow.down.doc", tint: Theme.accentText, background: Theme.accentSoft)
+                        IconTile(icon: .download, tint: Theme.accentText, background: Theme.accentSoft)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L("subs.verge_found", model.vergeCount)).font(.system(size: 14, weight: .medium))
+                            Text(L("subs.verge_found", model.vergeCount)).font(.system(size: 13.5, weight: .medium))
                             Text(L("subs.verge_hint")).font(.system(size: 12)).foregroundStyle(Theme.text3)
                         }
                         Spacer()
@@ -30,7 +30,7 @@ struct SubscriptionsView: View {
                 }
             }
 
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 ForEach(model.profiles, id: \.id) { p in
                     ProfileCard(
                         profile: p,
@@ -72,18 +72,18 @@ private struct ProfileCard: View {
     var body: some View {
         let p = profile
         let shape = RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 14) {
                 Avatar(name: p.name)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
-                        Text(p.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Text(p.name).font(.system(size: 14.5, weight: .semibold)).lineLimit(1)
                         if current { StatusPill(text: L("subs.in_use"), on: true) }
                     }
                     HStack(spacing: 14) {
-                        meta("server.rack", L("subs.nodes", p.nodes))
-                        meta("clock", L("subs.updated", Fmt.relative(p.updatedAt)))
-                        if p.remote { meta("arrow.triangle.2.circlepath", L("subs.every_hours", p.updateIntervalHours)) } else { meta("internaldrive", L("subs.local")) }
+                        meta(.server, L("subs.nodes", p.nodes))
+                        meta(.clock, L("subs.updated", Fmt.relative(p.updatedAt)))
+                        if p.remote { meta(.sync, L("subs.every_hours", p.updateIntervalHours)) } else { meta(.drive, L("subs.local")) }
                     }
                 }
                 Spacer(minLength: 8)
@@ -92,7 +92,7 @@ private struct ProfileCard: View {
                         if model.updatingId == p.id {
                             ProgressView().controlSize(.small)
                         } else {
-                            Image(systemName: "arrow.clockwise")
+                            Icon(.refresh, size: 16)
                         }
                     }
                     .buttonStyle(IconButtonStyle())
@@ -108,7 +108,7 @@ private struct ProfileCard: View {
                     Divider()
                     Button(L("common.delete"), role: .destructive, action: delete)
                 } label: {
-                    Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(Circle())
+                    Icon(.more, size: 16).foregroundStyle(Theme.text2).frame(width: 30, height: 30).contentShape(Circle())
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -119,22 +119,22 @@ private struct ProfileCard: View {
             if p.totalBytes > 0 {
                 let frac = Double(p.usedBytes) / Double(p.totalBytes)
                 VStack(spacing: 8) {
-                    UsageBar(fraction: frac)
-                    HStack {
+                    UsageBar(fraction: frac, height: 5)
+                    HStack(spacing: 0) {
                         Text(L("subs.used", Fmt.bytes(p.usedBytes), Fmt.bytes(p.totalBytes)))
-                        Text("· \(Int(frac * 100))%").foregroundStyle(Theme.text3)
+                        Text("  ·  \(Int(frac * 100))%").foregroundStyle(Theme.text3)
                         Spacer()
                         Text(p.expireAt.map { L("subs.expires_in", Fmt.date($0), Fmt.daysLeft($0)) } ?? L("subs.forever"))
                     }
-                    .font(.system(size: 12))
+                    .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(Theme.text2)
                 }
+                .padding(.leading, 54)
             }
         }
-        .padding(20)
+        .padding(18)
         .background(current ? Theme.accentSoft : (hovering ? Theme.surfaceHover : Theme.surface), in: shape)
-        .overlay(shape.strokeBorder(current ? Theme.accent.opacity(0.6) : (hovering ? Theme.strokeStrong : Theme.stroke), lineWidth: current ? 1.5 : 1))
-        .shadow(color: Theme.shadow, radius: hovering ? 14 : 8, y: hovering ? 5 : 3)
+        .overlay(shape.strokeBorder(current ? Theme.accentLine : (hovering ? Theme.strokeStrong : Theme.stroke), lineWidth: current ? 1.5 : 1))
         .animation(.easeOut(duration: 0.15), value: hovering)
         .onHover { hovering = $0 }
         .contextMenu {
@@ -146,12 +146,10 @@ private struct ProfileCard: View {
         }
     }
 
-    private func meta(_ icon: String, _ text: String) -> some View {
-        Label(text, systemImage: icon)
+    private func meta(_ icon: IconName, _ text: String) -> some View {
+        IconLabel(icon: icon, text: text, size: 13, spacing: 5)
             .font(.system(size: 12))
             .foregroundStyle(Theme.text3)
-            .labelStyle(.titleAndIcon)
-            .lineLimit(1)
     }
 }
 
@@ -159,15 +157,17 @@ private struct ProfileCard: View {
 private struct Avatar: View {
     let name: String
 
-    private static let palette: [UInt32] = [0x10B981, 0x3B82F6, 0x8B5CF6, 0xF59E0B, 0xEC4899, 0x14B8A6]
+    /// 低饱和色板，与石墨底协调
+    private static let palette: [UInt32] = [0x7A9A2E, 0x4F7BD1, 0x8A6BD1, 0xC98A2E, 0xC4607A, 0x3C9A8C]
 
     var body: some View {
         let hue = Self.palette[abs(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Self.palette.count]
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: 16, weight: .bold, design: .rounded))
+            .font(.system(size: 15, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
             .frame(width: 40, height: 40)
-            .background(Color(nsColor: NSColor(hex: hue)).gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color(nsColor: NSColor(hex: hue)).gradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
             .accessibilityHidden(true)
     }
 }
@@ -179,7 +179,7 @@ struct AddSubscriptionField: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            FieldBox(icon: "link", height: large ? 50 : 42) {
+            FieldBox(icon: .link, height: large ? 46 : 38) {
                 TextField(L("subs.placeholder"), text: $url)
                     .onSubmit(submit)
                     .accessibilityLabel(L("subs.link"))
@@ -187,7 +187,7 @@ struct AddSubscriptionField: View {
             Button {
                 if let s = NSPasteboard.general.string(forType: .string) { url = s.trimmingCharacters(in: .whitespacesAndNewlines) }
             } label: {
-                Label(L("subs.paste"), systemImage: "doc.on.clipboard")
+                IconLabel(icon: .clipboard, text: L("subs.paste"))
             }
             .buttonStyle(SecondaryButtonStyle())
             Button(model.busy ? L("subs.adding") : (large ? L("welcome.start") : L("subs.add")), action: submit)

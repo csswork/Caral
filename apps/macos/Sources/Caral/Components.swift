@@ -38,12 +38,12 @@ struct CaracalShape: Shape {
     }
 }
 
-/// 渐变猫脸，五官处透出下层背景。
+/// 青柠渐变猫脸，五官处透出下层背景。
 struct CaracalMark: View {
     var body: some View {
         ZStack {
             CaracalShape().fill(LinearGradient(
-                colors: [Color(nsColor: NSColor(hex: 0xB4F7D8)), Color(nsColor: NSColor(hex: 0x4FD1A1)), Color(nsColor: NSColor(hex: 0x1FA97A))],
+                colors: [Color(nsColor: NSColor(hex: 0xE6FF8A)), Color(nsColor: NSColor(hex: 0xC6F432)), Color(nsColor: NSColor(hex: 0x8FC21A))],
                 startPoint: .top, endPoint: .bottom
             ))
             CaracalShape(part: .innerEars).fill(.black.opacity(0.45)).blendMode(.destinationOut)
@@ -53,20 +53,19 @@ struct CaracalMark: View {
     }
 }
 
-/// 品牌标识：与 App 图标一致的深色圆角方块 + 狞猫脸。
+/// 品牌标识：与 App 图标一致的石墨圆角方块 + 狞猫脸。
 struct LogoMark: View {
     var size: CGFloat = 28
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
             .fill(LinearGradient(
-                colors: [Color(nsColor: NSColor(hex: 0x222A35)), Color(nsColor: NSColor(hex: 0x0C0F14))],
+                colors: [Color(nsColor: NSColor(hex: 0x26282C)), Color(nsColor: NSColor(hex: 0x0E0F11))],
                 startPoint: .top, endPoint: .bottom
             ))
             .frame(width: size, height: size)
             .overlay(CaracalMark().padding(size * 0.12))
             .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
-            .shadow(color: Color(nsColor: NSColor(hex: 0x10B981)).opacity(0.25), radius: size * 0.18, y: size * 0.05)
             .accessibilityHidden(true)
     }
 }
@@ -93,7 +92,7 @@ enum MenuBarIcon {
 
 // MARK: - 卡片
 
-/// 静态卡片。
+/// 静态卡片：比背景略亮的表面 + 细描边，不靠阴影分层。
 struct Card<Content: View>: View {
     var padding: CGFloat = 20
     @ViewBuilder var content: Content
@@ -104,11 +103,10 @@ struct Card<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
-            .shadow(color: Theme.shadow, radius: 10, y: 4)
     }
 }
 
-/// 可点击卡片：悬停时上浮、描边加深、阴影变大；选中时为强调色描边。
+/// 可点击卡片：悬停时表面提亮、描边加深；选中时为青柠描边与浅底。
 struct CardButtonStyle: ButtonStyle {
     var selected = false
     var radius: CGFloat = Theme.radiusLarge
@@ -131,11 +129,9 @@ struct CardButtonStyle: ButtonStyle {
                 .padding(padding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(selected ? Theme.accentSoft : (hovering ? Theme.surfaceHover : Theme.surface), in: shape)
-                .overlay(shape.strokeBorder(selected ? Theme.accent.opacity(0.75) : (hovering ? Theme.strokeStrong : Theme.stroke), lineWidth: selected ? 1.5 : 1))
-                .shadow(color: Theme.shadow, radius: hovering ? 16 : 8, y: hovering ? 6 : 3)
-                .offset(y: hovering && !configuration.isPressed ? -1.5 : 0)
-                .scaleEffect(configuration.isPressed ? 0.985 : 1)
-                .animation(.easeOut(duration: 0.16), value: hovering)
+                .overlay(shape.strokeBorder(selected ? Theme.accentLine : (hovering ? Theme.strokeStrong : Theme.stroke), lineWidth: selected ? 1.5 : 1))
+                .scaleEffect(configuration.isPressed ? 0.99 : 1)
+                .animation(.easeOut(duration: 0.14), value: hovering)
                 .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
                 .onHover { hovering = $0 }
                 .contentShape(shape)
@@ -144,8 +140,72 @@ struct CardButtonStyle: ButtonStyle {
     }
 }
 
+/// Mole 式卡片标题行：图标 + 加宽字距的小标题，右侧可放角标。
+struct CardHeader<Trailing: View>: View {
+    let icon: IconName
+    let title: String
+    var tint: Color = Theme.text2
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(icon, size: 15).foregroundStyle(tint)
+            Text(title)
+                .font(Theme.label)
+                .tracking(0.6)
+                .foregroundStyle(Theme.text2)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(height: 22)
+    }
+}
+
+extension CardHeader where Trailing == EmptyView {
+    init(icon: IconName, title: String, tint: Color = Theme.text2) {
+        self.init(icon: icon, title: title, tint: tint) { EmptyView() }
+    }
+}
+
+/// 大号数值 + 小单位。
+struct BigValue: View {
+    let value: String
+    var unit: String?
+    var size: CGFloat = 30
+    var color: Color = Theme.text
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(value)
+                .font(Theme.number(size))
+                .foregroundStyle(color)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+            if let unit {
+                Text(unit)
+                    .font(.system(size: max(12, size * 0.44), weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.text3)
+            }
+        }
+    }
+}
+
+/// 用「·」连接的说明行。
+struct MetaLine: View {
+    let items: [String]
+
+    var body: some View {
+        Text(items.filter { !$0.isEmpty }.joined(separator: "  ·  "))
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.text2)
+            .lineLimit(1)
+    }
+}
+
 // MARK: - 按钮
 
+/// 主按钮：青柠胶囊 + 深色字。
 struct PrimaryButtonStyle: ButtonStyle {
     var large = false
 
@@ -162,10 +222,11 @@ struct PrimaryButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: large ? 14 : 13, weight: .semibold))
-                .foregroundStyle(Theme.onPrimary)
-                .padding(.horizontal, large ? 24 : 16)
-                .frame(height: large ? 44 : 34)
-                .background(Theme.primary.opacity(enabled ? (hovering ? 0.86 : 1) : 0.4), in: Capsule())
+                .foregroundStyle(Theme.onPrimary.opacity(enabled ? 1 : 0.55))
+                .padding(.horizontal, large ? 22 : 15)
+                .frame(height: large ? 44 : 32)
+                .background(Theme.primary.opacity(enabled ? 1 : 0.45), in: Capsule())
+                .overlay(Capsule().fill(Color.white.opacity(hovering && enabled ? 0.16 : 0)))
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
@@ -188,9 +249,9 @@ struct SecondaryButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(enabled ? Theme.text : Theme.text3)
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(hovering ? Theme.strokeStrong : Theme.inset, in: Capsule())
+                .padding(.horizontal, 13)
+                .frame(height: 30)
+                .background(hovering ? Theme.insetStrong : Theme.inset, in: Capsule())
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
@@ -201,7 +262,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 
 /// 圆形图标按钮（更多操作、刷新等）。
 struct IconButtonStyle: ButtonStyle {
-    var size: CGFloat = 32
+    var size: CGFloat = 30
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration, size: size)
@@ -214,13 +275,13 @@ struct IconButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(hovering ? Theme.text : Theme.text2)
                 .frame(width: size, height: size)
                 .background(hovering ? Theme.inset : .clear, in: Circle())
                 .scaleEffect(configuration.isPressed ? 0.92 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
+                .contentShape(Circle())
                 .pointer()
         }
     }
@@ -248,14 +309,29 @@ struct LinkButtonStyle: ButtonStyle {
     }
 }
 
+/// 图标 + 文字（替代 Label，使用自绘图标）。
+struct IconLabel: View {
+    let icon: IconName
+    let text: String
+    var size: CGFloat = 14
+    var spacing: CGFloat = 6
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            Icon(icon, size: size)
+            Text(text).lineLimit(1)
+        }
+    }
+}
+
 // MARK: - 分段选择
 
-/// 带滑动指示器的分段控件。
+/// 带滑动指示器的分段控件：选中项为反色实心胶囊。
 struct Segmented<T: Hashable>: View {
     struct Item {
         let value: T
         let title: String
-        var icon: String?
+        var icon: IconName?
     }
 
     let items: [Item]
@@ -291,21 +367,18 @@ struct Segmented<T: Hashable>: View {
         var body: some View {
             Button(action: action) {
                 HStack(spacing: 6) {
-                    if let icon = item.icon {
-                        Image(systemName: icon).font(.system(size: compact ? 11 : 12, weight: .semibold))
-                    }
+                    if let icon = item.icon { Icon(icon, size: compact ? 13 : 14) }
                     Text(item.title).lineLimit(1)
                 }
                 .font(.system(size: compact ? 12 : 13, weight: selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Theme.text : (hovering ? Theme.text : Theme.text2))
-                .padding(.horizontal, compact ? 10 : 16)
+                .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
+                .padding(.horizontal, compact ? 10 : 15)
                 .frame(maxWidth: compact ? .infinity : nil)
-                .frame(height: compact ? 26 : 32)
+                .frame(height: compact ? 26 : 30)
                 .background {
                     if selected {
                         Capsule()
-                            .fill(Theme.segmentOn)
-                            .shadow(color: Theme.shadow, radius: 3, y: 1)
+                            .fill(Theme.inverse)
                             .matchedGeometryEffect(id: "segment", in: ns)
                     }
                 }
@@ -327,10 +400,10 @@ struct PageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(Theme.title()).foregroundStyle(Theme.text)
-                Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.text2)
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(Theme.title()).tracking(-0.3).foregroundStyle(Theme.text)
+                Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.text2).lineLimit(1)
             }
             Spacer(minLength: 12)
             trailing
@@ -348,9 +421,23 @@ struct SectionLabel: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 11.5, weight: .semibold))
+            .tracking(0.8)
             .foregroundStyle(Theme.text3)
             .textCase(.uppercase)
+    }
+}
+
+/// 状态圆点：连接时为带光晕的青柠点。
+struct StatusDot: View {
+    let on: Bool
+    var size: CGFloat = 7
+
+    var body: some View {
+        Circle()
+            .fill(on ? Theme.accent : Theme.text3)
+            .frame(width: size, height: size)
+            .shadow(color: on ? Theme.accent.opacity(0.7) : .clear, radius: 4)
     }
 }
 
@@ -360,8 +447,8 @@ struct StatusPill: View {
     let on: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(on ? Theme.accent : Theme.text3).frame(width: 7, height: 7)
+        HStack(spacing: 7) {
+            StatusDot(on: on, size: 6)
             Text(text).font(.system(size: 12, weight: .medium))
         }
         .foregroundStyle(on ? Theme.accentText : Theme.text2)
@@ -371,16 +458,20 @@ struct StatusPill: View {
     }
 }
 
-/// 小标签（协议名等）。
+/// 小角标（卡片右上角、协议名等）。
 struct Tag: View {
     let text: String
+    var tint: Color = Theme.text2
+    var background: Color = Theme.inset
+
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Theme.text2)
+            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+            .foregroundStyle(tint)
+            .lineLimit(1)
             .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .frame(height: 21)
+            .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
@@ -388,17 +479,33 @@ struct Tag: View {
 struct DelayBadge: View {
     let ms: UInt32?
     var body: some View {
-        Text(Fmt.delay(ms))
+        Tag(text: Fmt.delay(ms), tint: Theme.delayColor(ms), background: Theme.delaySoft(ms))
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            .foregroundStyle(Theme.delayColor(ms))
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(Theme.delaySoft(ms), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+/// 行内延迟条：越慢越长、颜色越暖（Mole 进程列表的占用条样式）。
+struct DelayBar: View {
+    let ms: UInt32?
+    var width: CGFloat = 56
+
+    var body: some View {
+        let frac: Double = {
+            guard let ms else { return 0 }
+            if ms == 0 { return 1 }
+            return min(1, max(0.08, Double(ms) / 600))
+        }()
+        ZStack(alignment: .leading) {
+            Capsule().fill(Theme.inset)
+            Capsule().fill(Theme.delayFill(ms)).frame(width: width * frac)
+        }
+        .frame(width: width, height: 5)
     }
 }
 
 struct UsageBar: View {
     let fraction: Double
+    var height: CGFloat = 6
 
     var body: some View {
         GeometryReader { geo in
@@ -406,16 +513,84 @@ struct UsageBar: View {
                 Capsule().fill(Theme.inset)
                 Capsule()
                     .fill(fraction > 0.9 ? Theme.red : (fraction > 0.75 ? Theme.amber : Theme.accent))
-                    .frame(width: max(6, geo.size.width * min(max(fraction, 0), 1)))
+                    .frame(width: max(height, geo.size.width * min(max(fraction, 0), 1)))
             }
         }
-        .frame(height: 6)
+        .frame(height: height)
+    }
+}
+
+/// 迷你曲线：折线 + 渐隐面积。
+struct Sparkline: View {
+    let values: [Double]
+    var color: Color = Theme.accent
+    var maxValue: Double?
+    var area = true
+    var dashed = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let top = max(maxValue ?? (values.max() ?? 0) * 1.15, 1)
+            let line = path(in: geo.size, top: top)
+            ZStack {
+                if area {
+                    closed(line, size: geo.size)
+                        .fill(LinearGradient(colors: [color.opacity(0.28), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                }
+                line.stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round, dash: dashed ? [3, 3] : []))
+            }
+        }
+    }
+
+    private func closed(_ line: Path, size: CGSize) -> Path {
+        var p = line
+        guard !p.isEmpty else { return p }
+        p.addLine(to: CGPoint(x: size.width, y: size.height))
+        p.addLine(to: CGPoint(x: 0, y: size.height))
+        p.closeSubpath()
+        return p
+    }
+
+    private func path(in size: CGSize, top: Double) -> Path {
+        var p = Path()
+        guard values.count > 1 else { return p }
+        let step = size.width / CGFloat(values.count - 1)
+        let pts = values.enumerated().map { i, v in
+            CGPoint(x: CGFloat(i) * step, y: size.height - 1 - CGFloat(min(v / top, 1)) * (size.height - 2))
+        }
+        p.move(to: pts[0])
+        // 单调平滑：用相邻中点做二次曲线
+        for i in 1 ..< pts.count {
+            let mid = CGPoint(x: (pts[i - 1].x + pts[i].x) / 2, y: (pts[i - 1].y + pts[i].y) / 2)
+            p.addQuadCurve(to: mid, control: pts[i - 1])
+        }
+        p.addLine(to: pts[pts.count - 1])
+        return p
+    }
+}
+
+/// 选中标记：选中为青柠实心圆 + 对勾，未选中为空心圆。
+struct SelectionMark: View {
+    let selected: Bool
+    var size: CGFloat = 18
+
+    var body: some View {
+        ZStack {
+            if selected {
+                Circle().fill(Theme.accent)
+                Icon(.check, size: size * 0.72, weight: 2.4).foregroundStyle(Theme.onAccent)
+            } else {
+                Circle().strokeBorder(Theme.strokeStrong, lineWidth: 1.5)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.15), value: selected)
     }
 }
 
 /// 开关行（设置页、菜单栏共用）。
 struct ToggleRow: View {
-    let icon: String
+    let icon: IconName
     let title: String
     let hint: String
     @Binding var isOn: Bool
@@ -424,70 +599,75 @@ struct ToggleRow: View {
         HStack(spacing: 14) {
             IconTile(icon: icon)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text)
+                Text(title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Theme.text)
                 Text(hint).font(.system(size: 12)).foregroundStyle(Theme.text3)
             }
             Spacer()
             Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(Theme.accent).pointer()
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 }
 
 /// 设置项左侧的图标底块。
 struct IconTile: View {
-    let icon: String
+    let icon: IconName
     var tint: Color = Theme.text2
     var background: Color = Theme.inset
+    var size: CGFloat = 32
 
     var body: some View {
-        Image(systemName: icon)
-            .font(.system(size: 14, weight: .semibold))
+        Icon(icon, size: size * 0.5)
             .foregroundStyle(tint)
-            .frame(width: 32, height: 32)
-            .background(background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .frame(width: size, height: size)
+            .background(background, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
     }
 }
 
-/// macOS 原生毛玻璃（侧边栏）。
-struct VisualEffect: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .sidebar
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let v = NSVisualEffectView()
-        v.material = material
-        v.blendingMode = .behindWindow
-        v.state = .followsWindowActiveState
-        return v
-    }
-
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {
-        v.material = material
+/// 分组列表的分隔线。
+struct RowDivider: View {
+    var inset: CGFloat = 62
+    var body: some View {
+        Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, inset)
     }
 }
 
 /// 输入框外观（带图标）。
 struct FieldBox<Content: View>: View {
-    var icon: String?
-    var height: CGFloat = 40
+    var icon: IconName?
+    var height: CGFloat = 38
     @ViewBuilder var content: Content
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             if let icon {
-                Image(systemName: icon).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text3)
+                Icon(icon, size: 15).foregroundStyle(focused ? Theme.text2 : Theme.text3)
             }
             content.textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 13)
         .frame(height: height)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(focused ? Theme.accent.opacity(0.7) : Theme.stroke, lineWidth: focused ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(focused ? Theme.accentLine : Theme.stroke, lineWidth: focused ? 1.5 : 1)
         )
         .animation(.easeOut(duration: 0.15), value: focused)
+    }
+}
+
+struct EmptyState: View {
+    let icon: IconName
+    let text: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Icon(icon, size: 26).foregroundStyle(Theme.text3)
+            Text(text).font(.system(size: 13)).foregroundStyle(Theme.text2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 56)
     }
 }

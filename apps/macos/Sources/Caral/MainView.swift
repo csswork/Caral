@@ -15,9 +15,9 @@ struct MainView: View {
                 } else {
                     ScrollView {
                         content
-                            .frame(maxWidth: 920, alignment: .leading)
-                            .padding(.horizontal, 44)
-                            .padding(.top, 44)
+                            .frame(maxWidth: 960, alignment: .leading)
+                            .padding(.horizontal, 36)
+                            .padding(.top, 40)
                             .padding(.bottom, 48)
                             .frame(maxWidth: .infinity)
                     }
@@ -48,44 +48,72 @@ private struct Sidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                LogoMark(size: 30)
-                Text("Caral").font(.system(size: 18, weight: .semibold, design: .serif))
+                LogoMark(size: 28)
+                Text("Caral").font(.system(size: 17, weight: .semibold)).tracking(-0.2)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 44)
-            .padding(.bottom, 26)
+            .padding(.horizontal, 8)
+            .padding(.top, 46)
+            .padding(.bottom, 24)
 
-            NavItem(tab: .home, title: L("nav.home"), icon: "power")
-            NavItem(tab: .nodes, title: L("nav.nodes"), icon: "globe.asia.australia")
-            NavItem(tab: .subscriptions, title: L("nav.subscriptions"), icon: "square.stack.3d.up")
-            NavItem(tab: .settings, title: L("nav.settings"), icon: "gearshape")
+            NavItem(tab: .home, title: L("nav.home"), icon: .power)
+            NavItem(tab: .nodes, title: L("nav.nodes"), icon: .globe)
+            NavItem(tab: .subscriptions, title: L("nav.subscriptions"), icon: .layers)
+            NavItem(tab: .settings, title: L("nav.settings"), icon: .sliders)
 
             Spacer()
 
-            VStack(alignment: .leading, spacing: 10) {
-                StatusPill(text: model.connected ? L("status.connected") : L("status.disconnected"), on: model.connected)
-                VStack(spacing: 6) {
-                    speedRow("arrow.down", model.connected ? Fmt.speed(model.traffic.down) : "—")
-                    speedRow("arrow.up", model.connected ? Fmt.speed(model.traffic.up) : "—")
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke))
+            SidebarStatus()
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 18)
-        .frame(width: 224)
-        .background(VisualEffect(material: .sidebar).ignoresSafeArea())
-        .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1) }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 14)
+        .frame(width: 228)
+        .background(Theme.sidebar.ignoresSafeArea())
+        .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1).ignoresSafeArea() }
+    }
+}
+
+/// 侧栏底部的连接状态小卡片：状态 + 模式角标 + 实时速度 + 下载曲线。
+private struct SidebarStatus: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let on = model.connected
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                StatusDot(on: on)
+                Text(on ? L("status.connected") : L("status.disconnected"))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(on ? Theme.text : Theme.text2)
+                Spacer(minLength: 4)
+                Tag(text: modeName)
+            }
+            VStack(spacing: 5) {
+                speedRow(.arrowDown, on ? Fmt.speed(model.traffic.down) : "—", Theme.accentText)
+                speedRow(.arrowUp, on ? Fmt.speed(model.traffic.up) : "—", Theme.amber)
+            }
+            Sparkline(values: model.history.map(\.down), color: on ? Theme.accent : Theme.strokeStrong, maxValue: on ? nil : 1)
+                .frame(height: 26)
+                .opacity(on ? 1 : 0.6)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke))
     }
 
-    private func speedRow(_ icon: String, _ v: String) -> some View {
+    private var modeName: String {
+        switch model.mode {
+        case .rule: L("mode.rule")
+        case .global: L("mode.global_short")
+        case .direct: L("mode.direct")
+        }
+    }
+
+    private func speedRow(_ icon: IconName, _ v: String, _ tint: Color) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.text3)
+            Icon(icon, size: 12, weight: 1.8).foregroundStyle(tint)
             Spacer()
             Text(v).font(Theme.mono).foregroundStyle(Theme.text).contentTransition(.numericText())
         }
@@ -96,7 +124,7 @@ private struct NavItem: View {
     @Environment(AppModel.self) private var model
     let tab: AppModel.Tab
     let title: String
-    let icon: String
+    let icon: IconName
     @State private var hovering = false
 
     var body: some View {
@@ -104,23 +132,18 @@ private struct NavItem: View {
         Button {
             withAnimation(.easeOut(duration: 0.18)) { model.tab = tab }
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(on ? Theme.accentText : Theme.text2)
-                    .frame(width: 20)
-                Text(title).font(.system(size: 14, weight: on ? .semibold : .medium))
+            HStack(spacing: 11) {
+                Icon(icon, size: 17, weight: on ? 1.7 : 1.5)
+                Text(title).font(.system(size: 13.5, weight: on ? .semibold : .medium))
                 Spacer()
             }
-            .padding(.horizontal, 12)
-            .frame(height: 40)
-            .foregroundStyle(on ? Theme.text : (hovering ? Theme.text : Theme.text2))
+            .padding(.horizontal, 11)
+            .frame(height: 36)
+            .foregroundStyle(on ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
             .background(
-                on ? Theme.surface : (hovering ? Theme.surface.opacity(0.5) : .clear),
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                on ? Theme.inverse : (hovering ? Theme.inset : .clear),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(on ? Theme.stroke : .clear))
-            .shadow(color: on ? Theme.shadow : .clear, radius: 4, y: 1)
             .contentShape(Rectangle())
             .animation(.easeOut(duration: 0.14), value: hovering)
         }
@@ -138,9 +161,9 @@ private struct MessageBanner: View {
     var body: some View {
         if let m = model.message {
             HStack(spacing: 12) {
-                Image(systemName: "info.circle.fill").foregroundStyle(Theme.accentText)
+                Icon(.info, size: 16).foregroundStyle(Theme.accentText)
                 Text(m).font(.system(size: 13)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                Button { model.message = nil } label: { Image(systemName: "xmark") }
+                Button { model.message = nil } label: { Icon(.close, size: 13, weight: 1.8) }
                     .buttonStyle(IconButtonStyle(size: 26))
                     .accessibilityLabel(L("common.close"))
             }
@@ -149,7 +172,7 @@ private struct MessageBanner: View {
             .padding(.vertical, 8)
             .background(Theme.surface, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.stroke))
-            .shadow(color: Theme.shadow, radius: 20, y: 8)
+            .shadow(color: Theme.shadow, radius: 18, y: 6)
             .padding(.bottom, 24)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: m) {

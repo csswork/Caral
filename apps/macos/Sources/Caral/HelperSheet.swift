@@ -8,7 +8,7 @@ struct HelperSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 14) {
-                IconTile(icon: "point.3.connected.trianglepath.dotted", tint: Theme.accentText, background: Theme.accentSoft)
+                IconTile(icon: .route, tint: Theme.accentText, background: Theme.accentSoft, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("helper.sheet_title")).font(Theme.title(22))
                     Text(L("helper.sheet_subtitle")).font(.system(size: 13)).foregroundStyle(Theme.text2)
@@ -16,13 +16,14 @@ struct HelperSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                point("checkmark.seal", L("helper.point_once"))
-                point("lock.shield", L("helper.point_scope"))
-                point("key", L("helper.point_password"))
-                point("trash", L("helper.point_uninstall"))
+                point(.checkCircle, L("helper.point_once"))
+                point(.shieldCheck, L("helper.point_scope"))
+                point(.key, L("helper.point_password"))
+                point(.trash, L("helper.point_uninstall"))
             }
             .padding(16)
-            .background(Theme.inset.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke))
 
             HStack {
                 Spacer()
@@ -47,9 +48,9 @@ struct HelperSheet: View {
         .background(Theme.bg)
     }
 
-    private func point(_ icon: String, _ text: String) -> some View {
+    private func point(_ icon: IconName, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accentText).frame(width: 18)
+            Icon(icon, size: 16).foregroundStyle(Theme.accentText).frame(width: 18)
             Text(text).font(.system(size: 13)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
         }
     }

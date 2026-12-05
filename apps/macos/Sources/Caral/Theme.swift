@@ -23,46 +23,69 @@ extension Color {
     }
 }
 
-/// 设计规范：浅色与深色两套色板（文字对比度均 ≥ 4.5:1），一个强调色，统一圆角与字号。
+/// 设计规范：石墨 + 青柠。浅色与深色两套色板（正文对比度 ≥ 4.5:1）。
+/// 青柠只用于「连接 / 选中 / 主操作」，其余层级靠石墨灰阶区分；卡片低对比、细描边、几乎无阴影。
 enum Theme {
     // 背景与表面
-    static let bg = Color.adaptive(0xF4F5F7, 0x0E1116)
-    static let surface = Color.adaptive(0xFFFFFF, 0x161A21)
-    static let surfaceHover = Color.adaptive(0xFBFCFD, 0x1B2029)
-    static let inset = Color.adaptive(0xECEEF2, 0x1E232C)
-    static let segmentOn = Color.adaptive(0xFFFFFF, 0x2B313C)
-    static let stroke = Color.adaptive(0x000000, 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.08)
-    static let strokeStrong = Color.adaptive(0x000000, 0xFFFFFF, lightAlpha: 0.16, darkAlpha: 0.18)
-    static let shadow = Color.adaptive(0x0B1020, 0x000000, lightAlpha: 0.08, darkAlpha: 0.45)
+    static let bg = Color.adaptive(0xF3F4F0, 0x101113)
+    static let sidebar = Color.adaptive(0xEAEBE6, 0x0B0C0D)
+    static let surface = Color.adaptive(0xFFFFFF, 0x17181B)
+    static let surfaceHover = Color.adaptive(0xFAFAF7, 0x1C1D21)
+    static let inset = Color.adaptive(0xEDEEE9, 0x222327)
+    static let insetStrong = Color.adaptive(0xE2E3DD, 0x2C2E33)
+    static let stroke = Color.adaptive(0x15160F, 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.07)
+    static let strokeStrong = Color.adaptive(0x15160F, 0xFFFFFF, lightAlpha: 0.16, darkAlpha: 0.14)
+    static let shadow = Color.adaptive(0x15160F, 0x000000, lightAlpha: 0.06, darkAlpha: 0.4)
 
     // 文字
-    static let text = Color.adaptive(0x11141B, 0xEEF0F3)
-    static let text2 = Color.adaptive(0x4A5261, 0xA6ADB8)
-    static let text3 = Color.adaptive(0x636A78, 0x8A929F)
+    static let text = Color.adaptive(0x141512, 0xF1F2EE)
+    static let text2 = Color.adaptive(0x4F524B, 0xA9ACA4)
+    static let text3 = Color.adaptive(0x686B64, 0x878A83)
 
-    // 强调色：fill 用于填充（开关、进度、图标底），text 用于文字（满足对比度）
-    static let accent = Color.adaptive(0x12B886, 0x4FD1A1)
-    static let accentText = Color.adaptive(0x0A7E5C, 0x4FD1A1)
-    static let accentSoft = Color.adaptive(0x12B886, 0x4FD1A1, lightAlpha: 0.12, darkAlpha: 0.13)
-    static let amber = Color.adaptive(0xA65F00, 0xF0B45A)
-    static let amberSoft = Color.adaptive(0xF59E0B, 0xF0B45A, lightAlpha: 0.14, darkAlpha: 0.14)
-    static let red = Color.adaptive(0xC53030, 0xF07A6A)
-    static let redSoft = Color.adaptive(0xE53E3E, 0xF07A6A, lightAlpha: 0.12, darkAlpha: 0.14)
+    // 青柠：accent 用于填充（开关、进度、图标），accentText 用于文字（满足对比度），onAccent 为青柠上的文字
+    static let accent = Color.adaptive(0xA6DB1F, 0xC6F432)
+    static let accentText = Color.adaptive(0x4A7400, 0xC6F432)
+    static let accentSoft = Color.adaptive(0xA6DB1F, 0xC6F432, lightAlpha: 0.18, darkAlpha: 0.11)
+    static let accentLine = Color.adaptive(0x7FB000, 0xC6F432, lightAlpha: 0.55, darkAlpha: 0.45)
+    static let lime = Color(nsColor: NSColor(hex: 0xC6F432))
+    static let onAccent = Color(nsColor: NSColor(hex: 0x12130F))
 
-    // 主按钮：浅色下为深色按钮，深色下为浅色按钮
-    static let primary = Color.adaptive(0x11141B, 0xF4F5F7)
-    static let onPrimary = Color.adaptive(0xFFFFFF, 0x11141B)
+    static let amber = Color.adaptive(0xA65A00, 0xFFB547)
+    static let amberSoft = Color.adaptive(0xF59E0B, 0xFFB547, lightAlpha: 0.14, darkAlpha: 0.12)
+    static let red = Color.adaptive(0xC23A26, 0xFF7A66)
+    static let redSoft = Color.adaptive(0xE5484D, 0xFF7A66, lightAlpha: 0.12, darkAlpha: 0.13)
+    static let blue = Color.adaptive(0x2F6FD6, 0x7CB7FF)
 
-    static let radius: CGFloat = 14
-    static let radiusLarge: CGFloat = 20
+    // 主按钮：青柠底 + 深色字（两种外观一致）
+    static let primary = lime
+    static let onPrimary = onAccent
+    // 反色块：选中的导航项、分段指示器（深色下为近白，浅色下为石墨）
+    static let inverse = Color.adaptive(0x1A1B18, 0xF1F2EE)
+    static let onInverse = Color.adaptive(0xF7F8F4, 0x121310)
 
-    static func title(_ size: CGFloat = 30) -> Font { .system(size: size, weight: .semibold, design: .serif) }
+    static let radius: CGFloat = 12
+    static let radiusLarge: CGFloat = 16
+
+    static func title(_ size: CGFloat = 26) -> Font { .system(size: size, weight: .semibold) }
     static let mono = Font.system(size: 12, weight: .medium, design: .monospaced)
+    /// 大号数值（Mole 式：大数字 + 小单位）
+    static func number(_ size: CGFloat = 30) -> Font { .system(size: size, weight: .semibold, design: .rounded).monospacedDigit() }
+    /// 卡片标题：小号、加宽字距
+    static let label = Font.system(size: 12, weight: .semibold)
 
     static func delayColor(_ ms: UInt32?) -> Color {
         guard let ms else { return text3 }
         if ms == 0 { return red }
         if ms < 150 { return accentText }
+        if ms < 300 { return amber }
+        return red
+    }
+
+    /// 延迟指示条 / 延迟条的填充色
+    static func delayFill(_ ms: UInt32?) -> Color {
+        guard let ms else { return strokeStrong }
+        if ms == 0 { return red }
+        if ms < 150 { return accent }
         if ms < 300 { return amber }
         return red
     }
@@ -97,6 +120,22 @@ enum Fmt {
         if v >= 1_048_576 { return String(format: "%.1f MB/s", v / 1_048_576) }
         if v >= 1024 { return String(format: "%.0f KB/s", v / 1024) }
         return "\(b) B/s"
+    }
+
+    /// 拆成「数值 + 单位」，用于大号数字展示。
+    static func speedParts(_ b: UInt64) -> (String, String) {
+        let v = Double(b)
+        if v >= 1_048_576 { return (String(format: "%.1f", v / 1_048_576), "MB/s") }
+        if v >= 1024 { return (String(format: "%.0f", v / 1024), "KB/s") }
+        return ("\(b)", "B/s")
+    }
+
+    static func bytesParts(_ b: UInt64) -> (String, String) {
+        let v = Double(b)
+        if v >= 1_099_511_627_776 { return (String(format: "%.2f", v / 1_099_511_627_776), "TB") }
+        if v >= 1_073_741_824 { return (String(format: "%.1f", v / 1_073_741_824), "GB") }
+        if v >= 1_048_576 { return (String(format: "%.1f", v / 1_048_576), "MB") }
+        return (String(format: "%.0f", v / 1024), "KB")
     }
 
     static func bytes(_ b: UInt64) -> String {

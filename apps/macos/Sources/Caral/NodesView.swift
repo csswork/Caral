@@ -7,7 +7,7 @@ struct NodesView: View {
     @State private var sortByDelay = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 18) {
             PageHeader(title: L("nodes.title"), subtitle: subtitle) {
                 Button {
                     model.testCurrentGroup()
@@ -16,7 +16,7 @@ struct NodesView: View {
                         if model.testing {
                             ProgressView().controlSize(.small).tint(Theme.onPrimary)
                         } else {
-                            Image(systemName: "speedometer")
+                            Icon(.gauge, size: 15, weight: 1.7)
                         }
                         Text(model.testing ? L("nodes.testing") : L("nodes.test_all"))
                     }
@@ -24,10 +24,11 @@ struct NodesView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(model.testing)
             }
+            .padding(.bottom, 6)
 
             if model.selectableGroups.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         ForEach(model.selectableGroups, id: \.name) { g in
                             GroupChip(group: g, selected: g.name == model.currentGroup?.name) {
                                 withAnimation(.easeOut(duration: 0.15)) { model.selectedGroup = g.name }
@@ -39,37 +40,41 @@ struct NodesView: View {
             }
 
             HStack(spacing: 10) {
-                FieldBox(icon: "magnifyingglass", height: 36) {
+                FieldBox(icon: .search, height: 34) {
                     TextField(L("nodes.search"), text: $query)
                 }
                 Segmented(
                     items: [
                         .init(value: false, title: L("nodes.sort_default")),
-                        .init(value: true, title: L("nodes.sort_delay")),
+                        .init(value: true, title: L("nodes.sort_delay"), icon: .signal),
                     ],
                     selection: sortByDelay,
                     compact: true
                 ) { sortByDelay = $0 }
-                .frame(width: 190)
+                .frame(width: 200)
             }
 
             if let g = model.currentGroup {
                 let nodes = visible(g)
-                if nodes.isEmpty {
-                    EmptyState(icon: "magnifyingglass", text: L("nodes.no_match"))
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 236), spacing: 12)], spacing: 12) {
-                        ForEach(nodes, id: \.name) { n in
-                            Button { model.select(group: g.name, node: n.name) } label: {
-                                NodeCell(node: n, selected: n.name == g.now)
+                VStack(spacing: 0) {
+                    TableHeader(count: nodes.count)
+                    if nodes.isEmpty {
+                        EmptyState(icon: .search, text: L("nodes.no_match"))
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(nodes, id: \.name) { n in
+                                NodeRow(node: n, selected: n.name == g.now) {
+                                    model.select(group: g.name, node: n.name)
+                                }
                             }
-                            .buttonStyle(CardButtonStyle(selected: n.name == g.now, radius: 14, padding: 14))
-                            .accessibilityAddTraits(n.name == g.now ? .isSelected : [])
                         }
+                        .padding(.vertical, 6)
                     }
                 }
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
             } else {
-                EmptyState(icon: "globe", text: L("nodes.no_group"))
+                Card { EmptyState(icon: .globe, text: L("nodes.no_group")) }
             }
         }
     }
@@ -94,6 +99,33 @@ struct NodesView: View {
     }
 }
 
+/// 列宽：表头与行共用。
+private enum Col {
+    static let kind: CGFloat = 96
+    static let delay: CGFloat = 132
+    static let mark: CGFloat = 28
+}
+
+private struct TableHeader: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(L("nodes.col_name", count)).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L("nodes.col_kind")).frame(width: Col.kind, alignment: .leading)
+            Text(L("nodes.col_delay")).frame(width: Col.delay, alignment: .trailing)
+            Color.clear.frame(width: Col.mark)
+        }
+        .font(.system(size: 11.5, weight: .semibold))
+        .tracking(0.8)
+        .foregroundStyle(Theme.text3)
+        .padding(.leading, 33) // 与行内名称对齐：外边距 6 + 内边距 12 + 指示条 3 + 间距 12
+        .padding(.trailing, 16)
+        .frame(height: 38)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+    }
+}
+
 private struct GroupChip: View {
     let group: ProxyGroup
     let selected: Bool
@@ -103,16 +135,16 @@ private struct GroupChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Text(group.name).font(.system(size: 13, weight: selected ? .semibold : .medium)).lineLimit(1)
+                Text(group.name).font(.system(size: 12.5, weight: selected ? .semibold : .medium)).lineLimit(1)
                 Text("\(group.nodes.count)")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(selected ? Theme.onPrimary.opacity(0.75) : Theme.text3)
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(selected ? Theme.onInverse.opacity(0.6) : Theme.text3)
             }
-            .foregroundStyle(selected ? Theme.onPrimary : Theme.text)
-            .padding(.horizontal, 14)
-            .frame(height: 32)
-            .background(selected ? Theme.primary : (hovering ? Theme.surfaceHover : Theme.surface), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? .clear : (hovering ? Theme.strokeStrong : Theme.stroke)))
+            .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(selected ? Theme.inverse : (hovering ? Theme.inset : Theme.surface), in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? .clear : Theme.stroke))
             .contentShape(Capsule())
             .animation(.easeOut(duration: 0.12), value: hovering)
         }
@@ -123,43 +155,54 @@ private struct GroupChip: View {
     }
 }
 
-private struct NodeCell: View {
+/// 节点行：左侧延迟指示条 + 名称 + 协议 + 延迟条与数值 + 选中标记。
+private struct NodeRow: View {
     let node: ProxyNode
     let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Capsule()
+                    .fill(selected ? Theme.accent : Theme.delayFill(node.delayMs).opacity(node.delayMs == nil ? 0.6 : 1))
+                    .frame(width: 3, height: 16)
                 Text(node.name)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13.5, weight: selected ? .semibold : .regular))
                     .foregroundStyle(Theme.text)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 4)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 15))
-                    .foregroundStyle(selected ? Theme.accent : Theme.strokeStrong)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Fmt.nodeKind(node.kind))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.text2)
+                    .lineLimit(1)
+                    .frame(width: Col.kind, alignment: .leading)
+                HStack(spacing: 10) {
+                    DelayBar(ms: node.delayMs, width: 48)
+                    Text(Fmt.delay(node.delayMs))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Theme.delayColor(node.delayMs))
+                        .frame(width: 62, alignment: .trailing)
+                }
+                .frame(width: Col.delay, alignment: .trailing)
+                SelectionMark(selected: selected, size: 17)
+                    .opacity(selected || hovering ? 1 : 0.55)
+                    .frame(width: Col.mark)
             }
-            HStack(spacing: 6) {
-                Tag(text: Fmt.nodeKind(node.kind))
-                Spacer()
-                DelayBadge(ms: node.delayMs)
-            }
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .frame(height: 40)
+            .background(
+                selected ? Theme.accentSoft : (hovering ? Theme.inset.opacity(0.7) : .clear),
+                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            )
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
         }
-        .frame(minHeight: 58, alignment: .top)
-    }
-}
-
-struct EmptyState: View {
-    let icon: String
-    let text: String
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 26)).foregroundStyle(Theme.text3)
-            Text(text).font(.system(size: 13)).foregroundStyle(Theme.text2)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointer()
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
