@@ -166,9 +166,9 @@ struct Icon: View {
 
     let name: IconName
     var size: CGFloat = 16
-    var weight: CGFloat = 1.5
+    var weight: CGFloat = IconWeight.regular
 
-    init(_ name: IconName, size: CGFloat = 16, weight: CGFloat = 1.5) {
+    init(_ name: IconName, size: CGFloat = IconSize.l, weight: CGFloat = IconWeight.regular) {
         self.name = name
         self.size = size
         self.weight = weight

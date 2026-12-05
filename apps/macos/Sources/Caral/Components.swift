@@ -82,15 +82,15 @@ struct Card<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
     }
 }
 
 /// 可点击卡片：悬停时表面提亮、描边加深；选中时为紫色描边与浅底。
 struct CardButtonStyle: ButtonStyle {
     var selected = false
-    var radius: CGFloat = Theme.radiusLarge
+    var radius: CGFloat = Radius.card
     var padding: CGFloat = 20
 
     func makeBody(configuration: Configuration) -> some View {
@@ -129,8 +129,8 @@ struct CardHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 8) {
-            Icon(icon, size: 15).foregroundStyle(tint)
+        HStack(spacing: Space.m) {
+            Icon(icon, size: IconSize.m).foregroundStyle(tint)
             Text(title)
                 .font(Theme.label)
                 .tracking(0.6)
@@ -139,7 +139,7 @@ struct CardHeader<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing
         }
-        .frame(height: 22)
+        .frame(height: ControlHeight.tag)
     }
 }
 
@@ -153,11 +153,11 @@ extension CardHeader where Trailing == EmptyView {
 struct BigValue: View {
     let value: String
     var unit: String?
-    var size: CGFloat = 30
+    var size: CGFloat = FontSize.display
     var color: Color = Theme.text
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
             Text(value)
                 .font(Theme.number(size))
                 .foregroundStyle(color)
@@ -178,7 +178,7 @@ struct MetaLine: View {
 
     var body: some View {
         Text(items.filter { !$0.isEmpty }.joined(separator: "  ·  "))
-            .font(.system(size: 12))
+            .font(.system(size: FontSize.footnote))
             .foregroundStyle(Theme.text2)
             .lineLimit(1)
     }
@@ -202,12 +202,12 @@ struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: large ? 14 : 13, weight: .semibold))
+                .font(.system(size: large ? FontSize.callout : FontSize.body, weight: .semibold))
                 .foregroundStyle(Theme.onPrimary.opacity(enabled ? 1 : 0.55))
-                .padding(.horizontal, large ? 22 : 15)
-                .frame(height: large ? 44 : 32)
-                .background(Theme.primary.opacity(enabled ? 1 : 0.45), in: Capsule())
-                .overlay(Capsule().fill(Color.white.opacity(hovering && enabled ? 0.16 : 0)))
+                .padding(.horizontal, large ? Space.xxl : Space.l)
+                .frame(height: large ? ControlHeight.large : ControlHeight.regular)
+                .background(Theme.primary.opacity(enabled ? 1 : 0.45), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.white.opacity(hovering && enabled ? 0.16 : 0)))
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
@@ -228,11 +228,11 @@ struct SecondaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: FontSize.body, weight: .medium))
                 .foregroundStyle(enabled ? Theme.text : Theme.text3)
-                .padding(.horizontal, 13)
-                .frame(height: 30)
-                .background(hovering ? Theme.insetStrong : Theme.inset, in: Capsule())
+                .padding(.horizontal, Space.l)
+                .frame(height: ControlHeight.regular)
+                .background(hovering ? Theme.insetStrong : Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
@@ -241,9 +241,9 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// 圆形图标按钮（更多操作、刷新等）。
+/// 图标按钮（更多操作、刷新等）：方形，悬停时显示圆角矩形底色。
 struct IconButtonStyle: ButtonStyle {
-    var size: CGFloat = 30
+    var size: CGFloat = ControlHeight.small
 
     func makeBody(configuration: Configuration) -> some View {
         StyledBody(configuration: configuration, size: size)
@@ -258,11 +258,11 @@ struct IconButtonStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(hovering ? Theme.text : Theme.text2)
                 .frame(width: size, height: size)
-                .background(hovering ? Theme.inset : .clear, in: Circle())
+                .background(hovering ? Theme.inset : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .scaleEffect(configuration.isPressed ? 0.92 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
-                .contentShape(Circle())
+                .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .pointer()
         }
     }
@@ -280,7 +280,7 @@ struct LinkButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: FontSize.body, weight: .medium))
                 .foregroundStyle(Theme.accentText)
                 .underline(hovering)
                 .opacity(configuration.isPressed ? 0.7 : 1)
@@ -294,7 +294,7 @@ struct LinkButtonStyle: ButtonStyle {
 struct IconLabel: View {
     let icon: IconName
     let text: String
-    var size: CGFloat = 14
+    var size: CGFloat = IconSize.m
     var spacing: CGFloat = 6
 
     var body: some View {
@@ -322,7 +322,7 @@ struct Segmented<T: Hashable>: View {
     @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: Space.xxs) {
             ForEach(items, id: \.value) { item in
                 SegmentButton(
                     item: item,
@@ -332,8 +332,8 @@ struct Segmented<T: Hashable>: View {
                 ) { onSelect(item.value) }
             }
         }
-        .padding(3)
-        .background(Theme.inset, in: Capsule())
+        .padding(Space.xs)
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: selection)
     }
 
@@ -347,23 +347,24 @@ struct Segmented<T: Hashable>: View {
 
         var body: some View {
             Button(action: action) {
-                HStack(spacing: 6) {
-                    if let icon = item.icon { Icon(icon, size: compact ? 13 : 14) }
+                HStack(spacing: Space.s) {
+                    if let icon = item.icon { Icon(icon, size: compact ? IconSize.s : IconSize.m) }
                     if !item.title.isEmpty { Text(item.title).lineLimit(1) }
                 }
-                .font(.system(size: compact ? 12 : 13, weight: selected ? .semibold : .medium))
+                .font(.system(size: compact ? FontSize.footnote : FontSize.body, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
-                .padding(.horizontal, compact ? 10 : 15)
+                .padding(.horizontal, compact ? Space.m : Space.l)
                 .frame(maxWidth: compact ? .infinity : nil)
-                .frame(height: compact ? 26 : 30)
+                // 外框高度 = 选中块高度 + 上下各 2（常规 32，紧凑 28）
+                .frame(height: (compact ? ControlHeight.small : ControlHeight.regular) - Space.xxs * 2)
                 .background {
                     if selected {
-                        Capsule()
+                        RoundedRectangle(cornerRadius: Radius.tag, style: .continuous)
                             .fill(Theme.inverse)
                             .matchedGeometryEffect(id: "segment", in: ns)
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
@@ -381,10 +382,10 @@ struct PageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 5) {
+        HStack(alignment: .center, spacing: Space.xl) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text(title).font(Theme.title()).tracking(-0.3).foregroundStyle(Theme.text)
-                Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.text2).lineLimit(1)
+                Text(subtitle).font(.system(size: FontSize.body)).foregroundStyle(Theme.text2).lineLimit(1)
             }
             Spacer(minLength: 12)
             trailing
@@ -402,7 +403,7 @@ struct SectionLabel: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(.system(size: FontSize.caption, weight: .semibold))
             .tracking(0.8)
             .foregroundStyle(Theme.text3)
             .textCase(.uppercase)
@@ -428,14 +429,14 @@ struct StatusPill: View {
     let on: Bool
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: Space.m) {
             StatusDot(on: on, size: 6)
-            Text(text).font(.system(size: 12, weight: .medium))
+            Text(text).font(.system(size: FontSize.footnote, weight: .medium))
         }
         .foregroundStyle(on ? Theme.accentText : Theme.text2)
-        .padding(.horizontal, 10)
-        .frame(height: 24)
-        .background(on ? Theme.accentSoft : Theme.inset, in: Capsule())
+        .padding(.horizontal, Space.l)
+        .frame(height: ControlHeight.tag)
+        .background(on ? Theme.accentSoft : Theme.inset, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
     }
 }
 
@@ -447,12 +448,12 @@ struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+            .font(.system(size: FontSize.caption, weight: .medium).monospacedDigit())
             .foregroundStyle(tint)
             .lineLimit(1)
-            .padding(.horizontal, 7)
-            .frame(height: 21)
-            .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .padding(.horizontal, Space.m)
+            .frame(height: ControlHeight.tag)
+            .background(background, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
     }
 }
 
@@ -461,7 +462,7 @@ struct DelayBadge: View {
     let ms: UInt32?
     var body: some View {
         Tag(text: Fmt.delay(ms), tint: Theme.delayColor(ms), background: Theme.delaySoft(ms))
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .font(.system(size: FontSize.caption, weight: .semibold, design: .monospaced))
     }
 }
 
@@ -553,13 +554,13 @@ struct Sparkline: View {
 /// 选中标记：选中为紫色实心圆 + 对勾，未选中为空心圆。
 struct SelectionMark: View {
     let selected: Bool
-    var size: CGFloat = 18
+    var size: CGFloat = IconSize.l
 
     var body: some View {
         ZStack {
             if selected {
                 Circle().fill(Theme.accent)
-                Icon(.check, size: size * 0.72, weight: 2.4).foregroundStyle(Theme.onAccent)
+                Icon(.check, size: size * 0.72, weight: IconWeight.heavy).foregroundStyle(Theme.onAccent)
             } else {
                 Circle().strokeBorder(Theme.strokeStrong, lineWidth: 1.5)
             }
@@ -577,17 +578,17 @@ struct ToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.l) {
             IconTile(icon: icon)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Theme.text)
-                Text(hint).font(.system(size: 12)).foregroundStyle(Theme.text3)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(title).font(.system(size: FontSize.body, weight: .medium)).foregroundStyle(Theme.text)
+                Text(hint).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
             }
             Spacer()
             Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(Theme.accent).pointer()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.horizontal, Space.xl)
+        .padding(.vertical, Space.l)
     }
 }
 
@@ -596,19 +597,20 @@ struct IconTile: View {
     let icon: IconName
     var tint: Color = Theme.text2
     var background: Color = Theme.inset
-    var size: CGFloat = 32
+    var size: CGFloat = ControlHeight.regular
 
     var body: some View {
-        Icon(icon, size: size * 0.5)
+        Icon(icon, size: IconSize.l)
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(background, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .background(background, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
 }
 
 /// 分组列表的分隔线。
 struct RowDivider: View {
-    var inset: CGFloat = 62
+    /// 默认与设置行的文字对齐：行内边距 + 图标底块 + 间距
+    var inset: CGFloat = Space.xl + ControlHeight.regular + Space.l
     var body: some View {
         Rectangle().fill(Theme.stroke).frame(height: 1).padding(.leading, inset)
     }
@@ -617,22 +619,22 @@ struct RowDivider: View {
 /// 输入框外观（带图标）。
 struct FieldBox<Content: View>: View {
     var icon: IconName?
-    var height: CGFloat = 38
+    var height: CGFloat = ControlHeight.regular
     @ViewBuilder var content: Content
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.l) {
             if let icon {
-                Icon(icon, size: 15).foregroundStyle(focused ? Theme.text2 : Theme.text3)
+                Icon(icon, size: IconSize.m).foregroundStyle(focused ? Theme.text2 : Theme.text3)
             }
-            content.textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
+            content.textFieldStyle(.plain).font(.system(size: FontSize.body)).focused($focused)
         }
-        .padding(.horizontal, 13)
+        .padding(.horizontal, Space.l)
         .frame(height: height)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                 .strokeBorder(focused ? Theme.accentLine : Theme.stroke, lineWidth: focused ? 1.5 : 1)
         )
         .animation(.easeOut(duration: 0.15), value: focused)
@@ -644,11 +646,11 @@ struct EmptyState: View {
     let text: String
 
     var body: some View {
-        VStack(spacing: 12) {
-            Icon(icon, size: 26).foregroundStyle(Theme.text3)
-            Text(text).font(.system(size: 13)).foregroundStyle(Theme.text2)
+        VStack(spacing: Space.l) {
+            Icon(icon, size: IconSize.xl).foregroundStyle(Theme.text3)
+            Text(text).font(.system(size: FontSize.body)).foregroundStyle(Theme.text2)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 56)
+        .padding(.vertical, Space.huge)
     }
 }

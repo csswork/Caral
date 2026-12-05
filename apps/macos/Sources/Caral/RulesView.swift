@@ -11,21 +11,21 @@ struct RulesView: View {
     enum Policy: Hashable { case all, proxy, direct, reject }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             PageHeader(title: L("rules.title"), subtitle: subtitle) {
                 Button { model.refreshRules() } label: {
                     if model.loadingRules {
                         ProgressView().controlSize(.small)
                     } else {
-                        Icon(.refresh, size: 15)
+                        Icon(.refresh, size: IconSize.m)
                     }
                 }
-                .buttonStyle(IconButtonStyle(size: 32))
+                .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
                 .disabled(model.loadingRules)
                 .help(L("rules.reload"))
                 .accessibilityLabel(L("rules.reload"))
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, Space.s)
 
             RuleTester()
 
@@ -33,8 +33,8 @@ struct RulesView: View {
 
             if !model.ruleProviders.isEmpty { providers }
 
-            HStack(spacing: 10) {
-                FieldBox(icon: .search, height: 34) {
+            HStack(spacing: Space.l) {
+                FieldBox(icon: .search, height: ControlHeight.regular) {
                     TextField(L("rules.search"), text: $query)
                 }
                 Segmented(
@@ -63,7 +63,7 @@ struct RulesView: View {
     // MARK: - 规则集
 
     private var providers: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.l) {
             HStack {
                 SectionLabel(text: L("rules.providers", model.ruleProviders.count))
                 Spacer()
@@ -76,7 +76,7 @@ struct RulesView: View {
                 .disabled(!model.connected || !model.updatingProviders.isEmpty)
                 .help(model.connected ? "" : L("rules.connect_to_update"))
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: Space.l)], spacing: Space.l) {
                 ForEach(model.ruleProviders, id: \.name) { p in
                     ProviderCard(provider: p)
                 }
@@ -100,11 +100,11 @@ struct RulesView: View {
                         RuleRow(index: item.index, rule: item.rule)
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, Space.s)
             }
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
     }
 
     /// 保留原始序号（规则按顺序匹配，序号有意义），再按搜索与去向筛选。
@@ -155,17 +155,17 @@ private struct RuleHeader: View {
     let count: Int
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.l) {
             Text("#").frame(width: RuleCol.index, alignment: .trailing)
             Text(L("rules.col_kind")).frame(width: RuleCol.kind, alignment: .leading)
             Text(L("rules.col_payload", count)).frame(maxWidth: .infinity, alignment: .leading)
             Text(L("rules.col_proxy")).frame(width: RuleCol.proxy, alignment: .leading)
         }
-        .font(.system(size: 11.5, weight: .semibold))
+        .font(.system(size: FontSize.caption, weight: .semibold))
         .tracking(0.8)
         .foregroundStyle(Theme.text3)
-        .padding(.horizontal, 18)
-        .frame(height: 38)
+        .padding(.horizontal, Space.xl)
+        .frame(height: RowHeight.compact)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
     }
 }
@@ -177,41 +177,41 @@ private struct RuleRow: View {
 
     var body: some View {
         let (fg, bg) = RuleStyle.tint(rule.proxy)
-        HStack(spacing: 12) {
+        HStack(spacing: Space.l) {
             Text("\(index)")
-                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                .font(.system(size: FontSize.caption, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.text3)
                 .frame(width: RuleCol.index, alignment: .trailing)
             // 自定义规则：类型标签用紫色，与订阅规则区分
             Text(rule.kind)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: FontSize.caption, weight: .semibold, design: .monospaced))
                 .foregroundStyle(rule.custom ? Theme.accentText : Theme.text2)
                 .lineLimit(1)
-                .padding(.horizontal, 7)
-                .frame(height: 21)
-                .background(rule.custom ? Theme.accentSoft : Theme.inset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .padding(.horizontal, Space.m)
+                .frame(height: ControlHeight.tag)
+                .background(rule.custom ? Theme.accentSoft : Theme.inset, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                 .help(rule.custom ? L("custom.badge") : "")
                 .frame(width: RuleCol.kind, alignment: .leading)
             Text(rule.payload.isEmpty ? "—" : rule.payload)
-                .font(.system(size: 13))
+                .font(.system(size: FontSize.body))
                 .foregroundStyle(rule.payload.isEmpty ? Theme.text3 : Theme.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(rule.proxy)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: FontSize.footnote, weight: .semibold))
                 .foregroundStyle(fg)
                 .lineLimit(1)
-                .padding(.horizontal, 8)
-                .frame(height: 22)
-                .background(bg, in: Capsule())
+                .padding(.horizontal, Space.m)
+                .frame(height: ControlHeight.tag)
+                .background(bg, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                 .frame(width: RuleCol.proxy, alignment: .leading)
         }
-        .padding(.horizontal, 12)
-        .frame(height: 36)
-        .background(hovering ? Theme.inset.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .padding(.horizontal, 6)
+        .padding(.horizontal, Space.l)
+        .frame(height: RowHeight.compact)
+        .background(hovering ? Theme.inset.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .padding(.horizontal, Space.s)
         .onHover { hovering = $0 }
     }
 }
@@ -225,26 +225,26 @@ private struct ProviderCard: View {
         let p = provider
         let updating = model.updatingProviders.contains(p.name)
         Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Icon(.layers, size: 14).foregroundStyle(Theme.accentText)
-                    Text(p.name).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+            VStack(alignment: .leading, spacing: Space.l) {
+                HStack(spacing: Space.m) {
+                    Icon(.layers, size: IconSize.m).foregroundStyle(Theme.accentText)
+                    Text(p.name).font(.system(size: FontSize.body, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
                     if p.vehicle == "http" {
                         Button { model.updateRuleProviders([p.name]) } label: {
-                            if updating { ProgressView().controlSize(.mini) } else { Icon(.refresh, size: 13) }
+                            if updating { ProgressView().controlSize(.mini) } else { Icon(.refresh, size: IconSize.s) }
                         }
-                        .buttonStyle(IconButtonStyle(size: 26))
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.small))
                         .disabled(updating || !model.connected)
                         .help(model.connected ? L("rules.update") : L("rules.connect_to_update"))
                         .accessibilityLabel(L("rules.update"))
                     }
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: Space.s) {
                     if !p.behavior.isEmpty { Tag(text: p.behavior) }
                     if !p.vehicle.isEmpty { Tag(text: p.vehicle) }
                     Spacer(minLength: 4)
-                    if let c = p.count { Text(L("rules.count", c)).font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(Theme.text) }
+                    if let c = p.count { Text(L("rules.count", c)).font(.system(size: FontSize.footnote, weight: .medium).monospacedDigit()).foregroundStyle(Theme.text) }
                 }
                 MetaLine(items: [p.updatedAt.map { L("subs.updated", Fmt.relative($0)) } ?? L("rules.not_loaded")])
             }

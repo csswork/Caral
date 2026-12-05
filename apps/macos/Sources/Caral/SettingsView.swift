@@ -9,12 +9,12 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         @Bindable var i18n = i18n
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: Space.xxl) {
             PageHeader(title: L("settings.title"), subtitle: L("settings.subtitle"))
 
             // 外观
             section(L("settings.appearance")) {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.l) {
                     ForEach(AppearancePref.allCases) { a in
                         AppearanceTile(pref: a, selected: model.appearance == a) {
                             withAnimation(.easeOut(duration: 0.2)) { model.appearance = a }
@@ -30,13 +30,13 @@ struct SettingsView: View {
                         + i18n.languages.map { .init(value: $0.code, title: $0.name) },
                     selection: i18n.preference
                 ) { i18n.preference = $0 }
-                Text(L("settings.language_hint")).font(.system(size: 12)).foregroundStyle(Theme.text3)
+                Text(L("settings.language_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
             }
 
             if let s = model.settings {
                 // 接管方式
                 section(L("settings.takeover")) {
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: Space.l) {
                         TakeCard(take: .systemProxy, icon: .monitor, title: L("take.system"), detail: L("take.system_detail"), badge: L("settings.recommended"))
                         TakeCard(take: .tun, icon: .route, title: L("take.tun"), detail: L("take.tun_detail"), badge: nil)
                         TakeCard(take: .portOnly, icon: .hash, title: L("take.port"), detail: L("take.port_detail", s.mixedPort), badge: nil)
@@ -60,17 +60,17 @@ struct SettingsView: View {
                             get: { s.allowLan }, set: { save(s, allowLan: $0) }
                         ))
                     }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
                 }
 
                 // 高级
                 section(L("settings.advanced")) {
                     VStack(spacing: 0) {
                         row(icon: .hash, title: L("settings.port"), hint: L("settings.port_hint")) {
-                            FieldBox(height: 32) {
+                            FieldBox(height: ControlHeight.regular) {
                                 TextField("7890", text: $portText)
-                                    .font(.system(size: 13, design: .monospaced))
+                                    .font(.system(size: FontSize.body, design: .monospaced))
                                     .onSubmit { if let p = UInt16(portText), p > 1024 { save(s, port: p) } }
                             }
                             .frame(width: 110)
@@ -94,8 +94,8 @@ struct SettingsView: View {
                             .buttonStyle(SecondaryButtonStyle())
                         }
                     }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
                     .onAppear { portText = String(s.mixedPort) }
                 }
             }
@@ -107,24 +107,24 @@ struct SettingsView: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             SectionLabel(text: title)
             content()
         }
     }
 
     private func row(icon: IconName, title: String, hint: String, @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.l) {
             IconTile(icon: icon)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5, weight: .medium))
-                Text(hint).font(.system(size: 12)).foregroundStyle(Theme.text3).lineLimit(1)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(title).font(.system(size: FontSize.body, weight: .medium))
+                Text(hint).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
             }
             Spacer()
             trailing()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, Space.xl)
+        .padding(.vertical, Space.l)
     }
 }
 
@@ -136,15 +136,15 @@ private struct AppearanceTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 preview
                     .frame(height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.stroke))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
                 HStack {
-                    Text(title).font(.system(size: 13, weight: .medium))
+                    Text(title).font(.system(size: FontSize.body, weight: .medium))
                     Spacer()
-                    SelectionMark(selected: selected, size: 17)
+                    SelectionMark(selected: selected)
                 }
             }
         }
@@ -175,12 +175,12 @@ private struct AppearanceTile: View {
     private func mini(bg: UInt32, card: UInt32, line: UInt32) -> some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: NSColor(hex: bg))
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.brand).frame(width: 18, height: 6)
                 RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: NSColor(hex: card))).frame(height: 18)
                 RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: NSColor(hex: line))).frame(width: 40, height: 4)
             }
-            .padding(10)
+            .padding(Space.l)
         }
     }
 }
@@ -196,14 +196,14 @@ private struct TakeCard: View {
     var body: some View {
         let selected = model.settings?.takeOver == take
         Button { model.setTakeOver(take) } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 HStack {
                     IconTile(icon: icon, tint: selected ? Theme.accentText : Theme.text2, background: selected ? Theme.accentSoft : Theme.inset)
                     Spacer()
                     if let badge { Tag(text: badge, tint: Theme.accentText, background: Theme.accentSoft) }
                 }
-                Text(title).font(.system(size: 13.5, weight: .semibold))
-                Text(detail).font(.system(size: 12)).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.system(size: FontSize.body, weight: .semibold))
+                Text(detail).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -217,10 +217,10 @@ private struct HelperStatusRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 12) {
-            Icon(model.helperState == .ready ? .shieldCheck : .shield, size: 16)
+        HStack(spacing: Space.l) {
+            Icon(model.helperState == .ready ? .shieldCheck : .shield, size: IconSize.l)
                 .foregroundStyle(model.helperState == .ready ? Theme.accentText : Theme.text3)
-            Text(stateText).font(.system(size: 12)).foregroundStyle(Theme.text2)
+            Text(stateText).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
             Spacer()
             switch model.helperState {
             case .ready:
@@ -231,10 +231,10 @@ private struct HelperStatusRow: View {
                 Button(L("helper.install")) { model.showHelperSheet = true }.buttonStyle(SecondaryButtonStyle())
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.stroke))
+        .padding(.horizontal, Space.xl)
+        .padding(.vertical, Space.l)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
     }
 
     private var stateText: String {

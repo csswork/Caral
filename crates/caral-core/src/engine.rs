@@ -139,9 +139,9 @@ pub struct Probe {
     pub custom: bool,
     /// 从策略分组到最终节点
     pub chain: Vec<String>,
-    /// 隧道是否建立成功
+    /// 是否可达：内核拨号成功，且之后 1.5 秒内远端没有主动断开
     pub ok: bool,
-    /// 建立隧道所用时间（含经节点连到目标），成功时才有
+    /// 内核完成拨号所用时间（直连为连到目标，走代理为连到节点），成功时才有
     pub latency_ms: Option<u32>,
     pub error: Option<String>,
     /// 是否从内核日志拿到了命中信息（没拿到时 rule / chain 为空）
@@ -505,8 +505,10 @@ impl Engine {
             .expect("创建日志线程失败");
     }
 
-    /// 规则测试：经本地代理端口对目标发起一次试连（只建立隧道、不发送数据，随即断开），
+    /// 规则测试：经本地代理端口对目标发起一次试连（只建立隧道、不发送数据，约 1.5 秒后断开），
     /// 从内核日志取回它对这个目标的真实决定。需要已连接。
+    /// 失败原因除内核给出的拨号错误外，还有：proxy_port（代理端口异常）、timeout（10 秒内没有结果）、
+    /// rejected（命中拒绝规则）、remote_closed（经节点连接后被远端断开，常见于域名无法解析）。
     pub fn probe(&self, target: &str) -> Result<Probe> {
         use std::io::{Read, Write};
         use std::net::{SocketAddr, TcpStream};
@@ -534,29 +536,53 @@ impl Engine {
         let authority = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
         let started = Instant::now();
         s.write_all(format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes())?;
-        let mut buf = [0u8; 128];
-        let (ok, read_error) = match s.read(&mut buf) {
+        // 内核收到 CONNECT 会先回 200，再去拨号；这个响应只说明代理端口正常，不代表目标可达
+        let mut buf = [0u8; 256];
+        let head_ok = match s.read(&mut buf) {
             Ok(n) => {
                 let head = String::from_utf8_lossy(&buf[..n]);
-                (head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200"), None)
+                head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200")
             }
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
-                (false, Some("timeout".to_owned()))
-            }
-            Err(e) => (false, Some(e.to_string())),
+            Err(_) => false,
         };
-        let elapsed = started.elapsed();
+
+        // 真正的结果看内核日志：info 表示内核这一侧已连上（含命中规则与线路），warning 为拨号失败及原因。
+        // 首次用到 GEOSITE 等数据时内核要先加载，日志可能晚到，最多等 10 秒
+        let mut logged = None;
+        let mut log_at = started.elapsed();
+        if head_ok {
+            while started.elapsed() < Duration::from_secs(10) {
+                if let Some(c) = self.conns.lock().unwrap_or_else(|e| e.into_inner()).take_probe(&source) {
+                    log_at = started.elapsed();
+                    logged = Some(c);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        // 内核这一侧连上后，再观察 1.5 秒：走代理时目标不可达（如域名无法解析）通常表现为节点主动断开
+        let error = match &logged {
+            _ if !head_ok => Some("proxy_port".to_owned()),
+            None => Some("timeout".to_owned()),
+            Some(c) if c.error.is_some() => c.error.clone(),
+            Some(c) if c.chain.last().is_some_and(|n| n.eq_ignore_ascii_case("REJECT") || n.eq_ignore_ascii_case("REJECT-DROP")) => {
+                Some("rejected".to_owned())
+            }
+            Some(_) => {
+                s.set_read_timeout(Some(Duration::from_millis(1500)))?;
+                match s.read(&mut buf) {
+                    Ok(0) => Some("remote_closed".to_owned()),
+                    Err(e) if !matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                        Some("remote_closed".to_owned())
+                    }
+                    _ => None, // 超时：连接保持着，视为可达
+                }
+            }
+        };
         drop(s);
 
-        // 内核日志异步到达，最多等 2 秒
-        let mut logged = None;
-        for _ in 0..20 {
-            if let Some(c) = self.conns.lock().unwrap_or_else(|e| e.into_inner()).take_probe(&source) {
-                logged = Some(c);
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        let ok = error.is_none();
         let matched = logged.is_some();
         let c = logged.unwrap_or_default();
         let custom = !c.rule.is_empty()
@@ -569,8 +595,8 @@ impl Engine {
             port,
             custom,
             ok,
-            latency_ms: ok.then(|| elapsed.as_millis().min(u128::from(u32::MAX)) as u32),
-            error: if ok { None } else { c.error.or(read_error).or_else(|| Some("rejected".to_owned())) },
+            latency_ms: ok.then(|| log_at.as_millis().min(u128::from(u32::MAX)) as u32),
+            error,
             rule: c.rule,
             rule_payload: c.rule_payload,
             chain: c.chain,

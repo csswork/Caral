@@ -277,6 +277,21 @@ impl Controller {
         mut on: impl FnMut(&Value),
     ) -> Result<()> {
         let mut r = self.send("GET", path, None, Some(Duration::from_secs(3)))?;
+        // 内核在第一条数据出现之前连响应头都不发（日志接口可能很久都没有内容）。
+        // 若让读响应头超时就断开重连，重连间隙里的日志会丢——首次规则测试的结果就曾因此丢失。
+        // 所以这里一边等一边检查 stop，保持订阅不断开
+        loop {
+            match r.fill_buf() {
+                Ok([]) => return Ok(()),
+                Ok(_) => break,
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                    if stop.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                }
+                Err(e) => return Err(err(e)),
+            }
+        }
         let (status, chunked) = Self::read_head(&mut r)?;
         if status != 200 {
             return Err(err(format!("{path} {status}")));

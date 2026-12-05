@@ -7,14 +7,14 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                LogoMark(size: 32)
-                VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.l) {
+            HStack(spacing: Space.l) {
+                LogoMark(size: ControlHeight.regular)
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(model.connected ? L("status.connected") : L("status.disconnected"))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: FontSize.callout, weight: .semibold))
                     Text(model.connected ? (model.mainGroup?.now ?? "") : L("menu.idle_hint"))
-                        .font(.system(size: 12))
+                        .font(.system(size: FontSize.footnote))
                         .foregroundStyle(Theme.text3)
                         .lineLimit(1)
                 }
@@ -27,7 +27,7 @@ struct MenuBarView: View {
                     .pointer()
             }
 
-            VStack(spacing: 8) {
+            VStack(spacing: Space.m) {
                 Segmented(
                     items: [
                         .init(value: ProxyMode.rule, title: L("mode.rule")),
@@ -55,13 +55,13 @@ struct MenuBarView: View {
                 Rectangle().fill(Theme.stroke).frame(width: 1, height: 18)
                 speed(.arrowUp, model.connected ? Fmt.speed(model.traffic.up) : "—", Theme.amber)
             }
-            .frame(height: 36)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.stroke))
+            .frame(height: RowHeight.compact)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
 
             if let g = model.mainGroup {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("menu.quick_nodes", g.name)).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.text3).lineLimit(1).padding(.horizontal, 8).padding(.bottom, 4)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(L("menu.quick_nodes", g.name)).font(.system(size: FontSize.caption, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.text3).lineLimit(1).padding(.horizontal, Space.m).padding(.bottom, Space.xs)
                     ForEach(topNodes(g), id: \.name) { n in
                         MenuNodeRow(node: n, selected: n.name == g.now) { model.select(group: g.name, node: n.name) }
                     }
@@ -76,15 +76,15 @@ struct MenuBarView: View {
                 MenuRow(icon: .power, title: L("menu.quit"), shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }
-        .padding(16)
+        .padding(Space.xl)
         .frame(width: 340)
         .background(Theme.bg)
         .foregroundStyle(Theme.text)
     }
 
     private func speed(_ icon: IconName, _ v: String, _ tint: Color) -> some View {
-        HStack(spacing: 6) {
-            Icon(icon, size: 12, weight: 1.8).foregroundStyle(tint)
+        HStack(spacing: Space.s) {
+            Icon(icon, size: IconSize.s, weight: IconWeight.bold).foregroundStyle(tint)
             Text(v).font(Theme.mono).foregroundStyle(Theme.text).contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity)
@@ -116,15 +116,15 @@ private struct MenuNodeRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.l) {
                 Capsule().fill(selected ? Theme.accent : Theme.delayFill(node.delayMs)).frame(width: 3, height: 14)
-                Text(node.name).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
+                Text(node.name).font(.system(size: FontSize.body, weight: selected ? .semibold : .regular)).lineLimit(1)
                 Spacer()
                 DelayBadge(ms: node.delayMs)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 34)
-            .background(selected ? Theme.accentSoft : (hovering ? Theme.inset : .clear), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .padding(.horizontal, Space.m)
+            .frame(height: ControlHeight.regular)
+            .background(selected ? Theme.accentSoft : (hovering ? Theme.inset : .clear), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -142,15 +142,15 @@ private struct MenuRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Icon(icon, size: 15).foregroundStyle(Theme.text2).frame(width: 18)
-                Text(title).font(.system(size: 13))
+            HStack(spacing: Space.l) {
+                Icon(icon, size: IconSize.m).foregroundStyle(Theme.text2).frame(width: 18)
+                Text(title).font(.system(size: FontSize.body))
                 Spacer()
-                if let shortcut { Text(shortcut).font(.system(size: 12)).foregroundStyle(Theme.text3) }
+                if let shortcut { Text(shortcut).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3) }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 32)
-            .background(hovering ? Theme.inset : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, Space.m)
+            .frame(height: ControlHeight.regular)
+            .background(hovering ? Theme.inset : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

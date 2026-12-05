@@ -12,16 +12,16 @@ struct NodesView: View {
     enum Layout: String { case list, grid }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             PageHeader(title: L("nodes.title"), subtitle: subtitle) {
                 Button {
                     model.testCurrentGroup()
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.s) {
                         if model.testing {
                             ProgressView().controlSize(.small).tint(Theme.onPrimary)
                         } else {
-                            Icon(.gauge, size: 15, weight: 1.7)
+                            Icon(.gauge, size: IconSize.m, weight: IconWeight.bold)
                         }
                         Text(model.testing ? L("nodes.testing") : L("nodes.test_all"))
                     }
@@ -29,18 +29,18 @@ struct NodesView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(model.testing)
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, Space.s)
 
             if model.selectableGroups.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.s) {
                         ForEach(model.selectableGroups, id: \.name) { g in
                             GroupChip(group: g, selected: g.name == model.currentGroup?.name) {
                                 withAnimation(.easeOut(duration: 0.15)) { model.selectedGroup = g.name }
                             }
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, Space.xxs)
                 }
             }
 
@@ -61,15 +61,15 @@ struct NodesView: View {
                                     }
                                 }
                             }
-                            .padding(.vertical, 6)
+                            .padding(.vertical, Space.s)
                         }
                     }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
                 } else if nodes.isEmpty {
                     Card { EmptyState(icon: .search, text: L("nodes.no_match")) }
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: gridSize), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: gridSize), spacing: Space.l)], spacing: Space.l) {
                         ForEach(nodes, id: \.name) { n in
                             NodeCard(node: n, selected: n.name == g.now, size: gridSize) {
                                 model.select(group: g.name, node: n.name)
@@ -86,8 +86,8 @@ struct NodesView: View {
 
     /// 搜索、排序、布局切换；网格模式下多一个卡片大小滑块。
     private var toolbar: some View {
-        HStack(spacing: 10) {
-            FieldBox(icon: .search, height: 34) {
+        HStack(spacing: Space.l) {
+            FieldBox(icon: .search, height: ControlHeight.regular) {
                 TextField(L("nodes.search"), text: $query)
             }
             Segmented(
@@ -101,18 +101,18 @@ struct NodesView: View {
             .frame(width: 190)
 
             if layout == .grid {
-                HStack(spacing: 6) {
-                    Icon(.grid, size: 11).foregroundStyle(Theme.text3)
+                HStack(spacing: Space.s) {
+                    Icon(.grid, size: IconSize.xs).foregroundStyle(Theme.text3)
                     Slider(value: $gridSize, in: 130 ... 340, step: 30)
                         .controlSize(.small)
                         .tint(Theme.accent)
                         .frame(width: 88)
                         .accessibilityLabel(L("nodes.card_size"))
-                    Icon(.grid, size: 15).foregroundStyle(Theme.text3)
+                    Icon(.grid, size: IconSize.m).foregroundStyle(Theme.text3)
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 34)
-                .background(Theme.inset, in: Capsule())
+                .padding(.horizontal, Space.l)
+                .frame(height: ControlHeight.regular)
+                .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 .help(L("nodes.card_size"))
             }
@@ -162,19 +162,19 @@ private struct TableHeader: View {
     let count: Int
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.l) {
             Text(L("nodes.col_name", count)).frame(maxWidth: .infinity, alignment: .leading)
             Text(L("nodes.col_kind")).frame(width: Col.kind, alignment: .leading)
             Text(L("nodes.col_delay")).frame(width: Col.delay, alignment: .trailing)
             Color.clear.frame(width: Col.test)
             Color.clear.frame(width: Col.mark)
         }
-        .font(.system(size: 11.5, weight: .semibold))
+        .font(.system(size: FontSize.caption, weight: .semibold))
         .tracking(0.8)
         .foregroundStyle(Theme.text3)
-        .padding(.leading, 33) // 与行内指示条后的内容对齐：外边距 6 + 内边距 12 + 指示条 3 + 间距 12
-        .padding(.trailing, 16)
-        .frame(height: 38)
+        .padding(.leading, Space.s + Space.l + 3 + Space.l) // 与行内指示条后的内容对齐：外边距 + 内边距 + 指示条宽 3 + 间距
+        .padding(.trailing, Space.xl)
+        .frame(height: RowHeight.compact)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
     }
 }
@@ -187,18 +187,18 @@ private struct GroupChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Text(group.name).font(.system(size: 12.5, weight: selected ? .semibold : .medium)).lineLimit(1)
+            HStack(spacing: Space.s) {
+                Text(group.name).font(.system(size: FontSize.footnote, weight: selected ? .semibold : .medium)).lineLimit(1)
                 Text("\(group.nodes.count)")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .font(.system(size: FontSize.caption, weight: .semibold).monospacedDigit())
                     .foregroundStyle(selected ? Theme.onInverse.opacity(0.6) : Theme.text3)
             }
             .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(selected ? Theme.inverse : (hovering ? Theme.inset : Theme.surface), in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? .clear : Theme.stroke))
-            .contentShape(Capsule())
+            .padding(.horizontal, Space.l)
+            .frame(height: ControlHeight.small)
+            .background(selected ? Theme.inverse : (hovering ? Theme.inset : Theme.surface), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(selected ? .clear : Theme.stroke))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
@@ -257,27 +257,27 @@ private struct NodeRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.l) {
                 Capsule()
                     .fill(selected ? Theme.accent : Theme.delayFill(node.delayMs).opacity(node.delayMs == nil ? 0.6 : 1))
                     .frame(width: 3, height: 16)
-                HStack(spacing: 8) {
+                HStack(spacing: Space.m) {
                     FlagView(name: node.name)
                     Text(NodeFlag.displayName(node.name))
-                        .font(.system(size: 13.5, weight: selected ? .semibold : .regular))
+                        .font(.system(size: FontSize.body, weight: selected ? .semibold : .regular))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(Fmt.nodeKind(node.kind))
-                    .font(.system(size: 12))
+                    .font(.system(size: FontSize.footnote))
                     .foregroundStyle(Theme.text2)
                     .lineLimit(1)
                     .frame(width: Col.kind, alignment: .leading)
-                HStack(spacing: 10) {
+                HStack(spacing: Space.l) {
                     DelayBar(ms: node.delayMs, width: 48)
                     Text(Fmt.delay(node.delayMs))
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .font(.system(size: FontSize.footnote, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Theme.delayColor(node.delayMs))
                         .frame(width: 62, alignment: .trailing)
                 }
@@ -285,18 +285,18 @@ private struct NodeRow: View {
                 TestButton(node: node.name)
                     .frame(width: Col.test)
                     .opacity(hovering ? 1 : 0.5)
-                SelectionMark(selected: selected, size: 17)
+                SelectionMark(selected: selected)
                     .opacity(selected || hovering ? 1 : 0.55)
                     .frame(width: Col.mark)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .frame(height: 40)
+            .padding(.leading, Space.l)
+            .padding(.trailing, Space.l)
+            .frame(height: RowHeight.single)
             .background(
                 selected ? Theme.accentSoft : (hovering ? Theme.inset.opacity(0.7) : .clear),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             )
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Space.s)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -322,15 +322,15 @@ private struct NodeCard: View {
                 HStack(alignment: .top) {
                     FlagView(name: node.name, size: 20 * k)
                     Spacer()
-                    SelectionMark(selected: selected, size: 17)
+                    SelectionMark(selected: selected)
                 }
                 Text(NodeFlag.displayName(node.name))
-                    .font(.system(size: 13.5 * k, weight: selected ? .semibold : .medium))
+                    .font(.system(size: FontSize.body * k, weight: selected ? .semibold : .medium))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 34 * k, alignment: .topLeading)
-                HStack(spacing: 6) {
+                HStack(spacing: Space.s) {
                     if !compact { Tag(text: Fmt.nodeKind(node.kind)) }
                     Spacer(minLength: 4)
                     DelayBadge(ms: node.delayMs)

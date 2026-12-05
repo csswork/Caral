@@ -16,9 +16,9 @@ struct MainView: View {
                     ScrollView {
                         content
                             .frame(maxWidth: 960, alignment: .leading)
-                            .padding(.horizontal, 36)
-                            .padding(.top, 14)
-                            .padding(.bottom, 48)
+                            .padding(.horizontal, Space.xxxl)
+                            .padding(.top, Space.l)
+                            .padding(.bottom, Space.huge)
                             .frame(maxWidth: .infinity)
                     }
                     .scrollIndicators(.automatic)
@@ -50,14 +50,14 @@ private struct Sidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                LogoMark(size: 28)
-                Text("Caral").font(.system(size: 17, weight: .semibold)).tracking(-0.2)
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            HStack(spacing: Space.l) {
+                LogoMark(size: ControlHeight.small)
+                Text("Caral").font(.system(size: FontSize.callout, weight: .semibold)).tracking(-0.2)
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 22)
-            .padding(.bottom, 24)
+            .padding(.horizontal, Space.m)
+            .padding(.top, Space.xxl)
+            .padding(.bottom, Space.xxl)
 
             NavItem(tab: .home, title: L("nav.home"), icon: .power)
             NavItem(tab: .nodes, title: L("nav.nodes"), icon: .globe)
@@ -70,8 +70,8 @@ private struct Sidebar: View {
 
             SidebarStatus()
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 14)
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.l)
         .frame(width: 228)
         .background(Theme.sidebar.ignoresSafeArea())
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1).ignoresSafeArea() }
@@ -88,17 +88,17 @@ private struct SidebarStatus: View {
     var body: some View {
         let on = model.connected
         let t = model.traffic
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.l) {
+            HStack(spacing: Space.m) {
                 StatusDot(on: on).frame(width: lead)
                 Text(on ? L("status.connected") : L("status.disconnected"))
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: FontSize.footnote, weight: .semibold))
                     .foregroundStyle(on ? Theme.text : Theme.text2)
                 Spacer(minLength: 4)
                 Tag(text: modeName)
             }
 
-            VStack(spacing: 7) {
+            VStack(spacing: Space.m) {
                 speedRow(.arrowDown, L("home.download"), on ? Fmt.speed(t.down) : "—", Theme.accentText)
                 speedRow(.arrowUp, L("home.upload"), on ? Fmt.speed(t.up) : "—", Theme.amber)
             }
@@ -111,25 +111,25 @@ private struct SidebarStatus: View {
 
             Rectangle().fill(Theme.stroke).frame(height: 1)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(L("sidebar.used")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                    Text(L("sidebar.used")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
                     Spacer()
                     Text(Fmt.bytes(t.totalDown + t.totalUp))
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .font(.system(size: FontSize.body, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Theme.text)
                         .contentTransition(.numericText())
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: Space.l) {
                     total(.arrowDown, t.totalDown, Theme.accentText)
                     total(.arrowUp, t.totalUp, Theme.amber)
                 }
             }
         }
-        .padding(14)
+        .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
         .animation(.easeOut(duration: 0.2), value: on)
     }
 
@@ -142,18 +142,18 @@ private struct SidebarStatus: View {
     }
 
     private func speedRow(_ icon: IconName, _ label: String, _ v: String, _ tint: Color) -> some View {
-        HStack(spacing: 8) {
-            Icon(icon, size: 12, weight: 1.8).foregroundStyle(tint).frame(width: lead)
-            Text(label).font(.system(size: 12)).foregroundStyle(Theme.text2)
+        HStack(spacing: Space.m) {
+            Icon(icon, size: IconSize.s, weight: IconWeight.bold).foregroundStyle(tint).frame(width: lead)
+            Text(label).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
             Spacer(minLength: 4)
             Text(v).font(Theme.mono).foregroundStyle(Theme.text).contentTransition(.numericText())
         }
     }
 
     private func total(_ icon: IconName, _ bytes: UInt64, _ tint: Color) -> some View {
-        HStack(spacing: 4) {
-            Icon(icon, size: 10, weight: 1.8).foregroundStyle(tint)
-            Text(Fmt.bytes(bytes)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Theme.text3)
+        HStack(spacing: Space.xs) {
+            Icon(icon, size: IconSize.xs, weight: IconWeight.bold).foregroundStyle(tint)
+            Text(Fmt.bytes(bytes)).font(.system(size: FontSize.caption).monospacedDigit()).foregroundStyle(Theme.text3)
         }
     }
 }
@@ -170,17 +170,17 @@ private struct NavItem: View {
         Button {
             withAnimation(.easeOut(duration: 0.18)) { model.tab = tab }
         } label: {
-            HStack(spacing: 11) {
-                Icon(icon, size: 17, weight: on ? 1.7 : 1.5)
-                Text(title).font(.system(size: 13.5, weight: on ? .semibold : .medium))
+            HStack(spacing: Space.l) {
+                Icon(icon, size: IconSize.l, weight: on ? IconWeight.bold : IconWeight.regular)
+                Text(title).font(.system(size: FontSize.body, weight: on ? .semibold : .medium))
                 Spacer()
             }
-            .padding(.horizontal, 11)
-            .frame(height: 36)
+            .padding(.horizontal, Space.l)
+            .frame(height: RowHeight.compact)
             .foregroundStyle(on ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
             .background(
                 on ? Theme.inverse : (hovering ? Theme.inset : .clear),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             )
             .contentShape(Rectangle())
             .animation(.easeOut(duration: 0.14), value: hovering)
@@ -198,20 +198,20 @@ private struct MessageBanner: View {
 
     var body: some View {
         if let m = model.message {
-            HStack(spacing: 12) {
-                Icon(.info, size: 16).foregroundStyle(Theme.accentText)
-                Text(m).font(.system(size: 13)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                Button { model.message = nil } label: { Icon(.close, size: 13, weight: 1.8) }
-                    .buttonStyle(IconButtonStyle(size: 26))
+            HStack(spacing: Space.l) {
+                Icon(.info, size: IconSize.l).foregroundStyle(Theme.accentText)
+                Text(m).font(.system(size: FontSize.body)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Button { model.message = nil } label: { Icon(.close, size: IconSize.s, weight: IconWeight.bold) }
+                    .buttonStyle(IconButtonStyle(size: ControlHeight.small))
                     .accessibilityLabel(L("common.close"))
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .padding(.vertical, 8)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.stroke))
+            .padding(.leading, Space.xl)
+            .padding(.trailing, Space.m)
+            .padding(.vertical, Space.m)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
             .shadow(color: Theme.shadow, radius: 18, y: 6)
-            .padding(.bottom, 24)
+            .padding(.bottom, Space.xxl)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: m) {
                 try? await Task.sleep(for: .seconds(6))

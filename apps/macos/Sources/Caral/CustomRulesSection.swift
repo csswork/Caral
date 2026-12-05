@@ -15,7 +15,7 @@ struct CustomRulesSection: View {
     private var rules: [CustomRuleItem] { model.customRules.rules }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.l) {
             HStack {
                 SectionLabel(text: L("custom.title", rules.count))
                 Spacer()
@@ -31,15 +31,15 @@ struct CustomRulesSection: View {
             }
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(hint).font(.system(size: 12)).foregroundStyle(Theme.text3)
-                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10)
+                Text(hint).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                    .padding(.horizontal, Space.xl).padding(.top, Space.l).padding(.bottom, Space.l)
                 if !model.customRules.fallback.isEmpty {
-                    HStack(spacing: 6) {
-                        Icon(.info, size: 13).foregroundStyle(Theme.amber)
+                    HStack(spacing: Space.s) {
+                        Icon(.info, size: IconSize.s).foregroundStyle(Theme.amber)
                         Text(L("custom.fallback", model.customRules.fallback.joined(separator: "、"), mainGroup))
-                            .font(.system(size: 12)).foregroundStyle(Theme.amber)
+                            .font(.system(size: FontSize.footnote)).foregroundStyle(Theme.amber)
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 10)
+                    .padding(.horizontal, Space.xl).padding(.bottom, Space.l)
                 }
 
                 if let draft = editing, draft.index == nil {
@@ -50,10 +50,10 @@ struct CustomRulesSection: View {
                 if rules.isEmpty && editing == nil {
                     RowDivider(inset: 0)
                     Text(L("custom.empty"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: FontSize.footnote))
                         .foregroundStyle(Theme.text2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
+                        .padding(Space.xl)
                 }
 
                 ForEach(Array(rules.enumerated()), id: \.offset) { i, r in
@@ -76,8 +76,8 @@ struct CustomRulesSection: View {
                     }
                 }
             }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
         }
         .onAppear(perform: takePendingDraft)
         .onChange(of: model.pendingRuleDraft != nil) { takePendingDraft() }
@@ -183,33 +183,33 @@ private struct CustomRuleRow: View {
 
     var body: some View {
         let (fg, bg) = CustomRuleText.tint(rule.target)
-        HStack(spacing: 12) {
+        HStack(spacing: Space.l) {
             Toggle("", isOn: Binding(get: { rule.enabled }, set: { _ in onToggle() }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Theme.accent)
                 .accessibilityLabel(L("custom.enabled"))
             Text(CustomRuleText.kind(rule.kind))
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: FontSize.caption, weight: .semibold))
                 .foregroundStyle(Theme.text2)
-                .padding(.horizontal, 7)
-                .frame(height: 21)
-                .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .padding(.horizontal, Space.m)
+                .frame(height: ControlHeight.tag)
+                .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                 .frame(width: 96, alignment: .leading)
             Text(rule.value)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: FontSize.body, weight: .medium))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 5) {
-                if missing { Icon(.info, size: 12).foregroundStyle(Theme.amber).help(L("custom.missing_group", mainGroup)) }
+            HStack(spacing: Space.xs) {
+                if missing { Icon(.info, size: IconSize.s).foregroundStyle(Theme.amber).help(L("custom.missing_group", mainGroup)) }
                 Text(CustomRuleText.target(rule.target, main: mainGroup))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FontSize.footnote, weight: .semibold))
                     .foregroundStyle(fg)
                     .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background(bg, in: Capsule())
+                    .padding(.horizontal, Space.m)
+                    .frame(height: ControlHeight.tag)
+                    .background(bg, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
             }
             .frame(width: 190, alignment: .leading)
             Menu {
@@ -219,7 +219,7 @@ private struct CustomRuleRow: View {
                 Divider()
                 Button(L("common.delete"), role: .destructive, action: onDelete)
             } label: {
-                Icon(.more, size: 15).foregroundStyle(Theme.text2).frame(width: 28, height: 28).contentShape(Circle())
+                Icon(.more, size: IconSize.m).foregroundStyle(Theme.text2).frame(width: ControlHeight.small, height: ControlHeight.small).contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -227,8 +227,8 @@ private struct CustomRuleRow: View {
             .pointer()
             .accessibilityLabel(L("common.more"))
         }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
+        .padding(.horizontal, Space.xl)
+        .frame(height: RowHeight.single)
         .opacity(rule.enabled ? 1 : 0.5)
         .background(hovering ? Theme.inset.opacity(0.5) : .clear)
         .onHover { hovering = $0 }
@@ -255,7 +255,7 @@ struct CustomRuleEditor: View {
     private enum TargetChoice: Hashable { case proxy, direct, reject, group }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             // 类型只有 5 种，用分段控件一眼看全
             Segmented(
                 items: CustomRuleText.kinds.map { .init(value: $0, title: CustomRuleText.kind($0)) },
@@ -264,14 +264,14 @@ struct CustomRuleEditor: View {
             ) { k in draft.rule.kind = k; error = nil }
             .frame(width: 620)
 
-            FieldBox(height: 34) {
+            FieldBox(height: ControlHeight.regular) {
                 TextField(CustomRuleText.placeholder(draft.rule.kind), text: $draft.rule.value)
                     .focused($focused)
                     .onSubmit(submit)
                     .onChange(of: draft.rule.value) { error = nil }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: Space.l) {
                 Segmented(
                     items: [
                         .init(value: TargetChoice.proxy, title: L("custom.target_proxy")),
@@ -297,14 +297,14 @@ struct CustomRuleEditor: View {
                             Button(g) { draft.rule.target = .group(name: g) }
                         }
                     } label: {
-                        HStack(spacing: 6) {
-                            Text(name.isEmpty ? "—" : name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                            Icon(.chevronRight, size: 11).rotationEffect(.degrees(90)).foregroundStyle(Theme.text3)
+                        HStack(spacing: Space.s) {
+                            Text(name.isEmpty ? "—" : name).font(.system(size: FontSize.body, weight: .medium)).lineLimit(1)
+                            Icon(.chevronRight, size: IconSize.xs).rotationEffect(.degrees(90)).foregroundStyle(Theme.text3)
                         }
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Theme.inset, in: Capsule())
-                        .contentShape(Capsule())
+                        .padding(.horizontal, Space.l)
+                        .frame(height: ControlHeight.small)
+                        .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                     }
                     .menuStyle(.button)
                     .buttonStyle(.plain)
@@ -313,17 +313,17 @@ struct CustomRuleEditor: View {
                     .pointer()
                 } else if case .proxy = draft.rule.target {
                     Text(L("custom.proxy_means", model.customRules.mainGroup ?? "—"))
-                        .font(.system(size: 12)).foregroundStyle(Theme.text3).lineLimit(1)
+                        .font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 if let error {
-                    Icon(.info, size: 13).foregroundStyle(Theme.red)
-                    Text(error).font(.system(size: 12)).foregroundStyle(Theme.red)
+                    Icon(.info, size: IconSize.s).foregroundStyle(Theme.red)
+                    Text(error).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.red)
                 } else if draft.rule.kind == .processName {
-                    Text(L("custom.process_hint")).font(.system(size: 12)).foregroundStyle(Theme.text3)
+                    Text(L("custom.process_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
                 }
                 Spacer()
                 Button(L("common.cancel"), action: onCancel)
@@ -334,7 +334,7 @@ struct CustomRuleEditor: View {
                     .disabled(draft.rule.value.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(16)
+        .padding(Space.xl)
         .background(Theme.accentSoft.opacity(0.5))
         .onAppear { focused = true }
     }

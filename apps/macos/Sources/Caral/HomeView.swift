@@ -5,7 +5,7 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             PageHeader(title: model.connected ? L("home.connected") : L("home.disconnected"), subtitle: subtitle) {
                 if let p = model.currentProfile {
                     Button { model.tab = .subscriptions } label: {
@@ -14,13 +14,13 @@ struct HomeView: View {
                     .buttonStyle(SecondaryButtonStyle())
                 }
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, Space.m)
 
             // 主控区：连接按钮 + 模式 + 接管方式
             Card(padding: 24) {
-                HStack(spacing: 32) {
+                HStack(spacing: Space.xxxl) {
                     PowerButton()
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: Space.xxl) {
                         control(L("home.mode"), hint: modeHint) {
                             Segmented(
                                 items: [
@@ -46,14 +46,14 @@ struct HomeView: View {
             }
 
             // 实时数据
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: Space.l) {
                 SpeedCard(down: true)
                 SpeedCard(down: false)
                 SessionCard()
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: Space.l) {
                 Button { model.tab = .nodes } label: { NodeSummary() }
                     .buttonStyle(CardButtonStyle(padding: 18))
                 Button { model.tab = .subscriptions } label: { SubscriptionSummary(profile: model.currentProfile) }
@@ -64,10 +64,10 @@ struct HomeView: View {
     }
 
     private func control(_ title: String, hint: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.m) {
             SectionLabel(text: title)
             content()
-            Text(hint).font(.system(size: 12)).foregroundStyle(Theme.text3)
+            Text(hint).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
         }
     }
 
@@ -108,7 +108,7 @@ struct PowerButton: View {
                 if on {
                     Circle()
                         .stroke(Theme.accent.opacity(0.45), lineWidth: 1.5)
-                        .padding(10)
+                        .padding(Space.l)
                         .scaleEffect(pulse ? 1.16 : 1)
                         .opacity(pulse ? 0 : 1)
                         .animation(.easeOut(duration: 2.2).repeatForever(autoreverses: false), value: pulse)
@@ -118,17 +118,17 @@ struct PowerButton: View {
                         ? AnyShapeStyle(LinearGradient(colors: [Theme.accentTop, Theme.accent], startPoint: .top, endPoint: .bottom))
                         : AnyShapeStyle(Theme.inset))
                     .overlay(Circle().strokeBorder(on ? Color.white.opacity(0.35) : Theme.strokeStrong, lineWidth: 1))
-                    .padding(10)
+                    .padding(Space.l)
                     .shadow(color: on ? Theme.accent.opacity(0.4) : .clear, radius: hovering ? 26 : 18, y: 4)
-                VStack(spacing: 9) {
+                VStack(spacing: Space.m) {
                     if model.busy {
                         ProgressView().controlSize(.regular).tint(on ? Theme.onAccent : Theme.text2)
                     } else {
-                        Icon(.power, size: 38, weight: 1.6)
+                        Icon(.power, size: IconSize.hero, weight: IconWeight.bold)
                             .foregroundStyle(on ? Theme.onAccent : Theme.text2)
                     }
                     Text(model.busy ? (on ? L("home.disconnecting") : L("home.connecting")) : (on ? L("home.tap_disconnect") : L("home.tap_connect")))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: FontSize.footnote, weight: .semibold))
                         .foregroundStyle(on ? Theme.onAccent.opacity(0.85) : Theme.text2)
                 }
             }
@@ -158,7 +158,7 @@ private struct SpeedCard: View {
         let parts = Fmt.speedParts(speed)
         let tint = down ? Theme.accent : Theme.amber
         Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 CardHeader(icon: down ? .arrowDown : .arrowUp, title: down ? L("home.download") : L("home.upload"), tint: down ? Theme.accentText : Theme.amber) {
                     Tag(text: L("home.traffic_hint"))
                 }
@@ -187,12 +187,12 @@ private struct SessionCard: View {
         let total = Fmt.bytesParts(model.traffic.totalDown + model.traffic.totalUp)
         let port = model.settings?.mixedPort ?? 7890
         Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 CardHeader(icon: .activity, title: L("home.session_total")) {
                     if model.connected { Tag(text: Fmt.uptime(model.status?.uptimeSecs ?? 0)) }
                 }
                 BigValue(value: total.0, unit: total.1)
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     infoRow(.split, modeName)
                     infoRow(.hash, "127.0.0.1:\(port)")
                 }
@@ -203,9 +203,9 @@ private struct SessionCard: View {
     }
 
     private func infoRow(_ icon: IconName, _ text: String) -> some View {
-        HStack(spacing: 7) {
-            Icon(icon, size: 13).foregroundStyle(Theme.text3)
-            Text(text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+        HStack(spacing: Space.m) {
+            Icon(icon, size: IconSize.s).foregroundStyle(Theme.text3)
+            Text(text).font(.system(size: FontSize.footnote, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
         }
     }
 
@@ -230,16 +230,16 @@ private struct NodeSummary: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             CardHeader(icon: .globe, title: L("home.current_node")) {
                 if let g = model.mainGroup { Tag(text: g.name) }
-                Icon(.chevronRight, size: 14).foregroundStyle(Theme.text3)
+                Icon(.chevronRight, size: IconSize.m).foregroundStyle(Theme.text3)
             }
             Text(model.mainGroup?.now ?? "—")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: FontSize.title3, weight: .semibold))
                 .tracking(-0.2)
                 .lineLimit(1)
-            HStack(spacing: 6) {
+            HStack(spacing: Space.s) {
                 DelayBadge(ms: model.currentNode?.delayMs)
                 if let k = model.currentNode?.kind { Tag(text: Fmt.nodeKind(k)) }
             }
@@ -253,20 +253,20 @@ struct SubscriptionSummary: View {
     let profile: ProfileInfo?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             CardHeader(icon: .layers, title: profile?.name ?? L("nav.subscriptions")) {
                 if let e = profile?.expireAt { Tag(text: L("subs.days_left", Fmt.daysLeft(e))) }
-                Icon(.chevronRight, size: 14).foregroundStyle(Theme.text3)
+                Icon(.chevronRight, size: IconSize.m).foregroundStyle(Theme.text3)
             }
             if let p = profile, p.totalBytes > 0 {
                 let left = Fmt.bytesParts(p.totalBytes - min(p.usedBytes, p.totalBytes))
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    BigValue(value: left.0, unit: left.1, size: 24)
-                    Text(L("subs.left_label")).font(.system(size: 12)).foregroundStyle(Theme.text3)
+                HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                    BigValue(value: left.0, unit: left.1, size: FontSize.displaySmall)
+                    Text(L("subs.left_label")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
                 }
                 UsageBar(fraction: Double(p.usedBytes) / Double(p.totalBytes))
             } else {
-                Text(profile == nil ? "—" : L("subs.unlimited")).font(.system(size: 20, weight: .semibold))
+                Text(profile == nil ? "—" : L("subs.unlimited")).font(.system(size: FontSize.title3, weight: .semibold))
             }
             Spacer(minLength: 0)
             MetaLine(items: meta)

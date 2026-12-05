@@ -68,15 +68,12 @@ enum Theme {
     static let inverse = Color.adaptive(0x1C1A26, 0xF3F1FA)
     static let onInverse = Color.adaptive(0xF8F7FC, 0x15131C)
 
-    static let radius: CGFloat = 12
-    static let radiusLarge: CGFloat = 16
-
-    static func title(_ size: CGFloat = 26) -> Font { .system(size: size, weight: .semibold) }
-    static let mono = Font.system(size: 12, weight: .medium, design: .monospaced)
+    static func title(_ size: CGFloat = FontSize.title) -> Font { .system(size: size, weight: .semibold) }
+    static let mono = Font.system(size: FontSize.footnote, weight: .medium, design: .monospaced)
     /// 大号数值（Mole 式：大数字 + 小单位）
-    static func number(_ size: CGFloat = 30) -> Font { .system(size: size, weight: .semibold, design: .rounded).monospacedDigit() }
+    static func number(_ size: CGFloat = FontSize.display) -> Font { .system(size: size, weight: .semibold, design: .rounded).monospacedDigit() }
     /// 卡片标题：小号、加宽字距
-    static let label = Font.system(size: 12, weight: .semibold)
+    static let label = Font.system(size: FontSize.footnote, weight: .semibold)
 
     static func delayColor(_ ms: UInt32?) -> Color {
         guard let ms else { return text3 }
@@ -102,6 +99,101 @@ enum Theme {
         if ms < 300 { return amberSoft }
         return redSoft
     }
+}
+
+// MARK: - 设计规范（尺寸）
+
+/// 所有尺寸只从这里取值，界面代码里不写数字（插图、图表等示意内容除外）。基于 4pt 网格。
+
+/// 间距：外边距、内边距、元素间隔
+enum Space {
+    static let xxs: CGFloat = 2
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 6
+    static let m: CGFloat = 8
+    static let l: CGFloat = 12
+    static let xl: CGFloat = 16
+    static let xxl: CGFloat = 24
+    static let xxxl: CGFloat = 32
+    static let huge: CGFloat = 48
+}
+
+/// 圆角：控件统一用圆角矩形；全圆角只用于进度条、状态色条、圆点等条状元素
+enum Radius {
+    /// 标签、角标、分段控件的选中块（嵌在 8pt 圆角里，内缩 2pt）
+    static let tag: CGFloat = 6
+    /// 按钮、输入框、菜单、分段控件、图标按钮、列表行的悬停底色
+    static let control: CGFloat = 8
+    /// 卡片、面板、表格
+    static let card: CGFloat = 14
+}
+
+/// 字号
+enum FontSize {
+    /// 角标、表头、极小说明
+    static let caption: CGFloat = 11
+    /// 辅助说明、次要信息
+    static let footnote: CGFloat = 12
+    /// 正文、控件、列表行
+    static let body: CGFloat = 13
+    /// 卡片标题、强调行
+    static let callout: CGFloat = 15
+    /// 卡片里的大名称（如当前节点）
+    static let title3: CGFloat = 20
+    /// 页面标题
+    static let title: CGFloat = 26
+    /// 欢迎页大标题
+    static let hero: CGFloat = 32
+    /// 大号数值
+    static let display: CGFloat = 30
+    static let displaySmall: CGFloat = 24
+}
+
+/// 图标设计尺寸（Icon 内部会再统一放大 15%）
+enum IconSize {
+    /// 文字内的箭头、分隔符
+    static let xs: CGFloat = 10
+    /// 与正文、角标并排
+    static let s: CGFloat = 12
+    /// 按钮、控件、列表行
+    static let m: CGFloat = 14
+    /// 导航、卡片标题、图标底块
+    static let l: CGFloat = 16
+    /// 空状态
+    static let xl: CGFloat = 24
+    /// 连接按钮
+    static let hero: CGFloat = 38
+}
+
+/// 图标线宽（设计稿 24 网格下的数值，Icon 内部会统一加粗）
+enum IconWeight {
+    static let regular: CGFloat = 1.5
+    /// 小尺寸图标、选中的导航项、按钮里的图标
+    static let bold: CGFloat = 1.8
+    /// 实心圆里的对勾
+    static let heavy: CGFloat = 2.4
+}
+
+/// 控件高度
+enum ControlHeight {
+    /// 标签、角标
+    static let tag: CGFloat = 20
+    /// 小按钮、图标按钮、紧凑分段控件
+    static let small: CGFloat = 28
+    /// 常规按钮、输入框、分段控件
+    static let regular: CGFloat = 32
+    /// 大按钮、大输入框
+    static let large: CGFloat = 40
+}
+
+/// 列表行高
+enum RowHeight {
+    /// 表头、导航项、紧凑行
+    static let compact: CGFloat = 36
+    /// 单行内容
+    static let single: CGFloat = 40
+    /// 两行内容
+    static let double: CGFloat = 52
 }
 
 /// 外观偏好：跟随系统 / 浅色 / 深色。通过 NSApp.appearance 作用于所有窗口（含菜单栏面板）。

@@ -17,9 +17,9 @@ struct ConnectionsView: View {
         let all = model.connections
         let active = all.filter { $0.state == .active }.count
         let failed = all.filter { $0.state == .failed }.count
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             PageHeader(title: L("conns.title"), subtitle: subtitle(active: active, failed: failed, total: all.count)) {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.m) {
                     Button {
                         model.closeAllConnections()
                     } label: {
@@ -27,17 +27,17 @@ struct ConnectionsView: View {
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(active == 0)
-                    Button { model.clearConnectionHistory() } label: { Icon(.trash, size: 15) }
-                        .buttonStyle(IconButtonStyle(size: 32))
+                    Button { model.clearConnectionHistory() } label: { Icon(.trash, size: IconSize.m) }
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
                         .disabled(all.count == active)
                         .help(L("conns.clear"))
                         .accessibilityLabel(L("conns.clear"))
                 }
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, Space.s)
 
-            HStack(spacing: 10) {
-                FieldBox(icon: .search, height: 34) {
+            HStack(spacing: Space.l) {
+                FieldBox(icon: .search, height: ControlHeight.regular) {
                     TextField(L("conns.search"), text: $query)
                 }
                 Segmented(
@@ -92,16 +92,16 @@ struct ConnectionsView: View {
                         ConnRow(conn: c, onSearch: { query = $0 })
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, Space.s)
                 if list.count > limit {
                     Text(L("conns.more", list.count - limit))
-                        .font(.system(size: 12)).foregroundStyle(Theme.text3)
-                        .padding(.bottom, 12)
+                        .font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                        .padding(.bottom, Space.l)
                 }
             }
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
     }
 }
 
@@ -115,19 +115,19 @@ private enum ConnCol {
 
 private struct ConnHeader: View {
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.l) {
             Text(L("conns.col_host")).frame(maxWidth: .infinity, alignment: .leading)
             Text(L("conns.col_route")).frame(width: ConnCol.route, alignment: .leading)
             Text(L("conns.col_traffic")).frame(width: ConnCol.traffic, alignment: .trailing)
             Text(L("conns.col_time")).frame(width: ConnCol.time, alignment: .trailing)
             Color.clear.frame(width: ConnCol.actions)
         }
-        .font(.system(size: 11.5, weight: .semibold))
+        .font(.system(size: FontSize.caption, weight: .semibold))
         .tracking(0.8)
         .foregroundStyle(Theme.text3)
-        .padding(.leading, 33) // 与行内状态条后的内容对齐：外边距 6 + 内边距 12 + 状态条 3 + 间距 12
-        .padding(.trailing, 16)
-        .frame(height: 38)
+        .padding(.leading, Space.s + Space.l + 3 + Space.l) // 与行内状态条后的内容对齐：外边距 + 内边距 + 状态条宽 3 + 间距
+        .padding(.trailing, Space.xl)
+        .frame(height: RowHeight.compact)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
     }
 }
@@ -140,46 +140,46 @@ private struct ConnRow: View {
 
     var body: some View {
         let c = conn
-        HStack(spacing: 12) {
+        HStack(spacing: Space.l) {
             Capsule().fill(stateColor).frame(width: 3, height: 26)
 
-            HStack(spacing: 14) {
+            HStack(spacing: Space.l) {
                 // 目标：主机 + 进程 / 协议，失败时第二行为原因
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: 0) {
-                        Text(c.host.isEmpty ? "—" : c.host).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text)
-                        if !c.port.isEmpty { Text(":\(c.port)").font(.system(size: 12)).foregroundStyle(Theme.text3) }
+                        Text(c.host.isEmpty ? "—" : c.host).font(.system(size: FontSize.body, weight: .medium)).foregroundStyle(Theme.text)
+                        if !c.port.isEmpty { Text(":\(c.port)").font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3) }
                     }
                     .lineLimit(1)
                     if let e = c.error {
-                        Text(e).font(.system(size: 11.5)).foregroundStyle(Theme.red).lineLimit(1).help(e)
+                        Text(e).font(.system(size: FontSize.caption)).foregroundStyle(Theme.red).lineLimit(1).help(e)
                     } else {
-                        Text(meta).font(.system(size: 11.5)).foregroundStyle(Theme.text3).lineLimit(1)
+                        Text(meta).font(.system(size: FontSize.caption)).foregroundStyle(Theme.text3).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 // 规则与线路：第一行命中的规则，第二行「分组 → 节点」
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.s) {
                         if !c.rule.isEmpty {
                             Text(c.rule)
-                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .font(.system(size: FontSize.caption, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(c.rule == "MATCH" ? Theme.amber : Theme.text2)
-                                .padding(.horizontal, 6)
-                                .frame(height: 19)
-                                .background(c.rule == "MATCH" ? Theme.amberSoft : Theme.inset, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .padding(.horizontal, Space.s)
+                                .frame(height: ControlHeight.tag)
+                                .background(c.rule == "MATCH" ? Theme.amberSoft : Theme.inset, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                                 .help(c.rule == "MATCH" ? L("conns.match_hint") : "")
                         }
                         Text(c.rulePayload.isEmpty ? (c.rule.isEmpty ? "—" : "") : c.rulePayload)
-                            .font(.system(size: 12)).foregroundStyle(Theme.text2).lineLimit(1).truncationMode(.middle)
+                            .font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2).lineLimit(1).truncationMode(.middle)
                     }
                     chain
                 }
                 .frame(width: ConnCol.route, alignment: .leading)
 
-                VStack(alignment: .trailing, spacing: 3) {
-                    HStack(spacing: 4) {
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    HStack(spacing: Space.xs) {
                         if c.state == .active && c.downSpeed > 0 {
                             Text(Fmt.speed(c.downSpeed)).foregroundStyle(Theme.accentText)
                         }
@@ -187,24 +187,24 @@ private struct ConnRow: View {
                     }
                     Text("↑ " + Fmt.bytes(c.upload)).foregroundStyle(Theme.text3)
                 }
-                .font(.system(size: 11.5).monospacedDigit())
+                .font(.system(size: FontSize.caption).monospacedDigit())
                 .lineLimit(1)
                 .frame(width: ConnCol.traffic, alignment: .trailing)
 
                 Text(timeText)
-                    .font(.system(size: 11.5).monospacedDigit())
+                    .font(.system(size: FontSize.caption).monospacedDigit())
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
                     .frame(width: ConnCol.time, alignment: .trailing)
 
-                HStack(spacing: 2) {
+                HStack(spacing: Space.xxs) {
                     if c.state == .active {
-                        Button { model.closeConnection(c.id) } label: { Icon(.close, size: 12, weight: 1.8) }
-                            .buttonStyle(IconButtonStyle(size: 26))
+                        Button { model.closeConnection(c.id) } label: { Icon(.close, size: IconSize.s, weight: IconWeight.bold) }
+                            .buttonStyle(IconButtonStyle(size: ControlHeight.small))
                             .help(L("conns.close"))
                             .accessibilityLabel(L("conns.close"))
                     } else {
-                        Color.clear.frame(width: 26, height: 26)
+                        Color.clear.frame(width: ControlHeight.small, height: ControlHeight.small)
                     }
                     actionsMenu
                 }
@@ -212,11 +212,11 @@ private struct ConnRow: View {
                 .opacity(hovering ? 1 : 0.55)
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 10)
-        .frame(height: 50)
-        .background(hovering ? Theme.inset.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .padding(.horizontal, 6)
+        .padding(.leading, Space.l)
+        .padding(.trailing, Space.l)
+        .frame(height: RowHeight.double)
+        .background(hovering ? Theme.inset.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .padding(.horizontal, Space.s)
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
     }
@@ -236,12 +236,12 @@ private struct ConnRow: View {
     /// 线路：策略分组 → 最终节点（中间的嵌套分组省略，悬停可看完整路径），节点加粗
     private var chain: some View {
         let parts = conn.chain.count > 2 ? [conn.chain[0], conn.chain[conn.chain.count - 1]] : conn.chain
-        return HStack(spacing: 4) {
+        return HStack(spacing: Space.xs) {
             if parts.isEmpty {
                 Text("—").foregroundStyle(Theme.text3)
             } else {
                 ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
-                    if i > 0 { Icon(.chevronRight, size: 9).foregroundStyle(Theme.text3) }
+                    if i > 0 { Icon(.chevronRight, size: IconSize.xs).foregroundStyle(Theme.text3) }
                     Text(p)
                         .fontWeight(i == parts.count - 1 ? .semibold : .regular)
                         .foregroundStyle(i == parts.count - 1 ? Theme.text : Theme.text2)
@@ -250,7 +250,7 @@ private struct ConnRow: View {
                 }
             }
         }
-        .font(.system(size: 11.5))
+        .font(.system(size: FontSize.caption))
         .help(conn.chain.joined(separator: " → "))
     }
 
@@ -263,7 +263,7 @@ private struct ConnRow: View {
 
     private var actionsMenu: some View {
         Menu { menuItems } label: {
-            Icon(.more, size: 14).foregroundStyle(Theme.text2).frame(width: 26, height: 26).contentShape(Circle())
+            Icon(.more, size: IconSize.m).foregroundStyle(Theme.text2).frame(width: ControlHeight.small, height: ControlHeight.small).contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

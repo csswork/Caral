@@ -8,16 +8,16 @@ struct RuleTester: View {
     @State private var target = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.l) {
             SectionLabel(text: L("probe.title"))
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    FieldBox(icon: .search, height: 36) {
+                HStack(spacing: Space.l) {
+                    FieldBox(icon: .search, height: ControlHeight.regular) {
                         TextField(L("probe.placeholder"), text: $target)
                             .onSubmit { model.probe(target) }
                     }
                     Button { model.probe(target) } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: Space.s) {
                             if model.probing { ProgressView().controlSize(.small).tint(Theme.onPrimary) }
                             Text(model.probing ? L("probe.testing") : L("probe.test"))
                         }
@@ -25,21 +25,21 @@ struct RuleTester: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.probing || !model.connected || target.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                .padding(14)
+                .padding(Space.l)
 
                 if let r = model.probeResult {
                     RowDivider(inset: 0)
                     ProbeResultView(result: r)
                 } else {
                     Text(model.connected ? L("probe.hint") : L("probe.connect_first"))
-                        .font(.system(size: 12))
+                        .font(.system(size: FontSize.footnote))
                         .foregroundStyle(Theme.text3)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 14)
+                        .padding(.horizontal, Space.xl)
+                        .padding(.bottom, Space.l)
                 }
             }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.stroke))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
         }
     }
 }
@@ -50,54 +50,57 @@ private struct ProbeResultView: View {
 
     var body: some View {
         let r = result
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             // 连通情况
-            HStack(spacing: 10) {
-                Icon(r.ok ? .checkCircle : .info, size: 17)
+            HStack(spacing: Space.l) {
+                Icon(r.ok ? .checkCircle : .info, size: IconSize.l)
                     .foregroundStyle(r.ok ? Theme.mint : Theme.red)
                 HStack(spacing: 0) {
-                    Text(r.host).font(.system(size: 14, weight: .semibold))
-                    Text(":\(r.port)").font(.system(size: 13)).foregroundStyle(Theme.text3)
+                    Text(r.host).font(.system(size: FontSize.callout, weight: .semibold))
+                    Text(":\(r.port)").font(.system(size: FontSize.body)).foregroundStyle(Theme.text3)
                 }
                 .textSelection(.enabled)
                 if r.ok {
                     Tag(text: L("probe.ok", r.latencyMs ?? 0), tint: Theme.mint, background: Theme.mintSoft)
+                        .help(L("probe.latency_help"))
                 } else {
-                    Text(errorText).font(.system(size: 12.5)).foregroundStyle(Theme.red).lineLimit(2).help(r.error ?? "")
+                    Text(errorText).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.red).lineLimit(2).help(r.error ?? "")
                 }
                 Spacer(minLength: 0)
             }
 
             // 命中规则与线路
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 9) {
+            Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.m) {
                 GridRow {
-                    Text(L("probe.rule")).font(.system(size: 12)).foregroundStyle(Theme.text3)
+                    Text(L("probe.rule")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
                     ruleView
                 }
                 GridRow {
-                    Text(L("probe.route")).font(.system(size: 12)).foregroundStyle(Theme.text3)
+                    Text(L("probe.route")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
                     routeView
                 }
             }
 
             // 一键改规则
-            HStack(spacing: 8) {
-                Text(L("probe.change_to")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+            HStack(spacing: Space.m) {
+                Text(L("probe.change_to")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
                 ForEach([RuleTarget.proxy, .direct, .reject], id: \.self) { t in
                     Button(CustomRuleText.targetShort(t)) { model.addRule(host: r.host, target: t) }
                         .buttonStyle(SecondaryButtonStyle())
                 }
                 Spacer(minLength: 0)
-                Text(L("probe.note")).font(.system(size: 11.5)).foregroundStyle(Theme.text3).lineLimit(1)
+                Text(L("probe.note")).font(.system(size: FontSize.caption)).foregroundStyle(Theme.text3).lineLimit(1)
             }
         }
-        .padding(16)
+        .padding(Space.xl)
     }
 
     private var errorText: String {
         switch result.error {
         case "timeout": L("probe.timeout")
         case "rejected": L("probe.rejected")
+        case "remote_closed": L("probe.remote_closed")
+        case "proxy_port": L("probe.proxy_port")
         case let e?: L("probe.failed", e)
         case nil: L("probe.rejected")
         }
@@ -107,24 +110,24 @@ private struct ProbeResultView: View {
     @ViewBuilder private var ruleView: some View {
         let r = result
         if !r.matched {
-            Text(L("probe.no_log")).font(.system(size: 12.5)).foregroundStyle(Theme.text3)
+            Text(L("probe.no_log")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
         } else if r.rule.isEmpty {
-            Text(L("probe.no_rule", modeName)).font(.system(size: 12.5)).foregroundStyle(Theme.text2)
+            Text(L("probe.no_rule", modeName)).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
         } else {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 Text(r.rule)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: FontSize.caption, weight: .semibold, design: .monospaced))
                     .foregroundStyle(r.custom ? Theme.accentText : (r.rule == "MATCH" ? Theme.amber : Theme.text2))
-                    .padding(.horizontal, 7)
-                    .frame(height: 21)
+                    .padding(.horizontal, Space.m)
+                    .frame(height: ControlHeight.tag)
                     .background(r.custom ? Theme.accentSoft : (r.rule == "MATCH" ? Theme.amberSoft : Theme.inset),
-                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                 if !r.rulePayload.isEmpty {
-                    Text(r.rulePayload).font(.system(size: 13, weight: .medium)).lineLimit(1).textSelection(.enabled)
+                    Text(r.rulePayload).font(.system(size: FontSize.body, weight: .medium)).lineLimit(1).textSelection(.enabled)
                 }
                 if r.custom { Tag(text: L("custom.badge"), tint: Theme.accentText, background: Theme.accentSoft) }
-                if let i = ruleIndex { Text(L("probe.index", i)).font(.system(size: 12)).foregroundStyle(Theme.text3) }
-                if r.rule == "MATCH" { Text(L("conns.match_hint")).font(.system(size: 12)).foregroundStyle(Theme.amber).lineLimit(1) }
+                if let i = ruleIndex { Text(L("probe.index", i)).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3) }
+                if r.rule == "MATCH" { Text(L("conns.match_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.amber).lineLimit(1) }
             }
         }
     }
@@ -134,11 +137,11 @@ private struct ProbeResultView: View {
         if chain.isEmpty {
             Text("—").foregroundStyle(Theme.text3)
         } else {
-            HStack(spacing: 5) {
+            HStack(spacing: Space.xs) {
                 ForEach(Array(chain.enumerated()), id: \.offset) { i, p in
-                    if i > 0 { Icon(.chevronRight, size: 10).foregroundStyle(Theme.text3) }
+                    if i > 0 { Icon(.chevronRight, size: IconSize.xs).foregroundStyle(Theme.text3) }
                     Text(p)
-                        .font(.system(size: 13, weight: i == chain.count - 1 ? .semibold : .regular))
+                        .font(.system(size: FontSize.body, weight: i == chain.count - 1 ? .semibold : .regular))
                         .foregroundStyle(i == chain.count - 1 ? Theme.text : Theme.text2)
                         .lineLimit(1)
                 }
