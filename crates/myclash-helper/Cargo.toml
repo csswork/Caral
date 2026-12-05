@@ -1,0 +1,30 @@
+[package]
+name = "myclash-helper"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "MyClash 虚拟网卡特权助手：以 root 运行 mihomo，并只放行白名单内的控制接口"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "myclash-helper"
+path = "src/main.rs"
+required-features = ["daemon"]
+
+[features]
+default = []
+# 守护进程本体（以 root 运行）。App 只用 lib 里的协议和客户端，不需要这个特性。
+daemon = ["dep:myclash-profile", "dep:serde_yaml_ng", "dep:libc"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+myclash-profile = { path = "../myclash-profile", default-features = false, optional = true }
+serde_yaml_ng = { version = "0.10", optional = true }
+libc = { version = "0.2", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+libc = "0.2"

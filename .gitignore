@@ -1,0 +1,9 @@
+/target
+.DS_Store
+# 生成的运行时配置可能含订阅凭据，绝不提交
+*.generated.yaml
+/vendor
+/build
+/apps/macos/.build
+/apps/macos/MyClashFFI.xcframework
+/apps/macos/Sources/MyClashCore/MyClashFFI.swift

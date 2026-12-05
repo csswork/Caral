@@ -1,0 +1,316 @@
+//! mihomo RESTful 控制接口客户端，走 Unix socket（不开 TCP 端口，其他网页和局域网设备无法访问）。
+//! 请求量很小，这里手写最小的 HTTP/1.1 客户端，避免引入完整的 HTTP 栈。
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use serde_json::Value;
+
+use crate::error::{CoreError, Result};
+
+#[cfg(unix)]
+type Stream = std::os::unix::net::UnixStream;
+
+#[derive(Debug, Clone)]
+pub struct Controller {
+    pub socket: PathBuf,
+    secret: String,
+}
+
+fn err(e: impl std::fmt::Display) -> CoreError {
+    CoreError::Controller(e.to_string())
+}
+
+pub fn enc(s: &str) -> String {
+    utf8_percent_encode(s, NON_ALPHANUMERIC).to_string()
+}
+
+impl Controller {
+    pub fn new(socket: PathBuf, secret: String) -> Self {
+        Self { socket, secret }
+    }
+
+    #[cfg(unix)]
+    fn connect(&self, timeout: Option<Duration>) -> Result<Stream> {
+        let s = Stream::connect(&self.socket).map_err(err)?;
+        s.set_read_timeout(timeout).map_err(err)?;
+        s.set_write_timeout(Some(Duration::from_secs(5)))
+            .map_err(err)?;
+        Ok(s)
+    }
+    #[cfg(not(unix))]
+    fn connect(&self, _timeout: Option<Duration>) -> Result<std::net::TcpStream> {
+        Err(CoreError::Unsupported) // Windows 命名管道在 M2 实现
+    }
+
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        timeout: Option<Duration>,
+    ) -> Result<impl BufRead> {
+        let mut s = self.connect(timeout)?;
+        let body = body.map(|b| b.to_string()).unwrap_or_default();
+        let req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: mihomo\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            self.secret,
+            body.len()
+        );
+        s.write_all(req.as_bytes()).map_err(err)?;
+        Ok(BufReader::new(s))
+    }
+
+    /// 读取状态行和响应头，返回 (状态码, 是否分块传输)。
+    fn read_head(r: &mut impl BufRead) -> Result<(u16, bool)> {
+        let mut line = String::new();
+        r.read_line(&mut line).map_err(err)?;
+        let status = line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| err("响应格式错误"))?;
+        let mut chunked = false;
+        loop {
+            line.clear();
+            if r.read_line(&mut line).map_err(err)? == 0 || line == "\r\n" {
+                break;
+            }
+            let l = line.to_ascii_lowercase();
+            if l.starts_with("transfer-encoding:") && l.contains("chunked") {
+                chunked = true;
+            }
+        }
+        Ok((status, chunked))
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let mut r = self.send(method, path, body, Some(timeout))?;
+        let (status, chunked) = Self::read_head(&mut r)?;
+        let mut buf = Vec::new();
+        if chunked {
+            Chunked {
+                inner: r,
+                left: 0,
+                done: false,
+            }
+            .read_to_end(&mut buf)
+            .map_err(err)?;
+        } else {
+            r.read_to_end(&mut buf).map_err(err)?;
+        }
+        let v: Value = if buf.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&buf).unwrap_or(Value::Null)
+        };
+        if !(200..300).contains(&status) {
+            let msg = v
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("未知错误");
+            return Err(err(format!("{status} {msg}")));
+        }
+        Ok(v)
+    }
+
+    const T: Duration = Duration::from_secs(10);
+
+    pub fn version(&self) -> Result<String> {
+        let v = self.request("GET", "/version", None, Duration::from_secs(2))?;
+        Ok(v.get("version")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned())
+    }
+
+    pub fn set_mode(&self, mode: &str) -> Result<()> {
+        self.request(
+            "PATCH",
+            "/configs",
+            Some(&serde_json::json!({ "mode": mode })),
+            Self::T,
+        )
+        .map(drop)
+    }
+
+    /// 热重载配置文件（切换订阅时使用，不重启进程）。
+    pub fn reload(&self, config_path: &std::path::Path) -> Result<()> {
+        let body = serde_json::json!({ "path": config_path.to_string_lossy() });
+        self.request(
+            "PUT",
+            "/configs?force=true",
+            Some(&body),
+            Duration::from_secs(30),
+        )
+        .map(drop)
+    }
+
+    pub fn proxies(&self) -> Result<Value> {
+        self.request("GET", "/proxies", None, Self::T)
+    }
+
+    pub fn select(&self, group: &str, name: &str) -> Result<()> {
+        let path = format!("/proxies/{}", enc(group));
+        self.request(
+            "PUT",
+            &path,
+            Some(&serde_json::json!({ "name": name })),
+            Self::T,
+        )
+        .map(drop)
+    }
+
+    /// 并发测试整个分组的延迟，返回 节点名 → 毫秒（超时的节点不在结果里）。
+    pub fn group_delay(
+        &self,
+        group: &str,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<HashMap<String, u32>> {
+        let path = format!(
+            "/group/{}/delay?url={}&timeout={timeout_ms}",
+            enc(group),
+            enc(url)
+        );
+        let v = self.request(
+            "GET",
+            &path,
+            None,
+            Duration::from_millis(u64::from(timeout_ms) + 15_000),
+        )?;
+        Ok(v.as_object()
+            .map(|o| {
+                o.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_u64()? as u32)))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    pub fn close_connections(&self) -> Result<()> {
+        self.request("DELETE", "/connections", None, Self::T)
+            .map(drop)
+    }
+
+    /// 订阅实时速率（mihomo 每秒推送一行 `{"up":…,"down":…}`），直到 `stop` 被置位或连接断开。
+    pub fn stream_traffic(
+        &self,
+        stop: &Arc<AtomicBool>,
+        mut on: impl FnMut(u64, u64),
+    ) -> Result<()> {
+        let mut r = self.send("GET", "/traffic", None, Some(Duration::from_secs(3)))?;
+        let (status, chunked) = Self::read_head(&mut r)?;
+        if status != 200 {
+            return Err(err(format!("traffic {status}")));
+        }
+        let mut lines: Box<dyn BufRead> = if chunked {
+            Box::new(BufReader::new(Chunked {
+                inner: r,
+                left: 0,
+                done: false,
+            }))
+        } else {
+            Box::new(r)
+        };
+        let mut line = String::new();
+        while !stop.load(Ordering::Relaxed) {
+            line.clear();
+            match lines.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                        on(
+                            v["up"].as_u64().unwrap_or(0),
+                            v["down"].as_u64().unwrap_or(0),
+                        );
+                    }
+                }
+                // 读超时：检查一下 stop 再继续等
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) => {}
+                Err(e) => return Err(err(e)),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// HTTP/1.1 分块传输解码。
+struct Chunked<R: BufRead> {
+    inner: R,
+    left: usize,
+    done: bool,
+}
+
+impl<R: BufRead> Read for Chunked<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.done {
+            return Ok(0);
+        }
+        if self.left == 0 {
+            let mut size = String::new();
+            // 跳过上一块末尾的 \r\n
+            while size.trim().is_empty() {
+                size.clear();
+                if self.inner.read_line(&mut size)? == 0 {
+                    self.done = true;
+                    return Ok(0);
+                }
+            }
+            let hex = size.trim().split(';').next().unwrap_or("0");
+            self.left = usize::from_str_radix(hex, 16).map_err(|_| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "分块长度错误")
+            })?;
+            if self.left == 0 {
+                self.done = true;
+                return Ok(0);
+            }
+        }
+        let want = buf.len().min(self.left);
+        let n = self.inner.read(&mut buf[..want])?;
+        self.left -= n;
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_chunked() {
+        let raw = b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+        let mut out = String::new();
+        Chunked {
+            inner: &raw[..],
+            left: 0,
+            done: false,
+        }
+        .read_to_string(&mut out)
+        .unwrap();
+        assert_eq!(out, "hello world");
+    }
+
+    #[test]
+    fn encodes_group_names() {
+        assert_eq!(
+            enc("🚀 节点选择"),
+            "%F0%9F%9A%80%20%E8%8A%82%E7%82%B9%E9%80%89%E6%8B%A9"
+        );
+    }
+}
