@@ -219,6 +219,23 @@ impl Controller {
         }
     }
 
+    /// 当前生效的规则（按匹配顺序）。
+    pub fn rules(&self) -> Result<Value> {
+        self.request("GET", "/rules", None, Self::T)
+    }
+
+    /// 规则集（rule-providers）状态：条数、更新时间等。
+    pub fn rule_providers(&self) -> Result<Value> {
+        self.request("GET", "/providers/rules", None, Self::T)
+    }
+
+    /// 立即更新一个远程规则集。
+    pub fn update_rule_provider(&self, name: &str) -> Result<()> {
+        let path = format!("/providers/rules/{}", enc(name));
+        self.request("PUT", &path, None, Duration::from_secs(60))
+            .map(drop)
+    }
+
     pub fn close_connections(&self) -> Result<()> {
         self.request("DELETE", "/connections", None, Self::T)
             .map(drop)

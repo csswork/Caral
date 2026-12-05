@@ -109,6 +109,28 @@ pub struct Node {
     pub delay_ms: Option<u32>,
 }
 
+/// 一条规则。kind 统一为配置文件里的写法（如 DOMAIN-SUFFIX、GEOIP、MATCH）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rule {
+    pub kind: String,
+    /// 匹配内容；MATCH 为空
+    pub payload: String,
+    /// 命中后使用的策略（分组名、DIRECT、REJECT 等）
+    pub proxy: String,
+}
+
+/// 规则集（rule-providers）。条数与更新时间只有连接后才能从内核读到。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuleProvider {
+    pub name: String,
+    /// domain / ipcidr / classical
+    pub behavior: String,
+    /// http / file / inline
+    pub vehicle: String,
+    pub count: Option<u32>,
+    pub updated_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     pub name: String,
@@ -546,6 +568,92 @@ impl Engine {
         self.groups()
     }
 
+    // ---------- 规则 ----------
+
+    /// 规则列表：连接时读内核（含规则集展开前的引用），未连接时解析当前订阅。
+    pub fn rules(&self) -> Result<Vec<Rule>> {
+        let g = self.lock();
+        if let Some(r) = &g.running {
+            let v = r.core.controller().rules()?;
+            return Ok(v["rules"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .map(|x| Rule {
+                            kind: rule_kind(x["type"].as_str().unwrap_or_default()),
+                            payload: x["payload"].as_str().unwrap_or_default().to_owned(),
+                            proxy: x["proxy"].as_str().unwrap_or_default().to_owned(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default());
+        }
+        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
+        let profile = g.store.load(&id)?;
+        Ok(profile
+            .seq("rules")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .filter_map(parse_rule_line)
+            .collect())
+    }
+
+    /// 规则集：连接时读内核状态，未连接时只列出订阅里声明的规则集。
+    pub fn rule_providers(&self) -> Result<Vec<RuleProvider>> {
+        let g = self.lock();
+        if let Some(r) = &g.running {
+            let v = r.core.controller().rule_providers()?;
+            let mut list: Vec<RuleProvider> = v["providers"]
+                .as_object()
+                .map(|o| {
+                    o.iter()
+                        .map(|(name, p)| RuleProvider {
+                            name: name.clone(),
+                            behavior: p["behavior"].as_str().unwrap_or_default().to_lowercase(),
+                            vehicle: p["vehicleType"].as_str().unwrap_or_default().to_lowercase(),
+                            count: p["ruleCount"].as_u64().map(|n| n as u32),
+                            updated_at: p["updatedAt"].as_str().and_then(parse_rfc3339),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            list.sort_by(|a, b| a.name.cmp(&b.name));
+            return Ok(list);
+        }
+        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
+        let profile = g.store.load(&id)?;
+        Ok(profile
+            .doc
+            .get("rule-providers")
+            .and_then(|v| v.as_mapping())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| {
+                        Some(RuleProvider {
+                            name: k.as_str()?.to_owned(),
+                            behavior: v["behavior"].as_str().unwrap_or_default().to_lowercase(),
+                            vehicle: v["type"].as_str().unwrap_or_default().to_lowercase(),
+                            count: None,
+                            updated_at: None,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// 立即更新一个规则集（需要已连接），返回刷新后的规则集列表。
+    pub fn update_rule_provider(&self, name: &str) -> Result<Vec<RuleProvider>> {
+        let ctl = {
+            let g = self.lock();
+            let r = g.running.as_ref().ok_or(CoreError::NotRunning)?;
+            r.core.controller().clone()
+        };
+        // 下载规则集可能较慢，期间不持有锁
+        ctl.update_rule_provider(name)?;
+        self.rule_providers()
+    }
+
     // ---------- 订阅 ----------
 
     pub fn profiles(&self) -> Vec<ProfileMeta> {
@@ -742,6 +850,91 @@ impl Drop for Engine {
     }
 }
 
+/// 内核返回的规则类型（DomainSuffix、GeoIP、IPCIDR…）→ 配置文件写法（DOMAIN-SUFFIX、GEOIP、IP-CIDR…）。
+fn rule_kind(api: &str) -> String {
+    match api {
+        "IPCIDR" => "IP-CIDR".into(),
+        "IPCIDR6" => "IP-CIDR6".into(),
+        "SrcIPCIDR" => "SRC-IP-CIDR".into(),
+        "IPSuffix" => "IP-SUFFIX".into(),
+        "SrcIPSuffix" => "SRC-IP-SUFFIX".into(),
+        "IPASN" => "IP-ASN".into(),
+        "SrcIPASN" => "SRC-IP-ASN".into(),
+        "GeoIP" => "GEOIP".into(),
+        "SrcGeoIP" => "SRC-GEOIP".into(),
+        "GeoSite" => "GEOSITE".into(),
+        _ => {
+            // 驼峰 → 大写连字符：DomainSuffix → DOMAIN-SUFFIX
+            let mut out = String::new();
+            let chars: Vec<char> = api.chars().collect();
+            for (i, c) in chars.iter().enumerate() {
+                if i > 0 && c.is_uppercase() && chars[i - 1].is_lowercase() {
+                    out.push('-');
+                }
+                out.extend(c.to_uppercase());
+            }
+            out
+        }
+    }
+}
+
+/// 解析配置文件里的一行规则："类型,内容,策略[,选项]"；MATCH 只有策略；AND/OR/NOT 的内容带括号和逗号。
+fn parse_rule_line(line: &str) -> Option<Rule> {
+    let line = line.trim();
+    let (kind, rest) = line.split_once(',')?;
+    let kind = kind.trim().to_uppercase();
+    if kind == "MATCH" || kind == "FINAL" {
+        return Some(Rule {
+            kind: "MATCH".into(),
+            payload: String::new(),
+            proxy: rest.split(',').next()?.trim().to_owned(),
+        });
+    }
+    if matches!(kind.as_str(), "AND" | "OR" | "NOT" | "SUB-RULE") {
+        let end = rest.rfind(')')?;
+        let proxy = rest[end + 1..].trim_start_matches(',').split(',').next()?.trim();
+        return Some(Rule {
+            kind,
+            payload: rest[..=end].trim().to_owned(),
+            proxy: proxy.to_owned(),
+        });
+    }
+    let mut parts = rest.split(',').map(str::trim);
+    Some(Rule {
+        kind,
+        payload: parts.next()?.to_owned(),
+        proxy: parts.next().unwrap_or_default().to_owned(),
+    })
+}
+
+/// RFC 3339 时间（如 2026-12-05T10:00:00.123456789+08:00）→ Unix 秒。只做规则集更新时间这一用途。
+fn parse_rfc3339(s: &str) -> Option<i64> {
+    let (date, rest) = s.split_once('T')?;
+    let mut d = date.split('-').map(|x| x.parse::<i64>().ok());
+    let (y, mo, da) = (d.next()??, d.next()??, d.next()??);
+    let hms = &rest[..8.min(rest.len())];
+    let mut t = hms.split(':').map(|x| x.parse::<i64>().ok());
+    let (h, mi, se) = (t.next()??, t.next()??, t.next()??);
+    // 时区：末尾的 Z 或 ±HH:MM
+    let tz = rest.get(8..).unwrap_or_default();
+    let offset = match tz.rfind(['+', '-']) {
+        Some(i) if !tz.ends_with('Z') => {
+            let sign = if tz.as_bytes()[i] == b'-' { -1 } else { 1 };
+            let mut o = tz[i + 1..].split(':').map(|x| x.parse::<i64>().ok());
+            sign * (o.next()?? * 3600 + o.next().flatten().unwrap_or(0) * 60)
+        }
+        _ => 0,
+    };
+    // 公历日期 → 自 1970-01-01 起的天数（Howard Hinnant 的 days_from_civil）
+    let y2 = if mo <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + da - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + h * 3600 + mi * 60 + se - offset)
+}
+
 fn delay_of(v: &Value) -> Option<u32> {
     v["history"]
         .as_array()?
@@ -817,4 +1010,41 @@ fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>) -> Vec
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_rule_lines() {
+        let r = parse_rule_line("DOMAIN-SUFFIX,google.com,Proxy").unwrap();
+        assert_eq!((r.kind.as_str(), r.payload.as_str(), r.proxy.as_str()), ("DOMAIN-SUFFIX", "google.com", "Proxy"));
+        let r = parse_rule_line("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve").unwrap();
+        assert_eq!((r.payload.as_str(), r.proxy.as_str()), ("10.0.0.0/8", "DIRECT"));
+        let r = parse_rule_line("MATCH,🐟 漏网之鱼").unwrap();
+        assert_eq!((r.kind.as_str(), r.payload.as_str(), r.proxy.as_str()), ("MATCH", "", "🐟 漏网之鱼"));
+        let r = parse_rule_line("AND,((DOMAIN,a.com),(NETWORK,UDP)),REJECT").unwrap();
+        assert_eq!((r.kind.as_str(), r.payload.as_str(), r.proxy.as_str()), ("AND", "((DOMAIN,a.com),(NETWORK,UDP))", "REJECT"));
+        assert!(parse_rule_line("garbage").is_none());
+    }
+
+    #[test]
+    fn normalizes_rule_kinds() {
+        assert_eq!(rule_kind("DomainSuffix"), "DOMAIN-SUFFIX");
+        assert_eq!(rule_kind("DomainKeyword"), "DOMAIN-KEYWORD");
+        assert_eq!(rule_kind("IPCIDR"), "IP-CIDR");
+        assert_eq!(rule_kind("GeoIP"), "GEOIP");
+        assert_eq!(rule_kind("RuleSet"), "RULE-SET");
+        assert_eq!(rule_kind("Match"), "MATCH");
+        assert_eq!(rule_kind("ProcessName"), "PROCESS-NAME");
+    }
+
+    #[test]
+    fn parses_rfc3339() {
+        assert_eq!(parse_rfc3339("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(parse_rfc3339("2024-03-01T08:00:00+08:00"), Some(1_709_251_200));
+        assert_eq!(parse_rfc3339("2024-03-01T00:00:00.123456789Z"), Some(1_709_251_200));
+        assert_eq!(parse_rfc3339("2024-02-29T23:00:00-01:00"), Some(1_709_251_200));
+    }
 }

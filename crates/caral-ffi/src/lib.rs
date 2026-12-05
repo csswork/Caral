@@ -88,6 +88,25 @@ pub struct ProxyGroup {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct RuleItem {
+    /// 配置文件写法，如 DOMAIN-SUFFIX、GEOIP、MATCH
+    pub kind: String,
+    /// MATCH 为空
+    pub payload: String,
+    pub proxy: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RuleProviderInfo {
+    pub name: String,
+    pub behavior: String,
+    pub vehicle: String,
+    /// 未连接时为 nil
+    pub count: Option<u32>,
+    pub updated_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct ProfileInfo {
     pub id: String,
     pub name: String,
@@ -150,6 +169,18 @@ fn profile_out(p: core::ProfileMeta) -> ProfileInfo {
         remote: p.remote,
     }
 }
+fn rule_providers_out(ps: Vec<core::RuleProvider>) -> Vec<RuleProviderInfo> {
+    ps.into_iter()
+        .map(|p| RuleProviderInfo {
+            name: p.name,
+            behavior: p.behavior,
+            vehicle: p.vehicle,
+            count: p.count,
+            updated_at: p.updated_at,
+        })
+        .collect()
+}
+
 fn groups_out(gs: Vec<core::Group>) -> Vec<ProxyGroup> {
     gs.into_iter()
         .map(|g| ProxyGroup {
@@ -257,6 +288,27 @@ impl CaralEngine {
 
     pub fn test_node(&self, node: String) -> R<Vec<ProxyGroup>> {
         Ok(groups_out(self.engine.test_node(&node)?))
+    }
+
+    pub fn rules(&self) -> R<Vec<RuleItem>> {
+        Ok(self
+            .engine
+            .rules()?
+            .into_iter()
+            .map(|r| RuleItem {
+                kind: r.kind,
+                payload: r.payload,
+                proxy: r.proxy,
+            })
+            .collect())
+    }
+
+    pub fn rule_providers(&self) -> R<Vec<RuleProviderInfo>> {
+        Ok(rule_providers_out(self.engine.rule_providers()?))
+    }
+
+    pub fn update_rule_provider(&self, name: String) -> R<Vec<RuleProviderInfo>> {
+        Ok(rule_providers_out(self.engine.update_rule_provider(&name)?))
     }
 
     pub fn profiles(&self) -> Vec<ProfileInfo> {

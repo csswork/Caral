@@ -103,7 +103,7 @@ struct NodesView: View {
             if layout == .grid {
                 HStack(spacing: 6) {
                     Icon(.grid, size: 11).foregroundStyle(Theme.text3)
-                    Slider(value: $gridSize, in: 170 ... 340)
+                    Slider(value: $gridSize, in: 130 ... 340, step: 30)
                         .controlSize(.small)
                         .tint(Theme.accent)
                         .frame(width: 88)
@@ -306,7 +306,7 @@ private struct NodeRow: View {
     }
 }
 
-/// 网格卡片：国旗与选中标记在上，名称居中，协议、延迟与测速在下。随滑块变大时国旗与字号一起放大。
+/// 网格卡片：国旗与选中标记在上，名称居中，协议、延迟与测速在下。随滑块变大时国旗与字号一起放大；最小两档时不显示协议。
 private struct NodeCard: View {
     let node: ProxyNode
     let selected: Bool
@@ -314,8 +314,9 @@ private struct NodeCard: View {
     let action: () -> Void
 
     var body: some View {
-        // 170 → 1.0，340 → 1.35
-        let k = 1 + (min(max(size, 170), 340) - 170) / 170 * 0.35
+        // 130 → 0.9，340 → 1.35
+        let k = 0.9 + (min(max(size, 130), 340) - 130) / 210 * 0.45
+        let compact = size < 175
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10 * k) {
                 HStack(alignment: .top) {
@@ -330,7 +331,7 @@ private struct NodeCard: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 34 * k, alignment: .topLeading)
                 HStack(spacing: 6) {
-                    Tag(text: Fmt.nodeKind(node.kind))
+                    if !compact { Tag(text: Fmt.nodeKind(node.kind)) }
                     Spacer(minLength: 4)
                     DelayBadge(ms: node.delayMs)
                     TestButton(node: node.name, size: 24)

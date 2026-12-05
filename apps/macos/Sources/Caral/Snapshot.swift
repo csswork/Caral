@@ -16,7 +16,7 @@ enum Snapshot {
         try? await Task.sleep(for: .seconds(7))
 
         let combos: [(AppearancePref, String)] = [(.dark, "zh-Hans"), (.light, "zh-Hans"), (.light, "en"), (.dark, "en")]
-        let pages: [(AppModel.Tab, String)] = [(.home, "home"), (.nodes, "nodes"), (.subscriptions, "subscriptions"), (.settings, "settings")]
+        let pages: [(AppModel.Tab, String)] = [(.home, "home"), (.nodes, "nodes"), (.rules, "rules"), (.subscriptions, "subscriptions"), (.settings, "settings")]
         for (appearance, lang) in combos {
             model.appearance = appearance
             i18n.preference = lang

@@ -14,7 +14,7 @@ pub mod store;
 pub mod sysproxy;
 pub mod verge;
 
-pub use engine::{Engine, Group, Node, ProxyMode, Settings, Status, Take, Traffic};
+pub use engine::{Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use store::ProfileMeta;
 pub use verge::VergeProfile;

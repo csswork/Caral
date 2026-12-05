@@ -15,7 +15,7 @@ struct TrafficSample: Identifiable {
 final class AppModel {
     static let shared = AppModel()
 
-    enum Tab: Hashable { case home, nodes, subscriptions, settings }
+    enum Tab: Hashable { case home, nodes, rules, subscriptions, settings }
 
     var tab: Tab = .home
     var status: CoreStatus?
@@ -32,6 +32,11 @@ final class AppModel {
     var testing = false
     /// 正在单独测速的节点名
     var testingNodes: Set<String> = []
+    var rules: [RuleItem] = []
+    var ruleProviders: [RuleProviderInfo] = []
+    var loadingRules = false
+    /// 正在更新的规则集名
+    var updatingProviders: Set<String> = []
     var installingHelper = false
     var updatingId: String?
     var message: String?
@@ -114,6 +119,8 @@ final class AppModel {
                     model.busy = false
                     model.testing = false
                     model.testingNodes = []
+                    model.loadingRules = false
+                    model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
                     if error.coreError?.code == "cancelled" { return }
@@ -264,6 +271,38 @@ final class AppModel {
         perform({ try $0.testNode(node: name) }) { groups in
             self.applyGroups(groups)
             self.testingNodes.remove(name)
+        }
+    }
+
+    // MARK: - 规则
+
+    /// 读取规则与规则集：连接时来自内核，未连接时来自当前订阅。
+    func refreshRules() {
+        guard !profiles.isEmpty else { rules = []; ruleProviders = []; return }
+        loadingRules = true
+        perform({ e in (try e.rules(), try e.ruleProviders()) }) { r in
+            self.rules = r.0
+            self.ruleProviders = r.1
+            self.loadingRules = false
+        }
+    }
+
+    /// 依次更新规则集（需要已连接）；names 为空表示全部。
+    func updateRuleProviders(_ names: [String]) {
+        let todo = names.filter { !updatingProviders.contains($0) }
+        guard !todo.isEmpty else { return }
+        guard connected else {
+            message = L("rules.connect_to_update")
+            return
+        }
+        updatingProviders.formUnion(todo)
+        perform({ e in
+            var latest: [RuleProviderInfo] = []
+            for n in todo { latest = try e.updateRuleProvider(name: n) }
+            return latest
+        }) { p in
+            self.ruleProviders = p
+            self.updatingProviders.subtract(todo)
         }
     }
 

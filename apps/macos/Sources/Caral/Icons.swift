@@ -14,7 +14,7 @@ enum IconName: String, CaseIterable {
     case terminal, folder, hash, wifi, bolt
     case shield, shieldCheck, key, trash, lock
     case menubar, window, sun, moon, contrast, plus, activity, signal
-    case listRows, grid
+    case listRows, grid, filter
 }
 
 private struct IconPart {
@@ -140,6 +140,8 @@ private enum IconCatalog {
              IconPart("M9 6.5h11M9 12h11M9 17.5h11")]
         case .grid:
             [rrect(4, 4, 7, 7, 2), rrect(13, 4, 7, 7, 2), rrect(4, 13, 7, 7, 2), rrect(13, 13, 7, 7, 2)]
+        case .filter:
+            [IconPart("M4.5 5.5a1 1 0 0 1 .8-1.6h13.4a1 1 0 0 1 .8 1.6L14 12.5v5.2a1 1 0 0 1-.55.9l-2.5 1.25A.6.6 0 0 1 10 19.3v-6.8z")]
         case .signal:
             [IconPart("M5 19v-3"), IconPart("M10 19v-6.5"), IconPart("M15 19V9"), IconPart("M20 19V5")]
         }
@@ -158,6 +160,10 @@ private enum IconCatalog {
 
 /// 矢量图标，颜色取自 foregroundStyle。
 struct Icon: View {
+    /// 全局视觉比例：调用处写的是设计尺寸，实际统一放大、加粗，避免图标显得细小
+    static let sizeScale: CGFloat = 1.15
+    static let weightScale: CGFloat = 1.3
+
     let name: IconName
     var size: CGFloat = 16
     var weight: CGFloat = 1.5
@@ -178,11 +184,11 @@ struct Icon: View {
                 if p.fill {
                     ctx.fill(path, with: .foreground)
                 } else {
-                    ctx.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: weight * s, lineCap: .round, lineJoin: .round))
+                    ctx.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: weight * Self.weightScale * s, lineCap: .round, lineJoin: .round))
                 }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size * Self.sizeScale, height: size * Self.sizeScale)
         .accessibilityHidden(true)
     }
 }

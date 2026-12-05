@@ -39,6 +39,7 @@ struct MainView: View {
         case .home: HomeView()
         case .nodes: NodesView()
         case .subscriptions: SubscriptionsView()
+        case .rules: RulesView()
         case .settings: SettingsView()
         }
     }
@@ -54,11 +55,12 @@ private struct Sidebar: View {
                 Text("Caral").font(.system(size: 17, weight: .semibold)).tracking(-0.2)
             }
             .padding(.horizontal, 8)
-            .padding(.top, 12)
+            .padding(.top, 22)
             .padding(.bottom, 24)
 
             NavItem(tab: .home, title: L("nav.home"), icon: .power)
             NavItem(tab: .nodes, title: L("nav.nodes"), icon: .globe)
+            NavItem(tab: .rules, title: L("nav.rules"), icon: .filter)
             NavItem(tab: .subscriptions, title: L("nav.subscriptions"), icon: .layers)
             NavItem(tab: .settings, title: L("nav.settings"), icon: .sliders)
 

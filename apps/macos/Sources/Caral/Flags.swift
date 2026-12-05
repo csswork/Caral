@@ -4,10 +4,13 @@ import Foundation
 enum NodeFlag {
     /// 返回国旗 emoji；识别不出时为 nil。
     static func flag(for name: String) -> String? {
-        if let existing = leadingFlag(in: name) { return existing }
-        if let code = countryCode(for: name) { return emoji(code) }
-        return nil
+        let f = leadingFlag(in: name) ?? countryCode(for: name).map(emoji)
+        // 系统地区为中国大陆时 macOS 不渲染 🇹🇼，会显示成方框，改用占位图标
+        if f == emoji("TW"), hidesTaiwanFlag { return nil }
+        return f
     }
+
+    private static let hidesTaiwanFlag = Locale.current.region?.identifier == "CN"
 
     /// 去掉名称里的旗帜 emoji（旗帜已单独显示，避免重复）。
     static func displayName(_ name: String) -> String {
