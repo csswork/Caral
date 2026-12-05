@@ -51,7 +51,7 @@ struct HomeView: View {
                 Button { model.tab = .subscriptions } label: { SubscriptionSummary(profile: model.currentProfile) }
                     .buttonStyle(CardButtonStyle())
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: false, vertical: true) // 两张卡片等高
 
             TrafficCard()
         }

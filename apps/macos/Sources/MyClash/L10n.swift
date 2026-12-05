@@ -5,6 +5,7 @@ import Observation
 /// - 内置：App 资源里的 i18n/*.json（目前 zh-Hans、en）
 /// - 扩展：放到 ~/Library/Application Support/MyClash/i18n/<代码>.json 即可出现在语言列表，无需重新编译
 /// 缺失的键依次回退到 English、简体中文，最后显示键名本身。
+/// 单复数：数量参数为 1 时优先使用 `<键>#one`。
 struct LanguageInfo: Identifiable, Hashable {
     let code: String
     let name: String
@@ -37,8 +38,9 @@ final class Localizer {
 
     private static var bundledDir: URL? {
         // 打包后的 App：Contents/Resources/MyClash_MyClash.bundle；开发时由 SwiftPM 的 Bundle.module 提供
-        if let b = Bundle.main.url(forResource: "MyClash_MyClash", withExtension: "bundle") {
-            return b.appendingPathComponent("i18n")
+        if let url = Bundle.main.url(forResource: "MyClash_MyClash", withExtension: "bundle"),
+           let bundle = Bundle(url: url) {
+            return bundle.url(forResource: "i18n", withExtension: nil)
         }
         return Bundle.module.url(forResource: "i18n", withExtension: nil)
     }
@@ -83,7 +85,9 @@ final class Localizer {
     }
 
     func text(_ key: String, _ args: [String]) -> String {
-        var s = table[key] ?? tables["en"]?[key] ?? tables["zh-Hans"]?[key] ?? key
+        // 数量为 1 时优先用 "<键>#one"（如英文 "1 node"），没有就用普通写法
+        let k = args.first == "1" && table[key + "#one"] != nil ? key + "#one" : key
+        var s = table[k] ?? tables["en"]?[k] ?? tables["zh-Hans"]?[k] ?? key
         for (i, a) in args.enumerated() {
             s = s.replacingOccurrences(of: "{\(i)}", with: a)
         }
@@ -95,7 +99,7 @@ final class Localizer {
     }
 }
 
-/// 取当前语言的文案：`L("home.title")`、`L("nodes.count", 161)`。
+/// 取当前语言的文案：`L("nav.home")`、`L("subs.nodes", 161)`。
 @MainActor
 func L(_ key: String, _ args: Any...) -> String {
     Localizer.shared.text(key, args.map { "\($0)" })

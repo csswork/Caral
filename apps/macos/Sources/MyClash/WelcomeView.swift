@@ -6,39 +6,39 @@ struct WelcomeView: View {
     @State private var url = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: 30) {
+            LogoMark(size: 56)
             VStack(alignment: .leading, spacing: 10) {
-                Text("粘贴订阅链接，就能开始").font(.system(size: 36, weight: .semibold, design: .serif))
-                Text("不用懂规则、端口和内核，剩下的交给 MyClash").font(.system(size: 15)).foregroundStyle(Theme.text2)
+                Text(L("welcome.title")).font(Theme.title(36))
+                Text(L("welcome.subtitle")).font(.system(size: 15)).foregroundStyle(Theme.text2)
             }
 
             VStack(alignment: .leading, spacing: 14) {
                 AddSubscriptionField(url: $url, large: true)
                 if model.vergeCount > 0 {
-                    Button("或者：从 Clash Verge 导入已有的 \(model.vergeCount) 个订阅 →") { model.importFromVerge() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.accent)
+                    Button(L("welcome.import_verge", model.vergeCount)) { model.importFromVerge() }
+                        .buttonStyle(LinkButtonStyle())
                         .disabled(model.busy)
                 }
             }
 
             HStack(alignment: .top, spacing: 12) {
-                promise("链接只存在本机", "保存在系统钥匙串，日志里不出现")
-                promise("默认无需管理员权限", "先用系统代理，需要时再开增强模式")
-                promise("菜单栏一键开关", "日常操作不用打开主窗口")
+                promise("lock.shield", L("welcome.p1_title"), L("welcome.p1_detail"))
+                promise("hand.raised", L("welcome.p2_title"), L("welcome.p2_detail"))
+                promise("menubar.arrow.up.rectangle", L("welcome.p3_title"), L("welcome.p3_detail"))
             }
         }
-        .frame(maxWidth: 680)
+        .frame(maxWidth: 720, alignment: .leading)
         .padding(56)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func promise(_ title: String, _ detail: String) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 6) {
+    private func promise(_ icon: String, _ title: String, _ detail: String) -> some View {
+        Card(padding: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                IconTile(icon: icon, tint: Theme.accentText, background: Theme.accentSoft)
                 Text(title).font(.system(size: 14, weight: .semibold))
-                Text(detail).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                Text(detail).font(.system(size: 12)).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

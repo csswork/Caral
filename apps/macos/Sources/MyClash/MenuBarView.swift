@@ -1,87 +1,95 @@
 import MyClashCore
 import SwiftUI
 
-/// 菜单栏面板：日常开关、切模式、换节点都在这里完成，不用打开主窗口。
+/// 菜单栏面板：开关、切模式、切接管方式、换节点都在这里完成，不用打开主窗口。
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            HStack(spacing: 12) {
+                LogoMark(size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.connected ? "已连接 · \(model.mainGroup?.now ?? "")" : "未连接")
+                    Text(model.connected ? L("status.connected") : L("status.disconnected"))
                         .font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1)
-                    Text(model.connected ? "已运行 \(Fmt.uptime(model.status?.uptimeSecs ?? 0))" : "打开开关即恢复上次的设置")
+                    Text(model.connected ? (model.mainGroup?.now ?? "") : L("menu.idle_hint"))
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.text3)
+                        .lineLimit(1)
                 }
                 Spacer()
-                Toggle("连接", isOn: Binding(get: { model.connected }, set: { _ in model.toggleConnect() }))
+                Toggle(L("home.tap_connect"), isOn: Binding(get: { model.connected }, set: { _ in model.toggleConnect() }))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .tint(Theme.accent)
                     .disabled(model.busy || model.profiles.isEmpty)
+                    .pointer()
             }
 
-            ModePicker(compact: true)
+            VStack(spacing: 8) {
+                Segmented(
+                    items: [
+                        .init(value: ProxyMode.rule, title: L("mode.rule")),
+                        .init(value: .global, title: L("mode.global_short")),
+                        .init(value: .direct, title: L("mode.direct")),
+                    ],
+                    selection: model.mode,
+                    compact: true
+                ) { model.setMode($0) }
+                Segmented(
+                    items: [
+                        .init(value: TakeOver.systemProxy, title: L("take.system"), icon: "network"),
+                        .init(value: .tun, title: L("take.tun"), icon: "point.3.connected.trianglepath.dotted"),
+                    ],
+                    selection: model.takeOver == .portOnly ? nil : model.takeOver,
+                    compact: true
+                ) { t in
+                    if t == .tun, model.helperState != .ready { openMain() }
+                    model.setTakeOver(t)
+                }
+            }
 
             HStack {
-                Text("↓ " + (model.connected ? Fmt.speed(model.traffic.down) : "—"))
+                Label(model.connected ? Fmt.speed(model.traffic.down) : "—", systemImage: "arrow.down")
                 Spacer()
-                Text("↑ " + (model.connected ? Fmt.speed(model.traffic.up) : "—"))
+                Label(model.connected ? Fmt.speed(model.traffic.up) : "—", systemImage: "arrow.up")
             }
             .font(Theme.mono)
             .foregroundStyle(Theme.text2)
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             if let g = model.mainGroup {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("常用节点 · \(g.name)").font(.system(size: 12)).foregroundStyle(Theme.text3).padding(.horizontal, 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("menu.quick_nodes", g.name)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text3).padding(.horizontal, 6).padding(.bottom, 4)
                     ForEach(topNodes(g), id: \.name) { n in
-                        Button { model.select(group: g.name, node: n.name) } label: {
-                            HStack(spacing: 10) {
-                                Circle().fill(n.name == g.now ? Theme.accent : Color.white.opacity(0.2)).frame(width: 6, height: 6)
-                                Text(n.name).lineLimit(1)
-                                Spacer()
-                                Text(Theme.delayText(n.delayMs)).font(Theme.mono).foregroundStyle(Theme.delayColor(n.delayMs))
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .background(n.name == g.now ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        MenuNodeRow(node: n, selected: n.name == g.now) { model.select(group: g.name, node: n.name) }
                     }
                 }
             }
 
-            Divider().overlay(Color.white.opacity(0.08))
+            Divider().overlay(Theme.stroke)
 
-            VStack(spacing: 2) {
-                menuRow("打开主窗口") {
-                    openWindow(id: "main")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-                menuRow("复制终端代理命令") {
-                    let p = model.status?.mixedPort ?? 7890
-                    let cmd = "export https_proxy=http://127.0.0.1:\(p) http_proxy=http://127.0.0.1:\(p) all_proxy=socks5://127.0.0.1:\(p)"
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(cmd, forType: .string)
-                }
-                menuRow("退出 MyClash") { NSApp.terminate(nil) }
+            VStack(spacing: 0) {
+                MenuRow(icon: "macwindow", title: L("menu.open_main"), shortcut: "⌘O") { openMain() }
+                MenuRow(icon: "terminal", title: L("menu.copy_terminal"), shortcut: nil) { model.copyTerminalCommand() }
+                MenuRow(icon: "power", title: L("menu.quit"), shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }
         .padding(16)
         .frame(width: 340)
-        .background(Color(hex: 0x161A22))
+        .background(Theme.bg)
         .foregroundStyle(Theme.text)
     }
 
-    /// 当前选中的节点放第一个，其余按延迟排序，最多 6 个。
+    private func openMain() {
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// 当前节点放第一个，其余按延迟排序，最多 6 个。
     private func topNodes(_ g: ProxyGroup) -> [ProxyNode] {
         let sorted = g.nodes.sorted { a, b in
             if a.name == g.now { return true }
@@ -92,14 +100,57 @@ struct MenuBarView: View {
         }
         return Array(sorted.prefix(6))
     }
+}
 
-    private func menuRow(_ title: String, action: @escaping () -> Void) -> some View {
+private struct MenuNodeRow: View {
+    let node: ProxyNode
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
         Button(action: action) {
-            HStack { Text(title); Spacer() }
-                .padding(.horizontal, 8)
-                .frame(height: 32)
-                .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(selected ? Theme.accent : Theme.strokeStrong)
+                Text(node.name).font(.system(size: 13)).lineLimit(1)
+                Spacer()
+                DelayBadge(ms: node.delayMs)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 34)
+            .background(selected ? Theme.accentSoft : (hovering ? Theme.inset : .clear), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointer()
+    }
+}
+
+private struct MenuRow: View {
+    let icon: String
+    let title: String
+    let shortcut: String?
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text2).frame(width: 18)
+                Text(title).font(.system(size: 13))
+                Spacer()
+                if let shortcut { Text(shortcut).font(.system(size: 12)).foregroundStyle(Theme.text3) }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+            .background(hovering ? Theme.inset : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointer()
     }
 }

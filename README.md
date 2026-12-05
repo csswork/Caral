@@ -8,9 +8,10 @@
 |---|---|
 | `crates/myclash-profile` | 订阅下载、解析（Clash YAML / 节点链接）、引用校验、安全生成运行配置 |
 | `crates/myclash-core` | 订阅存储（链接在钥匙串）、mihomo 进程与控制接口、系统代理、`Engine` 门面 |
-| `crates/myclash-ffi` | UniFFI 导出给原生界面 |
-| `apps/macos` | SwiftUI 主窗口 + 菜单栏 |
-| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh` |
+| `crates/myclash-ffi` | UniFFI 导出给原生界面（错误以"错误码 + 参数"返回，便于多语言） |
+| `crates/myclash-helper` | 虚拟网卡特权助手：以 root 运行内核，只转发白名单内的控制请求 |
+| `apps/macos` | SwiftUI 主窗口 + 菜单栏；亮/暗/跟随系统；语言包在 `Sources/MyClash/i18n/*.json` |
+| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`make-icon.swift`（生成闪电图标） |
 
 ## 开发
 
@@ -26,3 +27,9 @@ scripts/build-macos.sh --run     # 构建并打开 build/MyClash.app
 ```bash
 open -n --env MYCLASH_DATA_DIR=/tmp/myclash-dev build/MyClash.app
 ```
+
+## 多语言
+
+每种语言一个扁平 JSON（`键 → 文案`，`{0}` 为参数，`<键>#one` 为数量为 1 时的写法）。
+新增语言：复制 `apps/macos/Sources/MyClash/i18n/en.json` 为 `<语言代码>.json` 并翻译，
+放进源码目录随应用发布，或直接放到 `~/Library/Application Support/MyClash/i18n/` 立即生效。

@@ -84,7 +84,7 @@ struct CardButtonStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(selected ? Theme.accentSoft : (hovering ? Theme.surfaceHover : Theme.surface), in: shape)
                 .overlay(shape.strokeBorder(selected ? Theme.accent.opacity(0.75) : (hovering ? Theme.strokeStrong : Theme.stroke), lineWidth: selected ? 1.5 : 1))
                 .shadow(color: Theme.shadow, radius: hovering ? 16 : 8, y: hovering ? 6 : 3)
@@ -105,10 +105,10 @@ struct PrimaryButtonStyle: ButtonStyle {
     var large = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, large: large)
+        StyledBody(configuration: configuration, large: large)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let large: Bool
         @State private var hovering = false
@@ -131,10 +131,10 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration)
+        StyledBody(configuration: configuration)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
         @Environment(\.isEnabled) private var enabled
@@ -159,10 +159,10 @@ struct IconButtonStyle: ButtonStyle {
     var size: CGFloat = 32
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, size: size)
+        StyledBody(configuration: configuration, size: size)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let size: CGFloat
         @State private var hovering = false
@@ -184,10 +184,10 @@ struct IconButtonStyle: ButtonStyle {
 /// 文字链接按钮：悬停时出现下划线。
 struct LinkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration)
+        StyledBody(configuration: configuration)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
 

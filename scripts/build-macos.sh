@@ -16,8 +16,9 @@ APP="$ROOT/build/MyClash.app"
 # 与 App 的最低系统版本一致，避免链接警告和在旧系统上崩溃
 export MACOSX_DEPLOYMENT_TARGET=14.0
 
-echo "==> 1/5 编译 Rust 核心"
+echo "==> 1/5 编译 Rust 核心与虚拟网卡助手"
 cargo build --release -p myclash-ffi
+cargo build --release -p myclash-helper --features daemon
 
 echo "==> 2/5 生成 Swift 绑定"
 rm -rf "$GEN"
@@ -41,6 +42,11 @@ echo "==> 5/5 组装 MyClash.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MyClash"
+# 语言包（SwiftPM 资源包）、图标、虚拟网卡助手
+cp -R "$(dirname "$BIN")/MyClash_MyClash.bundle" "$APP/Contents/Resources/"
+[ -f "$APP_DIR/Assets/AppIcon.icns" ] || swift "$ROOT/scripts/make-icon.swift" "$APP_DIR/Assets/AppIcon.icns"
+cp "$APP_DIR/Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp target/release/myclash-helper "$APP/Contents/Resources/myclash-helper"
 cp "$ROOT/vendor/mihomo/mihomo" "$APP/Contents/Resources/mihomo"
 cp "$APP_DIR/Info.plist" "$APP/Contents/Info.plist"
 # 本地开发用临时签名；发布版需换成 Developer ID 签名并公证

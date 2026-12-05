@@ -111,8 +111,8 @@ private struct GroupChip: View {
             .foregroundStyle(selected ? Theme.onPrimary : Theme.text)
             .padding(.horizontal, 14)
             .frame(height: 32)
-            .background(selected ? Theme.primary : (hovering ? Theme.surfaceHover : Theme.surface), in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? .clear : (hovering ? Theme.strokeStrong : Theme.stroke)))
+            .background(selected ? Theme.primary : (hovering ? Theme.surfaceHover : Theme.surface), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? .clear : (hovering ? Theme.strokeStrong : Theme.stroke)))
             .contentShape(Capsule())
             .animation(.easeOut(duration: 0.12), value: hovering)
         }

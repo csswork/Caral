@@ -1,30 +1,63 @@
 import AppKit
+import SwiftUI
 
-/// 开发用：设置环境变量 MYCLASH_SNAPSHOT_DIR 后，启动时依次切换各页面并把主窗口渲染成 PNG。
+/// 开发用：设置环境变量 MYCLASH_SNAPSHOT_DIR 后，启动时按「外观 × 语言 × 页面」依次渲染主窗口和菜单栏面板为 PNG。
 /// 只截取本 App 自己的窗口，不需要屏幕录制权限。正常使用不会触发。
 @MainActor
 enum Snapshot {
     static func run(into dir: String) async {
         let model = AppModel.shared
+        let i18n = Localizer.shared
+        let savedAppearance = model.appearance
+        let savedLanguage = i18n.preference
         try? await Task.sleep(for: .seconds(3))
+        model.tab = .nodes
+        model.testCurrentGroup()
+        try? await Task.sleep(for: .seconds(7))
+
+        let combos: [(AppearancePref, String)] = [(.dark, "zh-Hans"), (.light, "zh-Hans"), (.light, "en"), (.dark, "en")]
         let pages: [(AppModel.Tab, String)] = [(.home, "home"), (.nodes, "nodes"), (.subscriptions, "subscriptions"), (.settings, "settings")]
-        for (tab, name) in pages {
-            model.tab = tab
-            if tab == .nodes {
-                model.testCurrentGroup()
-                try? await Task.sleep(for: .seconds(7))
+        for (appearance, lang) in combos {
+            model.appearance = appearance
+            i18n.preference = lang
+            for (tab, name) in pages {
+                model.tab = tab
+                try? await Task.sleep(for: .seconds(1.2))
+                captureMain(to: url(dir, "\(appearance.rawValue)-\(lang)-\(name)"))
             }
-            try? await Task.sleep(for: .seconds(1.2))
-            capture(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            captureMenu(to: url(dir, "\(appearance.rawValue)-\(lang)-menubar"), appearance: appearance)
         }
+        model.appearance = savedAppearance
+        i18n.preference = savedLanguage
         model.tab = .home
     }
 
-    private static func capture(to url: URL) {
+    private static func url(_ dir: String, _ name: String) -> URL {
+        URL(fileURLWithPath: dir).appendingPathComponent("\(name).png")
+    }
+
+    private static func captureMain(to url: URL) {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 }),
-              let view = window.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+              let view = window.contentView
         else { return }
+        write(view, to: url)
+    }
+
+    /// 菜单栏面板在点开前不存在，这里放进一个离屏窗口渲染。
+    private static func captureMenu(to url: URL, appearance: AppearancePref) {
+        let host = NSHostingView(rootView: MenuBarView()
+            .environment(AppModel.shared)
+            .environment(Localizer.shared))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        w.appearance = appearance.nsAppearance
+        w.contentView = host
+        host.layoutSubtreeIfNeeded()
+        write(host, to: url)
+    }
+
+    private static func write(_ view: NSView, to url: URL) {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
