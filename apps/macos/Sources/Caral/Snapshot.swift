@@ -105,8 +105,54 @@ enum Snapshot {
             try? await Task.sleep(for: .seconds(0.5))
             write(host, to: url(dir, "\(appearance.rawValue)-ai-settings"))
         }
+        await captureBatch(into: dir)
         model.aiVerdict = nil
         model.aiConfig = saved
+    }
+
+    /// 兜底域名区块（在规则页首屏以下，单独渲染）：发送前确认、判断结果与勾选两种状态。结果为内存里的示例数据，不发请求。
+    private static func captureBatch(into dir: String) async {
+        let model = AppModel.shared
+        model.refreshFallbackDomains()
+        try? await Task.sleep(for: .seconds(1))
+        let domains = model.pendingFallbackDomains.prefix(6).map(\.domain)
+        guard !domains.isEmpty else { return }
+        let render = { (name: String, appearance: AppearancePref) in
+            let host = NSHostingView(rootView: FallbackSection()
+                .frame(width: 860)
+                .padding(Space.xxl)
+                .background(Theme.bg)
+                .environment(AppModel.shared)
+                .environment(Localizer.shared))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.appearance = appearance.nsAppearance
+            w.contentView = host
+            host.layoutSubtreeIfNeeded()
+            write(host, to: url(dir, "\(appearance.rawValue)-\(name)"))
+        }
+        for appearance in [AppearancePref.light, .dark] {
+            model.appearance = appearance
+            model.batchResults = [:]
+            model.batchSelected = []
+            model.batchPending = domains.map { AiQueryInfo(domain: $0, port: 443, route: .proxy, matchedRuleType: "MATCH") }
+            try? await Task.sleep(for: .seconds(0.5))
+            render("batch-confirm", appearance)
+            model.batchPending = nil
+            let samples: [(AiSuggestion, Float, String)] = [(.direct, 0.86, "中国大陆服务，直连更快。"), (.proxy, 0.93, "境外服务，直连较慢。"),
+                                                           (.keep, 0.6, "无法确定，建议维持现状。"), (.reject, 0.9, "广告追踪域名。")]
+            for (i, d) in domains.enumerated() {
+                let (s, c, reason) = samples[i % samples.count]
+                let root = d.split(separator: ".").suffix(2).joined(separator: ".")
+                model.batchResults[d] = AiVerdictInfo(service: "示例服务 \(i + 1)", category: "", region: "unknown", suggestion: s, confidence: c,
+                                                      reason: reason, ruleKind: .domainSuffix, ruleValue: root)
+                if s != .keep && c >= 0.7 { model.batchSelected.insert(d) }
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+            render("batch-results", appearance)
+        }
+        model.batchResults = [:]
+        model.batchSelected = []
     }
 
     private static func url(_ dir: String, _ name: String) -> URL {

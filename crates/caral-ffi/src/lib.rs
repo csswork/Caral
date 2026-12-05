@@ -222,6 +222,41 @@ pub struct AiVerdictInfo {
     pub rule_value: String,
 }
 
+/// 落到兜底规则（MATCH）的域名。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FallbackDomainInfo {
+    pub domain: String,
+    pub port: String,
+    pub count: u32,
+    pub last_seen: i64,
+    /// 最近一次的最终出口（节点名或 DIRECT / REJECT）
+    pub exit: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AiBatchResult {
+    pub domain: String,
+    pub verdict: AiVerdictInfo,
+}
+
+fn ai_query_out(q: core::ai::Query) -> AiQueryInfo {
+    AiQueryInfo {
+        domain: q.domain,
+        port: q.port,
+        route: match q.current_route {
+            core::ai::Route::Proxy => AiRoute::Proxy,
+            core::ai::Route::Direct => AiRoute::Direct,
+            core::ai::Route::Reject => AiRoute::Reject,
+            core::ai::Route::Unknown => AiRoute::Unknown,
+        },
+        matched_rule_type: q.matched_rule_type,
+    }
+}
+
+fn ai_batch_out(rs: Vec<(String, core::ai::Verdict)>) -> Vec<AiBatchResult> {
+    rs.into_iter().map(|(domain, v)| AiBatchResult { domain, verdict: ai_verdict_out(v) }).collect()
+}
+
 fn ai_query_in(q: AiQueryInfo) -> core::ai::Query {
     core::ai::Query {
         domain: q.domain,
@@ -578,6 +613,44 @@ impl CaralEngine {
     /// 发送给 AI 服务判断（耗时数秒）。
     pub fn ai_judge(&self, query: AiQueryInfo, lang: String) -> R<AiVerdictInfo> {
         Ok(ai_verdict_out(self.engine.ai_judge(&ai_query_in(query), &lang)?))
+    }
+
+    /// 落到兜底规则的域名（来自连接记录），按出现次数排序。
+    pub fn fallback_domains(&self, limit: u32) -> Vec<FallbackDomainInfo> {
+        self.engine
+            .fallback_domains(limit as usize)
+            .into_iter()
+            .map(|d| FallbackDomainInfo { domain: d.domain, port: d.port, count: d.count, last_seen: d.last_seen, exit: d.exit })
+            .collect()
+    }
+
+    /// 批量判断一次最多发送的域名数。
+    pub fn ai_max_batch(&self) -> u32 {
+        core::ai::MAX_BATCH as u32
+    }
+
+    /// 这些域名里还没有缓存的——批量判断实际会发送的内容（最多 ai_max_batch 个）。
+    pub fn ai_uncached(&self, queries: Vec<AiQueryInfo>, lang: String) -> Vec<AiQueryInfo> {
+        let qs: Vec<_> = queries.into_iter().map(ai_query_in).collect();
+        self.engine.ai_uncached(&qs, &lang).into_iter().map(ai_query_out).collect()
+    }
+
+    /// 批量判断将要发送的内容（JSON 文本），发送前展示给用户。
+    pub fn ai_batch_preview(&self, queries: Vec<AiQueryInfo>) -> String {
+        let qs: Vec<_> = queries.into_iter().map(ai_query_in).collect();
+        core::ai::batch_preview(&qs)
+    }
+
+    /// 已有缓存的结果，不发送请求。
+    pub fn ai_cached_many(&self, queries: Vec<AiQueryInfo>, lang: String) -> Vec<AiBatchResult> {
+        let qs: Vec<_> = queries.into_iter().map(ai_query_in).collect();
+        ai_batch_out(self.engine.ai_cached_many(&qs, &lang))
+    }
+
+    /// 批量判断：只发送没有缓存的域名，一次请求完成，返回新得到的结果。
+    pub fn ai_judge_batch(&self, queries: Vec<AiQueryInfo>, lang: String) -> R<Vec<AiBatchResult>> {
+        let qs: Vec<_> = queries.into_iter().map(ai_query_in).collect();
+        Ok(ai_batch_out(self.engine.ai_judge_batch(&qs, &lang)?))
     }
 
     pub fn clear_ai_cache(&self) -> R<()> {

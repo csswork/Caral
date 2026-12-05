@@ -676,38 +676,82 @@ impl Engine {
 
     /// 发送给 AI 服务判断。只发送 `q` 里的内容（界面已在发送前展示给用户）；结果写入本地缓存。
     pub fn ai_judge(&self, q: &ai::Query, lang: &str) -> Result<ai::Verdict> {
-        let (settings, key, proxy, cache_path) = {
+        let resp = self.ai_send(|settings, json_mode| ai::request_body(settings, q, lang, json_mode))?;
+        let verdict = ai::parse_response(&resp, q).ok_or_else(|| CoreError::Ai("unreadable".into()))?;
+        self.ai_store(&[(q.domain.clone(), verdict.clone())], lang);
+        Ok(verdict)
+    }
+
+    /// 落到兜底规则的域名（来自连接记录），按出现次数排序。
+    pub fn fallback_domains(&self, limit: usize) -> Vec<crate::connections::FallbackDomain> {
+        self.conns.lock().unwrap_or_else(|e| e.into_inner()).fallback_domains(limit)
+    }
+
+    /// 这些域名里本地还没有缓存结果的（保持顺序，最多 [`ai::MAX_BATCH`] 个）——也就是批量判断实际会发送的内容。
+    pub fn ai_uncached(&self, qs: &[ai::Query], lang: &str) -> Vec<ai::Query> {
+        let cache = self.ai_cache.lock().unwrap_or_else(|e| e.into_inner());
+        qs.iter().filter(|q| cache.get(&q.domain, lang).is_none()).take(ai::MAX_BATCH).cloned().collect()
+    }
+
+    /// 这些域名里已有缓存的结果（不发送请求）。
+    pub fn ai_cached_many(&self, qs: &[ai::Query], lang: &str) -> Vec<(String, ai::Verdict)> {
+        let cache = self.ai_cache.lock().unwrap_or_else(|e| e.into_inner());
+        qs.iter().filter_map(|q| cache.get(&q.domain, lang).map(|v| (q.domain.clone(), v))).collect()
+    }
+
+    /// 批量判断：只发送没有缓存的域名（最多 [`ai::MAX_BATCH`] 个，即 [`ai_uncached`](Self::ai_uncached) 的结果），
+    /// 一次请求完成；返回新得到的结果并写入缓存。
+    pub fn ai_judge_batch(&self, qs: &[ai::Query], lang: &str) -> Result<Vec<(String, ai::Verdict)>> {
+        let todo = self.ai_uncached(qs, lang);
+        if todo.is_empty() {
+            return Ok(Vec::new());
+        }
+        let resp = self.ai_send(|settings, json_mode| ai::batch_request_body(settings, &todo, lang, json_mode))?;
+        let results = ai::parse_batch_response(&resp, &todo);
+        if results.is_empty() {
+            return Err(CoreError::Ai("unreadable".into()));
+        }
+        self.ai_store(&results, lang);
+        Ok(results)
+    }
+
+    /// 发送请求：先直连，连不上且已连接时经自身代理重试；接口不支持 JSON 输出模式时去掉后重试一次。
+    fn ai_send(&self, body: impl Fn(&ai::AiSettings, bool) -> Value) -> Result<Value> {
+        let (settings, key, proxy) = {
             let g = self.lock();
             if !g.settings.ai.enabled {
                 return Err(CoreError::AiDisabled);
             }
             let key = g.ai_secrets.get(AI_KEY)?.filter(|k| !k.trim().is_empty()).ok_or(CoreError::AiNoKey)?;
             let proxy = g.running.as_ref().map(|_| format!("http://127.0.0.1:{}", g.settings.mixed_port));
-            (g.settings.ai.clone(), key, proxy, g.paths.root.join(AI_CACHE))
+            (g.settings.ai.clone(), key, proxy)
         };
         let endpoint = settings.endpoint();
         let resp = self.rt.block_on(async {
-            // 先直连；连不上且已连接时再经自身代理（接口在境外的情况）
-            let mut r = ai_call(&endpoint, &key, &ai::request_body(&settings, q, lang, true), None).await;
+            let mut r = ai_call(&endpoint, &key, &body(&settings, true), None).await;
             if matches!(r, Err(AiCallError::Network(_))) && proxy.is_some() {
-                r = ai_call(&endpoint, &key, &ai::request_body(&settings, q, lang, true), proxy.as_deref()).await;
+                r = ai_call(&endpoint, &key, &body(&settings, true), proxy.as_deref()).await;
             }
-            // 部分兼容接口不支持 JSON 输出模式，去掉后重试一次
             if let Err(AiCallError::Http(400, msg)) = &r
                 && msg.contains("response_format")
             {
-                r = ai_call(&endpoint, &key, &ai::request_body(&settings, q, lang, false), None).await;
+                r = ai_call(&endpoint, &key, &body(&settings, false), None).await;
             }
             r
         });
-        let resp = resp.map_err(|e| CoreError::Ai(e.to_string()))?;
-        let verdict = ai::parse_response(&resp, q).ok_or_else(|| CoreError::Ai("unreadable".into()))?;
+        resp.map_err(|e| CoreError::Ai(e.to_string()))
+    }
+
+    /// 写入缓存并落盘。
+    fn ai_store(&self, results: &[(String, ai::Verdict)], lang: &str) {
+        let path = self.lock().paths.root.join(AI_CACHE);
         let mut cache = self.ai_cache.lock().unwrap_or_else(|e| e.into_inner());
-        cache.put(&q.domain, lang, verdict.clone());
-        if let Ok(bytes) = serde_json::to_vec(&*cache) {
-            let _ = write_private(&cache_path, &bytes);
+        for (domain, v) in results {
+            cache.put(domain, lang, v.clone());
         }
-        Ok(verdict)
+        if let Ok(bytes) = serde_json::to_vec(&*cache) {
+            let _ = write_private(&path, &bytes);
+        }
     }
 
     /// 清空 AI 判断的本地缓存。
@@ -1451,6 +1495,36 @@ mod tests {
 
     fn completion(content: &str) -> String {
         serde_json::json!({ "choices": [{ "message": { "role": "assistant", "content": content } }] }).to_string()
+    }
+
+    #[test]
+    fn ai_batch_sends_only_uncached_domains() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        let q = |d: &str| ai::Query { domain: d.into(), port: 443, current_route: ai::Route::Proxy, matched_rule_type: "MATCH".into() };
+        let single = r#"{"service":"A","suggestion":"keep"}"#;
+        let batch = r#"{"results":[{"domain":"b.com","service":"B","suggestion":"direct"},{"domain":"c.com","service":"C","suggestion":"reject"}]}"#;
+        let (url, seen) = mock_ai(vec![(200, completion(single)), (200, completion(batch))]);
+        engine
+            .set_ai_config(ai::AiSettings { enabled: true, provider: "custom".into(), base_url: url, model: "mock".into() }, Some("k".into()))
+            .unwrap();
+
+        engine.ai_judge(&q("a.com"), "zh-Hans").unwrap(); // a.com 先单独判断过，已有缓存
+        let qs = vec![q("a.com"), q("b.com"), q("c.com")];
+        assert_eq!(engine.ai_uncached(&qs, "zh-Hans").iter().map(|q| q.domain.as_str()).collect::<Vec<_>>(), ["b.com", "c.com"]);
+        let out = engine.ai_judge_batch(&qs, "zh-Hans").unwrap();
+        assert_eq!(out.iter().map(|(d, v)| (d.as_str(), v.suggestion)).collect::<Vec<_>>(), [("b.com", ai::Suggestion::Direct), ("c.com", ai::Suggestion::Reject)]);
+
+        // 批量请求里只有未缓存的两个域名
+        let reqs = seen.lock().unwrap().clone();
+        let body: Value = serde_json::from_str(reqs[1].split_once("\n\n").unwrap().1).unwrap();
+        let user: Value = serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(user["domains"].as_array().unwrap().iter().map(|d| d["domain"].as_str().unwrap()).collect::<Vec<_>>(), ["b.com", "c.com"]);
+
+        // 全部已缓存：不再发送
+        assert_eq!(engine.ai_cached_many(&qs, "zh-Hans").len(), 3);
+        assert!(engine.ai_judge_batch(&qs, "zh-Hans").unwrap().is_empty());
+        assert_eq!(seen.lock().unwrap().len(), 2);
     }
 
     #[test]

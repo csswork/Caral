@@ -18,6 +18,8 @@ use caral_profile::custom::{self, CustomKind};
 
 /// 缓存有效期
 const CACHE_TTL_SECS: i64 = 30 * 86_400;
+/// 批量判断一次最多发送的域名数（控制单次请求的长度与费用）
+pub const MAX_BATCH: usize = 30;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -110,6 +112,9 @@ pub struct Verdict {
     pub rule_value: String,
 }
 
+/// 一条判断的字段说明（单个与批量共用）。
+const VERDICT_FIELDS: &str = r#"{"service": string, "category": string, "region": "cn" | "global" | "mixed" | "unknown", "suggestion": "proxy" | "direct" | "reject" | "keep", "confidence": number between 0 and 1, "reason": string, "rule": {"type": "domain-suffix" | "domain", "value": string}}"#;
+
 /// 发给模型的固定说明。
 fn system_prompt(lang: &str) -> String {
     let answer_lang = if lang.starts_with("zh") { "简体中文" } else { "English" };
@@ -118,15 +123,32 @@ fn system_prompt(lang: &str) -> String {
 Typical user situation: in mainland China; mainland Chinese services should connect DIRECT (faster); services that are blocked or slow from mainland China should go through the PROXY; ads and trackers may be REJECTed.
 You receive one JSON object: the domain, the port, how it is currently routed (proxy / direct / reject / unknown), and the type of rule that matched (MATCH means no specific rule matched and the fallback policy was used).
 Reply with ONLY a JSON object, no markdown, with exactly these fields:
-{{"service": string, "category": string, "region": "cn" | "global" | "mixed" | "unknown", "suggestion": "proxy" | "direct" | "reject" | "keep", "confidence": number between 0 and 1, "reason": string, "rule": {{"type": "domain-suffix" | "domain", "value": string}}}}
-- "service": the product or company behind the domain (e.g. "GitHub", "Baidu"); "unknown" if you are not sure.
-- "suggestion": "keep" if the current route is already right.
-- "rule": prefer "domain-suffix" with the registrable domain (e.g. "githubusercontent.com" for "raw.githubusercontent.com") so related subdomains are covered; use "domain" only when the suffix would be too broad (e.g. shared cloud or CDN domains).
-- "reason": one or two short sentences.
-- Be honest about uncertainty: lower "confidence" for domains you do not recognize.
+{VERDICT_FIELDS}
+{GUIDE}
 Write "service", "category" and "reason" in {answer_lang}."#
     )
 }
+
+/// 批量判断的说明：输入为 {"domains": [...]}，输出为 {"results": [...]}，每项多一个 domain 字段。
+fn batch_system_prompt(lang: &str) -> String {
+    let answer_lang = if lang.starts_with("zh") { "简体中文" } else { "English" };
+    format!(
+        r#"You help users of a rule-based proxy client (Clash / mihomo) decide how traffic to domains should be routed.
+Typical user situation: in mainland China; mainland Chinese services should connect DIRECT (faster); services that are blocked or slow from mainland China should go through the PROXY; ads and trackers may be REJECTed.
+You receive {{"domains": [...]}}; each item has the domain, the port, how it is currently routed (proxy / direct / reject / unknown), and the type of rule that matched (MATCH means no specific rule matched and the fallback policy was used).
+Reply with ONLY a JSON object, no markdown: {{"results": [...]}} with one item per input domain, in the same order. Each item has a "domain" field (copied exactly from the input) plus exactly these fields:
+{VERDICT_FIELDS}
+{GUIDE}
+Write "service", "category" and "reason" in {answer_lang}."#
+    )
+}
+
+/// 各字段的写法要求（单个与批量共用）。
+const GUIDE: &str = r#"- "service": the product or company behind the domain (e.g. "GitHub", "Baidu"); "unknown" if you are not sure.
+- "suggestion": "keep" if the current route is already right.
+- "rule": prefer "domain-suffix" with the registrable domain (e.g. "githubusercontent.com" for "raw.githubusercontent.com") so related subdomains are covered; use "domain" only when the suffix would be too broad (e.g. shared cloud or CDN domains).
+- "reason": one or two short sentences.
+- Be honest about uncertainty: lower "confidence" for domains you do not recognize."#;
 
 /// 组装 chat/completions 请求体。
 pub fn request_body(settings: &AiSettings, q: &Query, lang: &str, json_mode: bool) -> Value {
@@ -145,17 +167,66 @@ pub fn request_body(settings: &AiSettings, q: &Query, lang: &str, json_mode: boo
     body
 }
 
+/// 批量判断的请求体。
+pub fn batch_request_body(settings: &AiSettings, qs: &[Query], lang: &str, json_mode: bool) -> Value {
+    let mut body = json!({
+        "model": settings.model,
+        "temperature": 0.1,
+        "max_tokens": (200 + 160 * qs.len()).min(6000),
+        "messages": [
+            { "role": "system", "content": batch_system_prompt(lang) },
+            { "role": "user", "content": json!({ "domains": qs }).to_string() },
+        ],
+    });
+    if json_mode {
+        body["response_format"] = json!({ "type": "json_object" });
+    }
+    body
+}
+
+/// 批量判断要发送的数据，界面在发送前原样展示。
+pub fn batch_preview(qs: &[Query]) -> String {
+    serde_json::to_string_pretty(&json!({ "domains": qs })).unwrap_or_default()
+}
+
 /// 解析 chat/completions 的响应，并校验模型给出的内容。
 pub fn parse_response(resp: &Value, q: &Query) -> Option<Verdict> {
     let content = resp["choices"][0]["message"]["content"].as_str()?;
     parse_verdict(content, q)
 }
 
-/// 解析模型输出的 JSON（容忍外面包了 ```json 代码块），字段缺失时给保守的默认值。
-pub fn parse_verdict(content: &str, q: &Query) -> Option<Verdict> {
+/// 解析批量判断的响应：只认输入里有的域名（模型多给、改写的一律忽略），每项按单个判断的规则校验。
+pub fn parse_batch_response(resp: &Value, qs: &[Query]) -> Vec<(String, Verdict)> {
+    let Some(content) = resp["choices"][0]["message"]["content"].as_str() else { return Vec::new() };
+    let Some(v) = extract_json(content) else { return Vec::new() };
+    let items = v["results"].as_array().cloned().unwrap_or_default();
+    let mut out = Vec::new();
+    for item in &items {
+        let Some(domain) = item["domain"].as_str().map(str::to_lowercase) else { continue };
+        let Some(q) = qs.iter().find(|q| q.domain.eq_ignore_ascii_case(&domain)) else { continue };
+        if out.iter().any(|(d, _)| d == &q.domain) {
+            continue;
+        }
+        if let Some(verdict) = verdict_from_value(item, q) {
+            out.push((q.domain.clone(), verdict));
+        }
+    }
+    out
+}
+
+/// 取出文本里的 JSON 对象（容忍外面包了 ```json 代码块）。
+fn extract_json(content: &str) -> Option<Value> {
     let start = content.find('{')?;
     let end = content.rfind('}')?;
-    let v: Value = serde_json::from_str(content.get(start..=end)?).ok()?;
+    serde_json::from_str(content.get(start..=end)?).ok()
+}
+
+/// 解析模型输出的 JSON（容忍外面包了 ```json 代码块），字段缺失时给保守的默认值。
+pub fn parse_verdict(content: &str, q: &Query) -> Option<Verdict> {
+    verdict_from_value(&extract_json(content)?, q)
+}
+
+fn verdict_from_value(v: &Value, q: &Query) -> Option<Verdict> {
     let text = |k: &str, d: &str| v[k].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(d).to_owned();
     let suggestion = match v["suggestion"].as_str()? {
         "proxy" => Suggestion::Proxy,
@@ -286,6 +357,28 @@ mod tests {
         assert!((v.confidence - 1.0).abs() < f32::EPSILON);
         assert!(parse_verdict(r#"{"suggestion":"maybe"}"#, &q("a.com")).is_none());
         assert!(parse_verdict("not json", &q("a.com")).is_none());
+    }
+
+    #[test]
+    fn parses_batch_results_only_for_requested_domains() {
+        let qs = vec![q("a.example.com"), q("www.baidu.com")];
+        let content = r#"{"results":[
+            {"domain":"A.example.com","service":"Example","suggestion":"proxy","confidence":0.8,"rule":{"type":"domain-suffix","value":"example.com"}},
+            {"domain":"evil.com","suggestion":"direct"},
+            {"domain":"a.example.com","suggestion":"reject"},
+            {"domain":"www.baidu.com","service":"百度","suggestion":"direct","region":"cn","rule":{"type":"domain-suffix","value":"baidu.com"}}
+        ]}"#;
+        let resp = json!({ "choices": [{ "message": { "content": content } }] });
+        let out = parse_batch_response(&resp, &qs);
+        assert_eq!(out.len(), 2, "只保留请求里的域名，重复项取第一条");
+        assert_eq!((out[0].0.as_str(), out[0].1.suggestion, out[0].1.rule_value.as_str()), ("a.example.com", Suggestion::Proxy, "example.com"));
+        assert_eq!((out[1].1.region.as_str(), out[1].1.rule_value.as_str()), ("cn", "baidu.com"));
+
+        let body = batch_request_body(&AiSettings::default(), &qs, "en", true);
+        let user: Value = serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(user["domains"].as_array().unwrap().len(), 2);
+        assert!(body["messages"][0]["content"].as_str().unwrap().contains("\"results\""));
+        assert!(batch_preview(&qs).contains("www.baidu.com"));
     }
 
     #[test]

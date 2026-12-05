@@ -29,6 +29,8 @@ struct RulesView: View {
 
             RuleTester()
 
+            FallbackSection()
+
             CustomRulesSection()
 
             if !model.ruleProviders.isEmpty { providers }

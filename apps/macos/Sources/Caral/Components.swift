@@ -570,6 +570,31 @@ struct SelectionMark: View {
     }
 }
 
+/// 复选框：选中为紫色实心方块 + 对勾。
+struct CheckBox: View {
+    let checked: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoundedRectangle(cornerRadius: Radius.check, style: .continuous)
+                    .fill(checked ? Theme.accent : .clear)
+                RoundedRectangle(cornerRadius: Radius.check, style: .continuous)
+                    .strokeBorder(checked ? .clear : Theme.strokeStrong, lineWidth: 1.5)
+                if checked {
+                    Icon(.check, size: IconSize.s, weight: IconWeight.heavy).foregroundStyle(Theme.onAccent)
+                }
+            }
+            .frame(width: IconSize.l, height: IconSize.l)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointer()
+        .accessibilityAddTraits(checked ? .isSelected : [])
+    }
+}
+
 /// 开关行（设置页、菜单栏共用）。
 struct ToggleRow: View {
     let icon: IconName

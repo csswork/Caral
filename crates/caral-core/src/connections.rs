@@ -57,6 +57,19 @@ pub struct Conn {
     pub source: String,
 }
 
+/// 落到兜底规则（MATCH）的域名汇总：没有命中任何具体规则、走了默认策略。AI 批量判断的对象。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FallbackDomain {
+    pub domain: String,
+    /// 最近一次连接的端口
+    pub port: String,
+    /// 出现次数
+    pub count: u32,
+    pub last_seen: i64,
+    /// 最近一次走的最终出口（节点名或 DIRECT / REJECT），用于推断当前大致走向
+    pub exit: String,
+}
+
 #[derive(Default)]
 pub struct ConnStore {
     live: HashMap<String, Conn>,
@@ -201,6 +214,33 @@ impl ConnStore {
     /// 取走试连在日志里留下的结果（命中规则、线路、失败原因）。
     pub fn take_probe(&mut self, source: &str) -> Option<Conn> {
         self.probe_results.remove(source)
+    }
+
+    /// 汇总落到兜底规则的域名（不含 IP），按出现次数、再按最近时间排序。
+    pub fn fallback_domains(&self, limit: usize) -> Vec<FallbackDomain> {
+        let mut by_domain: HashMap<String, FallbackDomain> = HashMap::new();
+        for c in self.list() {
+            if c.rule != "MATCH" || !c.host.chars().any(|ch| ch.is_ascii_alphabetic()) || c.host.contains(':') {
+                continue;
+            }
+            let e = by_domain.entry(c.host.to_lowercase()).or_insert_with(|| FallbackDomain {
+                domain: c.host.to_lowercase(),
+                port: c.port.clone(),
+                count: 0,
+                last_seen: c.start,
+                exit: c.chain.last().cloned().unwrap_or_default(),
+            });
+            e.count += 1;
+            if c.start > e.last_seen {
+                e.last_seen = c.start;
+                e.port = c.port.clone();
+                e.exit = c.chain.last().cloned().unwrap_or_default();
+            }
+        }
+        let mut list: Vec<FallbackDomain> = by_domain.into_values().collect();
+        list.sort_by(|a, b| b.count.cmp(&a.count).then(b.last_seen.cmp(&a.last_seen)).then(a.domain.cmp(&b.domain)));
+        list.truncate(limit);
+        list
     }
 
     /// 清空已结束与失败记录（活动连接保留）。
@@ -421,6 +461,25 @@ mod tests {
 
         assert!(parse_dial_error("[TCP] 127.0.0.1:5000 --> a.com:443 match DomainSuffix(a.com) using DIRECT").is_none());
         assert!(parse_dial_error("Start initial configuration in progress").is_none());
+    }
+
+    #[test]
+    fn summarizes_fallback_domains() {
+        let mut s = ConnStore::default();
+        for line in [
+            "[TCP] 127.0.0.1:1 --> a.example.com:443 match Match using 🐟 漏网之鱼[香港 01]",
+            "[TCP] 127.0.0.1:2 --> A.example.com:443 match Match using 🐟 漏网之鱼[香港 01]",
+            "[TCP] 127.0.0.1:3 --> b.example.com:80 match Match using DIRECT",
+            "[TCP] 127.0.0.1:4 --> 1.2.3.4:443 match Match using DIRECT",
+            "[TCP] 127.0.0.1:5 --> github.com:443 match DomainSuffix(github.com) using 🚀 节点选择[香港 01]",
+        ] {
+            s.apply_log(line);
+        }
+        let l = s.fallback_domains(10);
+        assert_eq!(l.iter().map(|d| d.domain.as_str()).collect::<Vec<_>>(), ["a.example.com", "b.example.com"]);
+        assert_eq!((l[0].count, l[0].exit.as_str()), (2, "香港 01"));
+        assert_eq!((l[1].port.as_str(), l[1].exit.as_str()), ("80", "DIRECT"));
+        assert_eq!(s.fallback_domains(1).len(), 1);
     }
 
     #[test]

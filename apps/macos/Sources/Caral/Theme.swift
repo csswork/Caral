@@ -126,6 +126,8 @@ enum Radius {
     static let control: CGFloat = 8
     /// 卡片、面板、表格
     static let card: CGFloat = 14
+    /// 复选框（16pt 方块）
+    static let check: CGFloat = 4
 }
 
 /// 字号

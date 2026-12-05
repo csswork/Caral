@@ -58,6 +58,15 @@ final class AppModel {
     /// 判断结果对应的域名，与当前测试结果不一致时不显示
     var aiVerdictHost: String?
     var aiFromCache = false
+
+    /// AI 批量判断：落到兜底规则的域名
+    var fallbackDomains: [FallbackDomainInfo] = []
+    /// 域名 → 判断结果（含缓存）
+    var batchResults: [String: AiVerdictInfo] = [:]
+    /// 等待用户确认发送的域名（确认前不会发出任何请求）
+    var batchPending: [AiQueryInfo]?
+    var batchJudging = false
+    var batchSelected: Set<String> = []
     var installingHelper = false
     var updatingId: String?
     var message: String?
@@ -144,6 +153,7 @@ final class AppModel {
                     model.savingCustomRules = false
                     model.probing = false
                     model.aiJudging = false
+                    model.batchJudging = false
                     model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
@@ -462,6 +472,110 @@ final class AppModel {
             self.aiPending = nil
             self.aiJudging = false
         }
+    }
+
+    // MARK: - AI 批量判断
+
+    /// 读取落到兜底规则的域名，并带出已有缓存的判断结果。
+    func refreshFallbackDomains() {
+        perform({ $0.fallbackDomains(limit: 100) }) { list in
+            self.fallbackDomains = list
+            self.loadBatchCache()
+        }
+    }
+
+    /// 还需要处理的域名：已被启用的自定义规则覆盖的不再列出。
+    var pendingFallbackDomains: [FallbackDomainInfo] {
+        fallbackDomains.filter { !coveredByCustomRule($0.domain) }
+    }
+
+    private func coveredByCustomRule(_ domain: String) -> Bool {
+        customRules.rules.contains { r in
+            guard r.enabled else { return false }
+            switch r.kind {
+            case .domainSuffix: return domain == r.value || domain.hasSuffix("." + r.value)
+            case .domain: return domain == r.value
+            case .domainKeyword: return domain.contains(r.value)
+            default: return false
+            }
+        }
+    }
+
+    /// 要判断的内容：域名、端口、大致走向、规则类型（MATCH），不含节点名。
+    private var batchQueries: [AiQueryInfo] {
+        pendingFallbackDomains.map { d in
+            let exit = d.exit.uppercased()
+            let route: AiRoute = exit.isEmpty ? .unknown : exit == "DIRECT" ? .direct : exit.hasPrefix("REJECT") ? .reject : .proxy
+            return AiQueryInfo(domain: d.domain, port: UInt16(d.port) ?? 443, route: route, matchedRuleType: "MATCH")
+        }
+    }
+
+    private func loadBatchCache() {
+        guard let engine else { return }
+        for r in engine.aiCachedMany(queries: batchQueries, lang: Localizer.shared.code) where batchResults[r.domain] == nil {
+            batchResults[r.domain] = r.verdict
+            preselect(r.domain, r.verdict)
+        }
+    }
+
+    /// 有把握（≥70%）且建议与当前走向不同的，默认勾选。
+    private func preselect(_ domain: String, _ v: AiVerdictInfo) {
+        guard v.suggestion != .keep, v.confidence >= 0.7, v.ruleKind != nil else { return }
+        let current = batchQueries.first { $0.domain == domain }?.route
+        let same = (v.suggestion == .proxy && current == .proxy) || (v.suggestion == .direct && current == .direct) || (v.suggestion == .reject && current == .reject)
+        if !same { batchSelected.insert(domain) }
+    }
+
+    /// 发起批量判断：先算出实际要发送的（没有缓存的，最多 30 个），交给用户确认。
+    func requestBatch() {
+        guard let engine else { return }
+        loadBatchCache()
+        let todo = engine.aiUncached(queries: batchQueries, lang: Localizer.shared.code)
+        if todo.isEmpty {
+            message = L("batch.all_cached")
+            return
+        }
+        batchPending = todo
+    }
+
+    func batchPreview(_ qs: [AiQueryInfo]) -> String {
+        engine?.aiBatchPreview(queries: qs) ?? ""
+    }
+
+    /// 用户确认后才真正发送。
+    func confirmBatch() {
+        guard let qs = batchPending, !batchJudging else { return }
+        batchJudging = true
+        let lang = Localizer.shared.code
+        perform({ try $0.aiJudgeBatch(queries: qs, lang: lang) }) { results in
+            for r in results {
+                self.batchResults[r.domain] = r.verdict
+                self.preselect(r.domain, r.verdict)
+            }
+            self.batchPending = nil
+            self.batchJudging = false
+        }
+    }
+
+    /// 把勾选的建议一次性加入自定义规则（已存在的相同规则跳过）。
+    func applyBatch() {
+        var list = customRules.rules
+        var added = 0
+        for d in pendingFallbackDomains where batchSelected.contains(d.domain) {
+            guard let v = batchResults[d.domain], let kind = v.ruleKind, !v.ruleValue.isEmpty else { continue }
+            let target: RuleTarget = switch v.suggestion {
+            case .direct: .direct
+            case .reject: .reject
+            default: .proxy
+            }
+            if list.contains(where: { $0.kind == kind && $0.value == v.ruleValue }) { continue }
+            list.append(CustomRuleItem(kind: kind, value: v.ruleValue, target: target, enabled: true))
+            added += 1
+        }
+        batchSelected.removeAll()
+        guard added > 0 else { return }
+        saveCustomRules(list)
+        message = L("batch.added", added)
     }
 
     /// 按 AI 的建议添加自定义规则（打开预填好的表单，保存前仍可修改）。
