@@ -27,6 +27,8 @@ struct RulesView: View {
             }
             .padding(.bottom, 6)
 
+            RuleTester()
+
             CustomRulesSection()
 
             if !model.ruleProviders.isEmpty { providers }

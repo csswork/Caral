@@ -15,15 +15,18 @@ const MAX_CLOSED: usize = 500;
 const MAX_FAILED: usize = 200;
 /// 日志里出现、但轮询还没看到的连接，等这么久再记为已结束
 const PENDING_GRACE: Duration = Duration::from_secs(3);
+/// 规则测试的试连在这段时间内不计入连接记录
+const PROBE_TTL: Duration = Duration::from_secs(15);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ConnState {
+    #[default]
     Active,
     Closed,
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Conn {
     /// 内核给的连接 ID；失败记录为 `failed-序号`
     pub id: String,
@@ -63,6 +66,9 @@ pub struct ConnStore {
     failed: VecDeque<Conn>,
     last_poll: Option<Instant>,
     failed_seq: u64,
+    /// 规则测试发起的试连（来源地址 → 发起时间）：日志结果交给测试，不计入连接记录
+    probe_sources: HashMap<String, Instant>,
+    probe_results: HashMap<String, Conn>,
 }
 
 impl ConnStore {
@@ -75,9 +81,16 @@ impl ConnStore {
         let secs = self.last_poll.map_or(1.0, |t| now.duration_since(t).as_secs_f64().max(0.2));
         self.last_poll = Some(now);
 
+        self.probe_sources.retain(|_, t| now.duration_since(*t) < PROBE_TTL);
+        let probes = &self.probe_sources;
+        self.probe_results.retain(|s, _| probes.contains_key(s));
+
         let mut seen = HashMap::new();
         for c in v["connections"].as_array().into_iter().flatten() {
             let Some(mut conn) = parse_connection(c) else { continue };
+            if self.probe_sources.contains_key(&conn.source) {
+                continue;
+            }
             // 内核的单连接计数是成批增长的（数据先进缓冲再整批转发），按 1 秒差值算会忽有忽无，
             // 这里与上一次的速度取平均做平滑
             if let Some(prev) = self.live.get(&conn.id) {
@@ -114,11 +127,18 @@ impl ConnStore {
 
     /// 处理一行内核日志：拨号失败记为失败；新连接先暂存，等轮询确认。
     pub fn apply_log(&mut self, line: &str) {
+        let parsed = if line.contains(" error: ") { parse_dial_error(line) } else { parse_connect_log(line) };
+        if let Some(c) = &parsed
+            && self.probe_sources.contains_key(&c.source)
+        {
+            self.probe_results.entry(c.source.clone()).or_insert_with(|| c.clone());
+            return;
+        }
         if line.contains(" error: ") {
             self.apply_warning(line);
             return;
         }
-        let Some(c) = parse_connect_log(line) else { return };
+        let Some(c) = parsed else { return };
         if self.live.values().any(|l| l.source == c.source) || self.pending.iter().any(|(_, p)| p.source == c.source) {
             return;
         }
@@ -171,6 +191,16 @@ impl ConnStore {
         all.extend(self.failed.iter().cloned());
         all.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| a.id.cmp(&b.id)));
         all
+    }
+
+    /// 登记一次规则测试的试连，其日志结果留给 [`take_probe`](Self::take_probe)。
+    pub fn begin_probe(&mut self, source: &str) {
+        self.probe_sources.insert(source.to_owned(), Instant::now());
+    }
+
+    /// 取走试连在日志里留下的结果（命中规则、线路、失败原因）。
+    pub fn take_probe(&mut self, source: &str) -> Option<Conn> {
+        self.probe_results.remove(source)
     }
 
     /// 清空已结束与失败记录（活动连接保留）。
@@ -321,6 +351,36 @@ pub fn parse_dial_error(line: &str) -> Option<Conn> {
     })
 }
 
+/// 解析规则测试的输入：网址、域名、IP、带端口的地址都可以。
+/// 端口缺省时按协议推断（http 为 80，其余 443）。返回小写主机名与端口。
+pub fn parse_target(input: &str) -> Option<(String, u16)> {
+    let s = input.trim();
+    let (scheme, rest) = match s.split_once("://") {
+        Some((sch, r)) => (sch.to_lowercase(), r),
+        None => (String::new(), s),
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
+    let default_port = if scheme == "http" { 80 } else { 443 };
+    let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
+        let (h, after) = inner.split_once(']')?;
+        let port = after.strip_prefix(':').map(str::parse).transpose().ok()?.unwrap_or(default_port);
+        (h.to_owned(), port)
+    } else if authority.matches(':').count() > 1 {
+        (authority.to_owned(), default_port) // 不带方括号的 IPv6
+    } else {
+        match authority.split_once(':') {
+            Some((h, p)) => (h.to_owned(), p.parse().ok()?),
+            None => (authority.to_owned(), default_port),
+        }
+    };
+    let host = host.trim_end_matches('.').to_lowercase();
+    let valid = !host.is_empty()
+        && host.len() <= 253
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'));
+    (valid && port > 0).then_some((host, port))
+}
+
 /// "host:443" / "[::1]:443" → (host, port)
 fn split_host_port(s: &str) -> (&str, &str) {
     if let Some(rest) = s.strip_prefix('[')
@@ -361,6 +421,40 @@ mod tests {
 
         assert!(parse_dial_error("[TCP] 127.0.0.1:5000 --> a.com:443 match DomainSuffix(a.com) using DIRECT").is_none());
         assert!(parse_dial_error("Start initial configuration in progress").is_none());
+    }
+
+    #[test]
+    fn parses_probe_targets() {
+        let t = |s: &str| parse_target(s);
+        assert_eq!(t("github.com"), Some(("github.com".into(), 443)));
+        assert_eq!(t("https://WWW.GitHub.com/anthropics?x=1"), Some(("www.github.com".into(), 443)));
+        assert_eq!(t("http://example.com"), Some(("example.com".into(), 80)));
+        assert_eq!(t("example.com:8443"), Some(("example.com".into(), 8443)));
+        assert_eq!(t("1.2.3.4"), Some(("1.2.3.4".into(), 443)));
+        assert_eq!(t("[2001:db8::1]:80"), Some(("2001:db8::1".into(), 80)));
+        assert_eq!(t("2001:db8::1"), Some(("2001:db8::1".into(), 443)));
+        assert_eq!(t(""), None);
+        assert_eq!(t("bad host.com"), None);
+        assert_eq!(t("a.com:0"), None);
+        assert_eq!(t("a.com:99999"), None);
+    }
+
+    #[test]
+    fn probes_stay_out_of_records() {
+        let mut s = ConnStore::default();
+        s.begin_probe("127.0.0.1:7000");
+        s.apply_log("[TCP] 127.0.0.1:7000 --> github.com:443 match DomainSuffix(github.com) using 🔰 手动选择[香港 01]");
+        s.apply_log("[TCP] 127.0.0.1:7001 --> other.com:443 match Match using DIRECT");
+        let p = s.take_probe("127.0.0.1:7000").unwrap();
+        assert_eq!((p.rule.as_str(), p.rule_payload.as_str()), ("DOMAIN-SUFFIX", "github.com"));
+        assert_eq!(p.chain, vec!["🔰 手动选择", "香港 01"]);
+        assert!(s.list().iter().all(|c| c.host != "github.com"), "试连不计入连接记录");
+        assert_eq!(s.list().len(), 1);
+        // 失败的试连也交给测试，不记为失败
+        s.begin_probe("127.0.0.1:7002");
+        s.apply_log("[TCP] dial 🎯 Direct (match IPCIDR/127.0.0.0/8) 127.0.0.1:7002 --> 127.0.0.1:1 error: connection refused");
+        assert_eq!(s.take_probe("127.0.0.1:7002").unwrap().error.as_deref(), Some("connection refused"));
+        assert!(s.list().iter().all(|c| c.state != ConnState::Failed));
     }
 
     #[test]

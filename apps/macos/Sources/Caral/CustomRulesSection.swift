@@ -146,6 +146,16 @@ enum CustomRuleText {
         }
     }
 
+    /// 不带分组名的简称（代理 / 直连 / 拒绝 / 分组名）
+    static func targetShort(_ t: RuleTarget) -> String {
+        switch t {
+        case .proxy: L("custom.target_proxy")
+        case .direct: L("custom.target_direct")
+        case .reject: L("custom.target_reject")
+        case let .group(name): name
+        }
+    }
+
     static func tint(_ t: RuleTarget) -> (Color, Color) {
         switch t {
         case .direct: (Theme.mint, Theme.mintSoft)

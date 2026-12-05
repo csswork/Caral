@@ -17,7 +17,7 @@ pub mod verge;
 
 pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
 pub use connections::{Conn, ConnState};
-pub use engine::{CustomRules, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
+pub use engine::{CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use store::ProfileMeta;
 pub use verge::VergeProfile;

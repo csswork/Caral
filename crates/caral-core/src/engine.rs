@@ -5,7 +5,7 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,7 +13,7 @@ use serde_json::Value;
 use caral_profile::Profile;
 use caral_profile::custom::{self, CustomRule};
 
-use crate::connections::{Conn, ConnStore};
+use crate::connections::{Conn, ConnStore, parse_target};
 use caral_profile::fetch::{FetchOptions, check_url, fetch};
 use caral_profile::sanitize::{Controller as Ctl, Mode, RuntimeOptions, build_runtime_config};
 use caral_profile::validate::validate;
@@ -125,6 +125,27 @@ pub struct Rule {
     pub proxy: String,
     /// 来自用户自定义规则（位于列表最前）
     pub custom: bool,
+}
+
+/// 规则测试的结果：内核对这个目标的真实决定（命中的规则、线路），以及试连是否成功。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Probe {
+    pub host: String,
+    pub port: u16,
+    /// 命中的规则类型（配置文件写法）；全局 / 直连模式下为空
+    pub rule: String,
+    pub rule_payload: String,
+    /// 命中的是用户自定义规则
+    pub custom: bool,
+    /// 从策略分组到最终节点
+    pub chain: Vec<String>,
+    /// 隧道是否建立成功
+    pub ok: bool,
+    /// 建立隧道所用时间（含经节点连到目标），成功时才有
+    pub latency_ms: Option<u32>,
+    pub error: Option<String>,
+    /// 是否从内核日志拿到了命中信息（没拿到时 rule / chain 为空）
+    pub matched: bool,
 }
 
 /// 自定义规则及其在当前订阅下的解析情况。
@@ -482,6 +503,79 @@ impl Engine {
                 }
             })
             .expect("创建日志线程失败");
+    }
+
+    /// 规则测试：经本地代理端口对目标发起一次试连（只建立隧道、不发送数据，随即断开），
+    /// 从内核日志取回它对这个目标的真实决定。需要已连接。
+    pub fn probe(&self, target: &str) -> Result<Probe> {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpStream};
+
+        let (host, port) = parse_target(target).ok_or(CoreError::InvalidRule(custom::RuleIssue::BadDomain))?;
+        let (mixed_port, custom_lines) = {
+            let g = self.lock();
+            if g.running.is_none() {
+                return Err(CoreError::NotRunning);
+            }
+            let lines = g
+                .store
+                .current_id()
+                .and_then(|id| g.store.load(id).ok())
+                .map(|p| custom::render(&g.settings.custom_rules, &p).lines)
+                .unwrap_or_default();
+            (g.settings.mixed_port, lines)
+        };
+
+        let mut s = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], mixed_port)), Duration::from_secs(3))?;
+        let source = s.local_addr()?.to_string();
+        self.conns.lock().unwrap_or_else(|e| e.into_inner()).begin_probe(&source);
+        s.set_read_timeout(Some(Duration::from_secs(10)))?;
+        s.set_write_timeout(Some(Duration::from_secs(3)))?;
+        let authority = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+        let started = Instant::now();
+        s.write_all(format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes())?;
+        let mut buf = [0u8; 128];
+        let (ok, read_error) = match s.read(&mut buf) {
+            Ok(n) => {
+                let head = String::from_utf8_lossy(&buf[..n]);
+                (head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200"), None)
+            }
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                (false, Some("timeout".to_owned()))
+            }
+            Err(e) => (false, Some(e.to_string())),
+        };
+        let elapsed = started.elapsed();
+        drop(s);
+
+        // 内核日志异步到达，最多等 2 秒
+        let mut logged = None;
+        for _ in 0..20 {
+            if let Some(c) = self.conns.lock().unwrap_or_else(|e| e.into_inner()).take_probe(&source) {
+                logged = Some(c);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let matched = logged.is_some();
+        let c = logged.unwrap_or_default();
+        let custom = !c.rule.is_empty()
+            && custom_lines
+                .iter()
+                .filter_map(|l| parse_rule_line(l))
+                .any(|r| r.kind == c.rule && r.payload == c.rule_payload);
+        Ok(Probe {
+            host,
+            port,
+            custom,
+            ok,
+            latency_ms: ok.then(|| elapsed.as_millis().min(u128::from(u32::MAX)) as u32),
+            error: if ok { None } else { c.error.or(read_error).or_else(|| Some("rejected".to_owned())) },
+            rule: c.rule,
+            rule_payload: c.rule_payload,
+            chain: c.chain,
+            matched,
+        })
     }
 
     /// 连接记录：活动、已结束与失败，最新的在前。

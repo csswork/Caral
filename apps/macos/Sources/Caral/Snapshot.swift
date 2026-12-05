@@ -15,6 +15,7 @@ enum Snapshot {
         model.tab = .nodes
         model.testCurrentGroup()
         try? await Task.sleep(for: .seconds(7))
+        await probeAll(into: dir)
 
         let combos: [(AppearancePref, String)] = [(.dark, "zh-Hans"), (.light, "zh-Hans"), (.light, "en"), (.dark, "en")]
         let pages: [(AppModel.Tab, String)] = [(.home, "home"), (.nodes, "nodes"), (.rules, "rules"), (.connections, "connections"), (.subscriptions, "subscriptions"), (.settings, "settings")]
@@ -47,6 +48,23 @@ enum Snapshot {
         captureMain(to: url)
         if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    }
+
+    /// 规则测试：对几类目标各试连一次，结果写入 probe.txt；最后留下 github.com 的结果供规则页截图。
+    private static func probeAll(into dir: String) async {
+        guard let engine = AppModel.shared.engine, AppModel.shared.connected else { return }
+        let targets = ["https://www.baidu.com", "127.0.0.1:1", "caral-test-nonexistent.invalid", "https://github.com/anthropics"]
+        var lines: [String] = []
+        for t in targets {
+            let r = await Task.detached { try? engine.probe(target: t) }.value
+            if let r {
+                lines.append("\(t) → ok=\(r.ok) latency=\(r.latencyMs.map(String.init) ?? "-")ms rule=\(r.rule) \(r.rulePayload) custom=\(r.custom) chain=\(r.chain.joined(separator: " > ")) error=\(r.error ?? "-") matched=\(r.matched)")
+                AppModel.shared.probeResult = r
+            } else {
+                lines.append("\(t) → 调用失败")
+            }
+        }
+        try? lines.joined(separator: "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent("probe.txt"), atomically: true, encoding: .utf8)
     }
 
     private static func url(_ dir: String, _ name: String) -> URL {

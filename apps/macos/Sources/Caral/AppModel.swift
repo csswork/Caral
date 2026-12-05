@@ -43,6 +43,9 @@ final class AppModel {
     var connections: [ConnectionInfo] = []
     /// 从连接记录发起的「添加规则」：规则页打开后据此预填编辑表单
     var pendingRuleDraft: CustomRuleItem?
+    /// 规则测试
+    var probing = false
+    var probeResult: ProbeInfo?
     var installingHelper = false
     var updatingId: String?
     var message: String?
@@ -127,6 +130,7 @@ final class AppModel {
                     model.testingNodes = []
                     model.loadingRules = false
                     model.savingCustomRules = false
+                    model.probing = false
                     model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
@@ -355,13 +359,33 @@ final class AppModel {
         perform({ $0.clearConnectionHistory() }) { _ in self.refreshConnections() }
     }
 
-    /// 为某条连接的目标添加自定义规则：跳到规则页，打开预填好的编辑表单。
-    /// 域名用「域名后缀」（去掉 www.），IP 用「IP / 网段」。
+    /// 为某条连接的目标添加自定义规则。
     func addRule(for c: ConnectionInfo, target: RuleTarget) {
-        let isIP = c.host.allSatisfy { $0.isNumber || $0 == "." } || c.host.contains(":")
-        let value = isIP ? c.host : (c.host.hasPrefix("www.") ? String(c.host.dropFirst(4)) : c.host)
+        addRule(host: c.host, target: target)
+    }
+
+    /// 为某个主机添加自定义规则：跳到规则页，打开预填好的编辑表单。
+    /// 域名用「域名后缀」（去掉 www.），IP 用「IP / 网段」。
+    func addRule(host: String, target: RuleTarget) {
+        let isIP = host.allSatisfy { $0.isNumber || $0 == "." } || host.contains(":")
+        let value = isIP ? host : (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
         pendingRuleDraft = CustomRuleItem(kind: isIP ? .ipCidr : .domainSuffix, value: value, target: target, enabled: true)
         tab = .rules
+    }
+
+    /// 规则测试：经代理试连目标，看内核命中哪条规则、走哪条线路、能否连通。
+    func probe(_ target: String) {
+        let t = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, !probing else { return }
+        guard connected else {
+            message = L("probe.connect_first")
+            return
+        }
+        probing = true
+        perform({ try $0.probe(target: t) }) { r in
+            self.probeResult = r
+            self.probing = false
+        }
     }
 
     // MARK: - 订阅

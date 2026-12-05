@@ -171,6 +171,21 @@ pub struct ConnectionInfo {
     pub error: Option<String>,
 }
 
+/// 规则测试结果：内核对目标的真实决定，以及试连是否成功。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ProbeInfo {
+    pub host: String,
+    pub port: u16,
+    pub rule: String,
+    pub rule_payload: String,
+    pub custom: bool,
+    pub chain: Vec<String>,
+    pub ok: bool,
+    pub latency_ms: Option<u32>,
+    pub error: Option<String>,
+    pub matched: bool,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ProfileInfo {
     pub id: String,
@@ -415,6 +430,23 @@ impl CaralEngine {
                 custom: r.custom,
             })
             .collect())
+    }
+
+    /// 规则测试：经本地代理端口试连目标，返回命中的规则、线路与是否连通（需要已连接，耗时最多约 12 秒）。
+    pub fn probe(&self, target: String) -> R<ProbeInfo> {
+        let p = self.engine.probe(&target)?;
+        Ok(ProbeInfo {
+            host: p.host,
+            port: p.port,
+            rule: p.rule,
+            rule_payload: p.rule_payload,
+            custom: p.custom,
+            chain: p.chain,
+            ok: p.ok,
+            latency_ms: p.latency_ms,
+            error: p.error,
+            matched: p.matched,
+        })
     }
 
     /// 连接记录：活动、已结束与失败，最新的在前。
