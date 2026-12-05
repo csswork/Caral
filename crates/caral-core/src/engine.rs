@@ -273,6 +273,8 @@ const AI_KEY: &str = "api-key";
 
 /// 记录"系统代理是我们设的"，崩溃后下次启动据此恢复，不误改其他软件设置的代理。
 const SYSPROXY_MARK: &str = "sysproxy.on";
+/// 记录"助手正在为我们运行虚拟网卡模式的内核"，异常退出后下次启动据此让助手停下。
+const HELPER_MARK: &str = "helper.on";
 
 impl Engine {
     /// `root`：数据目录（None 用系统默认位置）；`resources`：随 App 分发的 mihomo 与 geo 数据所在目录。
@@ -320,6 +322,15 @@ impl Engine {
             if sysproxy::points_to(settings.mixed_port) {
                 let _ = sysproxy::disable();
             }
+            let _ = std::fs::remove_file(mark);
+        }
+
+        // 上次被强制结束或崩溃时留下的内核：不清理的话会一直占着端口，导致连接失败
+        mihomo::kill_stale(&paths);
+        let mark = paths.root.join(HELPER_MARK);
+        if mark.exists() {
+            #[cfg(target_os = "macos")]
+            helper::stop_core();
             let _ = std::fs::remove_file(mark);
         }
 
@@ -412,7 +423,9 @@ impl Engine {
                     return Err(CoreError::HelperRequired);
                 }
                 let yaml = std::fs::read_to_string(g.paths.config())?;
-                CoreHandle::Helper(helper::HelperCore::start(yaml, secret.clone())?)
+                let core = helper::HelperCore::start(yaml, secret.clone())?;
+                let _ = std::fs::write(g.paths.root.join(HELPER_MARK), b"");
+                CoreHandle::Helper(core)
             }
             #[cfg(not(target_os = "macos"))]
             Take::Tun => return Err(CoreError::Unsupported),
@@ -458,7 +471,11 @@ impl Engine {
                 let _ = sysproxy::disable();
             }
             let _ = std::fs::remove_file(g.paths.root.join(SYSPROXY_MARK));
+            let helper = r.core.is_helper();
             drop(r); // 结束内核进程
+            if helper {
+                let _ = std::fs::remove_file(g.paths.root.join(HELPER_MARK));
+            }
         }
     }
 

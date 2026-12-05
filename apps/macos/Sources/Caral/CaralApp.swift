@@ -2,11 +2,27 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// 终止信号的监听（需要持有，否则会被释放）
+    private var signalSources: [DispatchSourceSignal] = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        handleTerminationSignals()
         MainActor.assumeIsolated { AppModel.shared.applyAppearance() }
         if let dir = ProcessInfo.processInfo.environment["CARAL_SNAPSHOT_DIR"] {
             Task { @MainActor in await Snapshot.run(into: dir) }
+        }
+    }
+
+    /// 被 kill / 终端 Ctrl-C / 关机脚本等结束时，走正常退出流程：断开、恢复系统代理、结束内核。
+    /// 强制结束（SIGKILL）无法拦截，由下次启动时清理残留内核兜底。
+    private func handleTerminationSignals() {
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            signalSources.append(source)
         }
     }
 

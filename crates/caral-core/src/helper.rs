@@ -197,6 +197,17 @@ impl HelperCore {
     }
 }
 
+/// 让助手停止它正在运行的内核（上次 App 异常退出、留下虚拟网卡模式的内核时用）。
+pub fn stop_core() {
+    let client = Client::default();
+    let running = client
+        .call(&Request::Status, Duration::from_secs(2))
+        .is_ok_and(|r| r.running == Some(true));
+    if running {
+        let _ = client.call(&Request::Stop, Duration::from_secs(10));
+    }
+}
+
 impl Drop for HelperCore {
     fn drop(&mut self) {
         let _ = self.client.call(&Request::Stop, Duration::from_secs(10));
