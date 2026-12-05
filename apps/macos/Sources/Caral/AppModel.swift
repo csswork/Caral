@@ -30,6 +30,8 @@ final class AppModel {
 
     var busy = false
     var testing = false
+    /// 正在单独测速的节点名
+    var testingNodes: Set<String> = []
     var installingHelper = false
     var updatingId: String?
     var message: String?
@@ -111,6 +113,7 @@ final class AppModel {
                     let model = AppModel.shared
                     model.busy = false
                     model.testing = false
+                    model.testingNodes = []
                     model.installingHelper = false
                     model.updatingId = nil
                     if error.coreError?.code == "cancelled" { return }
@@ -247,6 +250,20 @@ final class AppModel {
         perform({ try $0.testGroup(group: g.name) }) { groups in
             self.applyGroups(groups)
             self.testing = false
+        }
+    }
+
+    /// 单独测试一个节点的延迟。
+    func testNode(_ name: String) {
+        guard !testingNodes.contains(name) else { return }
+        guard connected else {
+            message = L("nodes.connect_first")
+            return
+        }
+        testingNodes.insert(name)
+        perform({ try $0.testNode(node: name) }) { groups in
+            self.applyGroups(groups)
+            self.testingNodes.remove(name)
         }
     }
 

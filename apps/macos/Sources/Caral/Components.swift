@@ -349,7 +349,7 @@ struct Segmented<T: Hashable>: View {
             Button(action: action) {
                 HStack(spacing: 6) {
                     if let icon = item.icon { Icon(icon, size: compact ? 13 : 14) }
-                    Text(item.title).lineLimit(1)
+                    if !item.title.isEmpty { Text(item.title).lineLimit(1) }
                 }
                 .font(.system(size: compact ? 12 : 13, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))

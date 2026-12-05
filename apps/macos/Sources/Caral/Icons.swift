@@ -14,6 +14,7 @@ enum IconName: String, CaseIterable {
     case terminal, folder, hash, wifi, bolt
     case shield, shieldCheck, key, trash, lock
     case menubar, window, sun, moon, contrast, plus, activity, signal
+    case listRows, grid
 }
 
 private struct IconPart {
@@ -134,6 +135,11 @@ private enum IconCatalog {
             [IconPart("M12 5v14"), IconPart("M5 12h14")]
         case .activity:
             [IconPart("M3.5 12h3.25l2.5-6 5.5 12 2.5-6h3.25")]
+        case .listRows:
+            [circle(5, 6.5, 1.25, fill: true), circle(5, 12, 1.25, fill: true), circle(5, 17.5, 1.25, fill: true),
+             IconPart("M9 6.5h11M9 12h11M9 17.5h11")]
+        case .grid:
+            [rrect(4, 4, 7, 7, 2), rrect(13, 4, 7, 7, 2), rrect(4, 13, 7, 7, 2), rrect(13, 13, 7, 7, 2)]
         case .signal:
             [IconPart("M5 19v-3"), IconPart("M10 19v-6.5"), IconPart("M15 19V9"), IconPart("M20 19V5")]
         }

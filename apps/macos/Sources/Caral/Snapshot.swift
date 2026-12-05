@@ -24,12 +24,24 @@ enum Snapshot {
                 model.tab = tab
                 try? await Task.sleep(for: .seconds(1.2))
                 captureMain(to: url(dir, "\(appearance.rawValue)-\(lang)-\(name)"))
+                if tab == .nodes { captureNodesGrid(to: url(dir, "\(appearance.rawValue)-\(lang)-nodes-grid")) }
             }
             captureMenu(to: url(dir, "\(appearance.rawValue)-\(lang)-menubar"), appearance: appearance)
         }
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
         model.tab = .home
+    }
+
+    /// 节点页的网格布局：临时切换布局偏好，截完恢复原值。
+    private static func captureNodesGrid(to url: URL) {
+        let key = "nodes.layout"
+        let saved = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set("grid", forKey: key)
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        captureMain(to: url)
+        if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
     }
 
     private static func url(_ dir: String, _ name: String) -> URL {

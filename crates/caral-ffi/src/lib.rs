@@ -255,6 +255,10 @@ impl CaralEngine {
         Ok(groups_out(self.engine.test_group(&group)?))
     }
 
+    pub fn test_node(&self, node: String) -> R<Vec<ProxyGroup>> {
+        Ok(groups_out(self.engine.test_node(&node)?))
+    }
+
     pub fn profiles(&self) -> Vec<ProfileInfo> {
         self.engine
             .profiles()

@@ -17,7 +17,7 @@ struct MainView: View {
                         content
                             .frame(maxWidth: 960, alignment: .leading)
                             .padding(.horizontal, 36)
-                            .padding(.top, 40)
+                            .padding(.top, 14)
                             .padding(.bottom, 48)
                             .frame(maxWidth: .infinity)
                     }
@@ -54,7 +54,7 @@ private struct Sidebar: View {
                 Text("Caral").font(.system(size: 17, weight: .semibold)).tracking(-0.2)
             }
             .padding(.horizontal, 8)
-            .padding(.top, 46)
+            .padding(.top, 12)
             .padding(.bottom, 24)
 
             NavItem(tab: .home, title: L("nav.home"), icon: .power)
@@ -75,32 +75,58 @@ private struct Sidebar: View {
 }
 
 /// 侧栏底部的连接状态小卡片：状态 + 模式角标 + 实时速度 + 下载曲线。
+/// 侧栏底部的连接状态小卡片：状态 + 模式、实时速度（连接时带下载曲线）、累计流量。
+/// 四边内边距统一 14，状态点与箭头共用一列 14pt 宽的前导列，保证左侧对齐。
 private struct SidebarStatus: View {
     @Environment(AppModel.self) private var model
+    private let lead: CGFloat = 14
 
     var body: some View {
         let on = model.connected
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                StatusDot(on: on)
+        let t = model.traffic
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                StatusDot(on: on).frame(width: lead)
                 Text(on ? L("status.connected") : L("status.disconnected"))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(on ? Theme.text : Theme.text2)
                 Spacer(minLength: 4)
                 Tag(text: modeName)
             }
-            VStack(spacing: 5) {
-                speedRow(.arrowDown, on ? Fmt.speed(model.traffic.down) : "—", Theme.accentText)
-                speedRow(.arrowUp, on ? Fmt.speed(model.traffic.up) : "—", Theme.amber)
+
+            VStack(spacing: 7) {
+                speedRow(.arrowDown, L("home.download"), on ? Fmt.speed(t.down) : "—", Theme.accentText)
+                speedRow(.arrowUp, L("home.upload"), on ? Fmt.speed(t.up) : "—", Theme.amber)
             }
-            Sparkline(values: model.history.map(\.down), color: on ? Theme.accent : Theme.strokeStrong, maxValue: on ? nil : 1)
-                .frame(height: 26)
-                .opacity(on ? 1 : 0.6)
+
+            if on {
+                Sparkline(values: model.history.map(\.down), color: Theme.accent)
+                    .frame(height: 22)
+                    .transition(.opacity)
+            }
+
+            Rectangle().fill(Theme.stroke).frame(height: 1)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L("sidebar.used")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                    Spacer()
+                    Text(Fmt.bytes(t.totalDown + t.totalUp))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.text)
+                        .contentTransition(.numericText())
+                }
+                HStack(spacing: 12) {
+                    total(.arrowDown, t.totalDown, Theme.accentText)
+                    total(.arrowUp, t.totalUp, Theme.amber)
+                }
+            }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke))
+        .animation(.easeOut(duration: 0.2), value: on)
     }
 
     private var modeName: String {
@@ -111,11 +137,19 @@ private struct SidebarStatus: View {
         }
     }
 
-    private func speedRow(_ icon: IconName, _ v: String, _ tint: Color) -> some View {
-        HStack(spacing: 6) {
-            Icon(icon, size: 12, weight: 1.8).foregroundStyle(tint)
-            Spacer()
+    private func speedRow(_ icon: IconName, _ label: String, _ v: String, _ tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Icon(icon, size: 12, weight: 1.8).foregroundStyle(tint).frame(width: lead)
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.text2)
+            Spacer(minLength: 4)
             Text(v).font(Theme.mono).foregroundStyle(Theme.text).contentTransition(.numericText())
+        }
+    }
+
+    private func total(_ icon: IconName, _ bytes: UInt64, _ tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Icon(icon, size: 10, weight: 1.8).foregroundStyle(tint)
+            Text(Fmt.bytes(bytes)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Theme.text3)
         }
     }
 }

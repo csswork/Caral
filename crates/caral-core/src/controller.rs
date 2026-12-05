@@ -199,6 +199,26 @@ impl Controller {
             .unwrap_or_default())
     }
 
+    /// 测试单个节点的延迟。超时或不可达时 mihomo 返回错误状态码，这里返回 Ok(None)；
+    /// 无论结果如何，mihomo 都会把这次结果记进节点历史，之后 /proxies 里能读到。
+    pub fn proxy_delay(&self, name: &str, url: &str, timeout_ms: u32) -> Result<Option<u32>> {
+        let path = format!(
+            "/proxies/{}/delay?url={}&timeout={timeout_ms}",
+            enc(name),
+            enc(url)
+        );
+        match self.request(
+            "GET",
+            &path,
+            None,
+            Duration::from_millis(u64::from(timeout_ms) + 5_000),
+        ) {
+            Ok(v) => Ok(v["delay"].as_u64().map(|d| d as u32)),
+            Err(CoreError::Controller(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn close_connections(&self) -> Result<()> {
         self.request("DELETE", "/connections", None, Self::T)
             .map(drop)

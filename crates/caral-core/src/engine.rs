@@ -535,6 +535,17 @@ impl Engine {
         self.groups()
     }
 
+    /// 测试单个节点的延迟（需要已连接），返回刷新后的分组。
+    pub fn test_node(&self, node: &str) -> Result<Vec<Group>> {
+        let (ctl, url) = {
+            let g = self.lock();
+            let r = g.running.as_ref().ok_or(CoreError::NotRunning)?;
+            (r.core.controller().clone(), g.settings.test_url.clone())
+        };
+        ctl.proxy_delay(node, &url, 5000)?;
+        self.groups()
+    }
+
     // ---------- 订阅 ----------
 
     pub fn profiles(&self) -> Vec<ProfileMeta> {
