@@ -158,6 +158,13 @@ enum Fmt {
         return L("time.under_minute")
     }
 
+    /// 紧凑时长：8s、3m 12s、1h 5m（连接记录里活动连接的持续时间）
+    static func shortDuration(_ secs: Int64) -> String {
+        if secs < 60 { return "\(secs)s" }
+        if secs < 3600 { return "\(secs / 60)m \(secs % 60)s" }
+        return "\(secs / 3600)h \((secs % 3600) / 60)m"
+    }
+
     static func relative(_ unix: Int64) -> String {
         let d = Date().timeIntervalSince1970 - Double(unix)
         if d < 60 { return L("time.just_now") }

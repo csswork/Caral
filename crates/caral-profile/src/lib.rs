@@ -4,6 +4,7 @@
 //! 安全原则：订阅内容视为不可信输入。订阅只能提供节点、分组、规则、DNS 等"路由数据"，
 //! 端口、控制接口、TUN、监听器等"本机行为"一律由 Caral 决定。
 
+pub mod custom;
 mod error;
 #[cfg(feature = "fetch")]
 pub mod fetch;

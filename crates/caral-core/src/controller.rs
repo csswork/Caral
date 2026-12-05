@@ -247,10 +247,39 @@ impl Controller {
         stop: &Arc<AtomicBool>,
         mut on: impl FnMut(u64, u64),
     ) -> Result<()> {
-        let mut r = self.send("GET", "/traffic", None, Some(Duration::from_secs(3)))?;
+        self.stream_json("/traffic", stop, |v| {
+            on(
+                v["up"].as_u64().unwrap_or(0),
+                v["down"].as_u64().unwrap_or(0),
+            );
+        })
+    }
+
+    /// 订阅 info 及以上级别的日志（每行 `{"type":"info","payload":"…"}`）：
+    /// 每条连接的命中规则与线路、拨号失败的原因都在里面。
+    pub fn stream_logs(
+        &self,
+        stop: &Arc<AtomicBool>,
+        mut on: impl FnMut(&str),
+    ) -> Result<()> {
+        self.stream_json("/logs?level=info", stop, |v| {
+            if let Some(p) = v["payload"].as_str() {
+                on(p);
+            }
+        })
+    }
+
+    /// 读取一个按行推送 JSON 的流式接口，直到 `stop` 被置位或连接断开。
+    fn stream_json(
+        &self,
+        path: &str,
+        stop: &Arc<AtomicBool>,
+        mut on: impl FnMut(&Value),
+    ) -> Result<()> {
+        let mut r = self.send("GET", path, None, Some(Duration::from_secs(3)))?;
         let (status, chunked) = Self::read_head(&mut r)?;
         if status != 200 {
-            return Err(err(format!("traffic {status}")));
+            return Err(err(format!("{path} {status}")));
         }
         let mut lines: Box<dyn BufRead> = if chunked {
             Box::new(BufReader::new(Chunked {
@@ -268,10 +297,7 @@ impl Controller {
                 Ok(0) => break,
                 Ok(_) => {
                     if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                        on(
-                            v["up"].as_u64().unwrap_or(0),
-                            v["down"].as_u64().unwrap_or(0),
-                        );
+                        on(&v);
                     }
                 }
                 // 读超时：检查一下 stop 再继续等
@@ -284,6 +310,17 @@ impl Controller {
             }
         }
         Ok(())
+    }
+
+    /// 当前活动连接。
+    pub fn connections(&self) -> Result<Value> {
+        self.request("GET", "/connections", None, Self::T)
+    }
+
+    /// 断开一条连接。
+    pub fn close_connection(&self, id: &str) -> Result<()> {
+        let path = format!("/connections/{}", enc(id));
+        self.request("DELETE", &path, None, Self::T).map(drop)
     }
 }
 

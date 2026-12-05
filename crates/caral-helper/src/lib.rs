@@ -102,7 +102,13 @@ pub fn api_allowed(method: &str, path: &str, body: &[u8]) -> bool {
     let seg: Vec<&str> = p.trim_start_matches('/').split('/').collect();
     match (method, seg.as_slice()) {
         ("GET", ["version"]) | ("GET", ["proxies"]) | ("GET", ["traffic"]) => true,
+        // 只读：规则、规则集状态、连接列表、警告日志（用于连接记录里的失败原因）
+        ("GET", ["rules"]) | ("GET", ["providers", "rules"]) | ("GET", ["connections"]) | ("GET", ["logs"]) => true,
+        // 断开全部或单条连接
         ("DELETE", ["connections"]) => true,
+        ("DELETE", ["connections", id]) => !id.is_empty(),
+        // 更新订阅里已声明的规则集（来源与保存路径由配置决定，生成配置时已限制在数据目录内）
+        ("PUT", ["providers", "rules", name]) => !name.is_empty() && body.iter().all(u8::is_ascii_whitespace),
         ("PUT", ["proxies", name]) => {
             !name.is_empty() && body_is(body, |o| o.len() == 1 && o["name"].is_string())
         }
@@ -158,6 +164,15 @@ mod tests {
         assert!(!api_allowed("POST", "/restart", b""));
         assert!(!api_allowed("PUT", "/proxies/G", br#"{"name":"HK","x":1}"#));
         assert!(!api_allowed("GET", "/debug/pprof", b""));
+        assert!(api_allowed("GET", "/rules", b""));
+        assert!(api_allowed("GET", "/providers/rules", b""));
+        assert!(api_allowed("PUT", "/providers/rules/cn", b""));
+        assert!(!api_allowed("PUT", "/providers/rules/cn", br#"{"url":"http://evil"}"#));
+        assert!(!api_allowed("PUT", "/providers/proxies/x", b""));
+        assert!(api_allowed("GET", "/connections", b""));
+        assert!(api_allowed("DELETE", "/connections/abc-123", b""));
+        assert!(api_allowed("GET", "/logs?level=warning", b""));
+        assert!(!api_allowed("DELETE", "/connections/", b""));
     }
 
     #[test]

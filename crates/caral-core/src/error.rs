@@ -40,6 +40,8 @@ pub enum CoreError {
     Cancelled,
     #[error("当前系统暂不支持此功能")]
     Unsupported,
+    #[error("规则无效：{0}")]
+    InvalidRule(caral_profile::custom::RuleIssue),
 }
 
 impl CoreError {
@@ -73,6 +75,7 @@ impl CoreError {
             CoreError::Helper(_) => "helper_failed",
             CoreError::Cancelled => "cancelled",
             CoreError::Unsupported => "unsupported",
+            CoreError::InvalidRule(i) => i.code(),
         }
     }
 

@@ -1,6 +1,6 @@
 [package]
 name = "caral-helper"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 license.workspace = true
 description = "Caral 虚拟网卡特权助手：以 root 运行 mihomo，并只放行白名单内的控制接口"

@@ -94,6 +94,43 @@ pub struct RuleItem {
     /// MATCH 为空
     pub payload: String,
     pub proxy: String,
+    /// 来自用户自定义规则
+    pub custom: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CustomRuleKind {
+    DomainSuffix,
+    Domain,
+    DomainKeyword,
+    IpCidr,
+    ProcessName,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleTarget {
+    /// 当前订阅的主分组
+    Proxy,
+    Direct,
+    Reject,
+    Group { name: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CustomRuleItem {
+    pub kind: CustomRuleKind,
+    pub value: String,
+    pub target: RuleTarget,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CustomRulesInfo {
+    pub rules: Vec<CustomRuleItem>,
+    /// 「代理」对应的分组（当前订阅的主分组）
+    pub main_group: Option<String>,
+    /// 当前订阅里找不到、已改用主分组的分组名
+    pub fallback: Vec<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -104,6 +141,34 @@ pub struct RuleProviderInfo {
     /// 未连接时为 nil
     pub count: Option<u32>,
     pub updated_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ConnectionState {
+    Active,
+    Closed,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConnectionInfo {
+    pub id: String,
+    pub state: ConnectionState,
+    pub host: String,
+    pub port: String,
+    pub network: String,
+    pub process: String,
+    pub rule: String,
+    pub rule_payload: String,
+    /// 从策略分组到最终节点
+    pub chain: Vec<String>,
+    pub upload: u64,
+    pub download: u64,
+    pub up_speed: u64,
+    pub down_speed: u64,
+    pub start: i64,
+    pub end: Option<i64>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -169,6 +234,54 @@ fn profile_out(p: core::ProfileMeta) -> ProfileInfo {
         remote: p.remote,
     }
 }
+fn custom_in(r: CustomRuleItem) -> core::CustomRule {
+    core::CustomRule {
+        kind: match r.kind {
+            CustomRuleKind::DomainSuffix => core::CustomKind::DomainSuffix,
+            CustomRuleKind::Domain => core::CustomKind::Domain,
+            CustomRuleKind::DomainKeyword => core::CustomKind::DomainKeyword,
+            CustomRuleKind::IpCidr => core::CustomKind::IpCidr,
+            CustomRuleKind::ProcessName => core::CustomKind::ProcessName,
+        },
+        value: r.value,
+        target: match r.target {
+            RuleTarget::Proxy => core::Target::Proxy,
+            RuleTarget::Direct => core::Target::Direct,
+            RuleTarget::Reject => core::Target::Reject,
+            RuleTarget::Group { name } => core::Target::Group(name),
+        },
+        enabled: r.enabled,
+    }
+}
+
+fn custom_out(r: core::CustomRule) -> CustomRuleItem {
+    CustomRuleItem {
+        kind: match r.kind {
+            core::CustomKind::DomainSuffix => CustomRuleKind::DomainSuffix,
+            core::CustomKind::Domain => CustomRuleKind::Domain,
+            core::CustomKind::DomainKeyword => CustomRuleKind::DomainKeyword,
+            core::CustomKind::IpCidr => CustomRuleKind::IpCidr,
+            core::CustomKind::ProcessName => CustomRuleKind::ProcessName,
+        },
+        value: r.value,
+        target: match r.target {
+            core::Target::Proxy => RuleTarget::Proxy,
+            core::Target::Direct => RuleTarget::Direct,
+            core::Target::Reject => RuleTarget::Reject,
+            core::Target::Group(name) => RuleTarget::Group { name },
+        },
+        enabled: r.enabled,
+    }
+}
+
+fn custom_rules_out(c: core::CustomRules) -> CustomRulesInfo {
+    CustomRulesInfo {
+        rules: c.rules.into_iter().map(custom_out).collect(),
+        main_group: c.main_group,
+        fallback: c.fallback,
+    }
+}
+
 fn rule_providers_out(ps: Vec<core::RuleProvider>) -> Vec<RuleProviderInfo> {
     ps.into_iter()
         .map(|p| RuleProviderInfo {
@@ -299,8 +412,68 @@ impl CaralEngine {
                 kind: r.kind,
                 payload: r.payload,
                 proxy: r.proxy,
+                custom: r.custom,
             })
             .collect())
+    }
+
+    /// 连接记录：活动、已结束与失败，最新的在前。
+    pub fn connections(&self) -> Vec<ConnectionInfo> {
+        self.engine
+            .connections()
+            .into_iter()
+            .map(|c| ConnectionInfo {
+                id: c.id,
+                state: match c.state {
+                    core::ConnState::Active => ConnectionState::Active,
+                    core::ConnState::Closed => ConnectionState::Closed,
+                    core::ConnState::Failed => ConnectionState::Failed,
+                },
+                host: c.host,
+                port: c.port,
+                network: c.network,
+                process: c.process,
+                rule: c.rule,
+                rule_payload: c.rule_payload,
+                chain: c.chain,
+                upload: c.upload,
+                download: c.download,
+                up_speed: c.up_speed,
+                down_speed: c.down_speed,
+                start: c.start,
+                end: c.end,
+                error: c.error,
+            })
+            .collect()
+    }
+
+    pub fn close_connection(&self, id: String) -> R<()> {
+        Ok(self.engine.close_connection(&id)?)
+    }
+
+    pub fn close_all_connections(&self) -> R<()> {
+        Ok(self.engine.close_all_connections()?)
+    }
+
+    pub fn clear_connection_history(&self) {
+        self.engine.clear_connection_history();
+    }
+
+    pub fn custom_rules(&self) -> CustomRulesInfo {
+        custom_rules_out(self.engine.custom_rules())
+    }
+
+    /// 校验一条自定义规则，返回规范化后的结果（如从网址中提取域名）。
+    pub fn check_custom_rule(&self, rule: CustomRuleItem) -> R<CustomRuleItem> {
+        Ok(custom_out(self.engine.check_custom_rule(&custom_in(rule))?))
+    }
+
+    /// 整体替换自定义规则并立即生效。
+    pub fn set_custom_rules(&self, rules: Vec<CustomRuleItem>) -> R<CustomRulesInfo> {
+        Ok(custom_rules_out(
+            self.engine
+                .set_custom_rules(rules.into_iter().map(custom_in).collect())?,
+        ))
     }
 
     pub fn rule_providers(&self) -> R<Vec<RuleProviderInfo>> {

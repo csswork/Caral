@@ -1,0 +1,453 @@
+//! 连接记录：活动连接（轮询内核 `/connections`）、已结束的连接（从活动列表消失的），
+//! 以及拨号失败（解析内核警告日志）。这是诊断「为什么打不开 / 为什么慢」的数据来源。
+//!
+//! 不到 1 秒就结束的短连接，轮询看不到；内核为每条连接写的 info 日志能补上：
+//! 日志里的连接先暂存，轮询在几秒内看到同一来源端口就合并（以轮询数据为准，带流量），否则记为已结束。
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+/// 已结束的连接最多保留条数
+const MAX_CLOSED: usize = 500;
+/// 失败记录最多保留条数
+const MAX_FAILED: usize = 200;
+/// 日志里出现、但轮询还没看到的连接，等这么久再记为已结束
+const PENDING_GRACE: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnState {
+    Active,
+    Closed,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conn {
+    /// 内核给的连接 ID；失败记录为 `failed-序号`
+    pub id: String,
+    pub state: ConnState,
+    /// 域名；没有域名时为目标 IP
+    pub host: String,
+    pub port: String,
+    /// tcp / udp
+    pub network: String,
+    /// 发起连接的进程名（内核能识别时）
+    pub process: String,
+    /// 命中的规则类型，配置文件写法（DOMAIN-SUFFIX、MATCH…）
+    pub rule: String,
+    pub rule_payload: String,
+    /// 线路：从策略分组到最终节点，如 ["🚀 节点选择", "香港 01"]
+    pub chain: Vec<String>,
+    pub upload: u64,
+    pub download: u64,
+    /// 字节/秒，仅活动连接
+    pub up_speed: u64,
+    pub down_speed: u64,
+    /// Unix 秒
+    pub start: i64,
+    pub end: Option<i64>,
+    /// 失败原因，仅失败记录
+    pub error: Option<String>,
+    /// 来源地址（ip:端口），用于把日志与轮询到的同一条连接对应起来
+    pub source: String,
+}
+
+#[derive(Default)]
+pub struct ConnStore {
+    live: HashMap<String, Conn>,
+    /// 日志里出现、轮询尚未看到的连接
+    pending: Vec<(Instant, Conn)>,
+    closed: VecDeque<Conn>,
+    failed: VecDeque<Conn>,
+    last_poll: Option<Instant>,
+    failed_seq: u64,
+}
+
+impl ConnStore {
+    /// 用一次 `/connections` 的结果更新：新连接加入、已有连接更新流量与速度、消失的连接移入已结束。
+    pub fn apply_snapshot(&mut self, v: &Value) {
+        self.apply_snapshot_at(v, Instant::now());
+    }
+
+    fn apply_snapshot_at(&mut self, v: &Value, now: Instant) {
+        let secs = self.last_poll.map_or(1.0, |t| now.duration_since(t).as_secs_f64().max(0.2));
+        self.last_poll = Some(now);
+
+        let mut seen = HashMap::new();
+        for c in v["connections"].as_array().into_iter().flatten() {
+            let Some(mut conn) = parse_connection(c) else { continue };
+            // 内核的单连接计数是成批增长的（数据先进缓冲再整批转发），按 1 秒差值算会忽有忽无，
+            // 这里与上一次的速度取平均做平滑
+            if let Some(prev) = self.live.get(&conn.id) {
+                let up = conn.upload.saturating_sub(prev.upload) as f64 / secs;
+                let down = conn.download.saturating_sub(prev.download) as f64 / secs;
+                conn.up_speed = ((up + prev.up_speed as f64) / 2.0) as u64;
+                conn.down_speed = ((down + prev.down_speed as f64) / 2.0) as u64;
+            }
+            seen.insert(conn.id.clone(), conn);
+        }
+        let ended = unix_now();
+        let gone: Vec<String> = self.live.keys().filter(|id| !seen.contains_key(*id)).cloned().collect();
+        for id in gone {
+            if let Some(c) = self.live.remove(&id) {
+                self.push_closed(c, ended);
+            }
+        }
+        // 暂存的日志连接：轮询已看到的丢弃（以轮询数据为准），等太久仍没看到的是短连接，记为已结束
+        let live_sources: HashSet<&str> = seen.values().map(|c| c.source.as_str()).collect();
+        let pending = std::mem::take(&mut self.pending);
+        for (t, c) in pending {
+            if live_sources.contains(c.source.as_str()) {
+                continue;
+            }
+            if now.duration_since(t) >= PENDING_GRACE {
+                let start = c.start;
+                self.push_closed(c, start);
+            } else {
+                self.pending.push((t, c));
+            }
+        }
+        self.live = seen;
+    }
+
+    /// 处理一行内核日志：拨号失败记为失败；新连接先暂存，等轮询确认。
+    pub fn apply_log(&mut self, line: &str) {
+        if line.contains(" error: ") {
+            self.apply_warning(line);
+            return;
+        }
+        let Some(c) = parse_connect_log(line) else { return };
+        if self.live.values().any(|l| l.source == c.source) || self.pending.iter().any(|(_, p)| p.source == c.source) {
+            return;
+        }
+        self.pending.push((Instant::now(), c));
+        if self.pending.len() > MAX_CLOSED {
+            self.pending.remove(0);
+        }
+    }
+
+    /// 内核停止时，把所有活动连接移入已结束。
+    pub fn close_all_live(&mut self) {
+        let ended = unix_now();
+        let mut live: Vec<Conn> = self.live.drain().map(|(_, c)| c).collect();
+        live.extend(self.pending.drain(..).map(|(_, c)| c));
+        for c in live {
+            self.push_closed(c, ended);
+        }
+        self.last_poll = None;
+    }
+
+    fn push_closed(&mut self, mut c: Conn, ended: i64) {
+        c.state = ConnState::Closed;
+        c.end = Some(ended);
+        c.up_speed = 0;
+        c.down_speed = 0;
+        self.closed.push_front(c);
+        self.closed.truncate(MAX_CLOSED);
+    }
+
+    /// 处理一行警告日志；是拨号失败时记一条失败记录。
+    /// 内核会为一次失败的拨号连写多条相同的警告（内部重试），10 秒内同目标、同线路、同原因的只记一条。
+    pub fn apply_warning(&mut self, line: &str) {
+        let Some(mut c) = parse_dial_error(line) else { return };
+        if self.failed.front().is_some_and(|last| {
+            last.host == c.host && last.port == c.port && last.chain == c.chain && last.error == c.error && c.start - last.start < 10
+        }) {
+            return;
+        }
+        self.failed_seq += 1;
+        c.id = format!("failed-{}", self.failed_seq);
+        self.failed.push_front(c);
+        self.failed.truncate(MAX_FAILED);
+    }
+
+    /// 全部记录，最新的在前。
+    pub fn list(&self) -> Vec<Conn> {
+        let mut all: Vec<Conn> = self.live.values().cloned().collect();
+        all.extend(self.pending.iter().map(|(_, c)| c.clone()));
+        all.extend(self.closed.iter().cloned());
+        all.extend(self.failed.iter().cloned());
+        all.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| a.id.cmp(&b.id)));
+        all
+    }
+
+    /// 清空已结束与失败记录（活动连接保留）。
+    pub fn clear_history(&mut self) {
+        self.closed.clear();
+        self.failed.clear();
+    }
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+fn parse_connection(c: &Value) -> Option<Conn> {
+    let m = &c["metadata"];
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let host = [&m["host"], &m["sniffHost"], &m["destinationIP"]]
+        .iter()
+        .map(|v| v.as_str().unwrap_or_default())
+        .find(|h| !h.is_empty())
+        .unwrap_or_default()
+        .to_owned();
+    let process = match m["process"].as_str() {
+        Some(p) if !p.is_empty() => p.to_owned(),
+        _ => m["processPath"].as_str().unwrap_or_default().rsplit('/').next().unwrap_or_default().to_owned(),
+    };
+    // 内核的 chains 是「最终节点 … 策略分组」，界面按「分组 → 节点」显示
+    let mut chain: Vec<String> = c["chains"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+    chain.reverse();
+    Some(Conn {
+        id: c["id"].as_str()?.to_owned(),
+        state: ConnState::Active,
+        host,
+        port: s(&m["destinationPort"]),
+        network: s(&m["network"]),
+        process,
+        rule: crate::engine::rule_kind(c["rule"].as_str().unwrap_or_default()),
+        rule_payload: s(&c["rulePayload"]),
+        chain,
+        upload: c["upload"].as_u64().unwrap_or(0),
+        download: c["download"].as_u64().unwrap_or(0),
+        up_speed: 0,
+        down_speed: 0,
+        start: c["start"].as_str().and_then(crate::engine::parse_rfc3339).unwrap_or_else(unix_now),
+        end: None,
+        error: None,
+        source: format!("{}:{}", s(&m["sourceIP"]), s(&m["sourcePort"])),
+    })
+}
+
+/// 解析内核为每条连接写的 info 日志（mihomo tunnel 的固定格式）：
+/// `[TCP] 127.0.0.1:62369(Safari) --> www.baidu.com:443 match GeoSite(CN) using 🎯 Direct[DIRECT]`
+/// 线路写作「分组[节点]」；全局 / 直连模式下为 `--> host:port using GLOBAL`。
+pub fn parse_connect_log(line: &str) -> Option<Conn> {
+    let (network, rest) = match line.strip_prefix("[TCP] ") {
+        Some(r) => ("tcp", r),
+        None => ("udp", line.strip_prefix("[UDP] ")?),
+    };
+    let (source, rest) = rest.split_once(" --> ")?;
+    let (remote, rest) = rest.split_once(' ')?;
+    let (rule, payload, route) = if let Some(m) = rest.strip_prefix("match ") {
+        let (matched, route) = m.split_once(" using ")?;
+        match matched.split_once('(') {
+            Some((k, p)) => (k, p.strip_suffix(')').unwrap_or(p), route),
+            None => (matched, "", route),
+        }
+    } else if let Some(route) = rest.strip_prefix("using ") {
+        ("", "", route)
+    } else {
+        ("", "", rest.strip_prefix("doesn't match any rule using ")?)
+    };
+    let chain = match route.strip_suffix(']').and_then(|r| r.split_once('[')) {
+        Some((group, node)) => vec![group.to_owned(), node.to_owned()],
+        None => vec![route.to_owned()],
+    };
+    let (addr, process) = match source.split_once('(') {
+        Some((a, p)) => (a, p.strip_suffix(')').unwrap_or(p)),
+        None => (source, ""),
+    };
+    let (host, port) = split_host_port(remote);
+    Some(Conn {
+        id: format!("log-{addr}"),
+        state: ConnState::Active,
+        host: host.to_owned(),
+        port: port.to_owned(),
+        network: network.to_owned(),
+        process: process.to_owned(),
+        rule: if rule.is_empty() { String::new() } else { crate::engine::rule_kind(rule) },
+        rule_payload: payload.to_owned(),
+        chain,
+        upload: 0,
+        download: 0,
+        up_speed: 0,
+        down_speed: 0,
+        start: unix_now(),
+        end: None,
+        error: None,
+        source: addr.to_owned(),
+    })
+}
+
+/// 解析内核的拨号失败日志（mihomo tunnel 的固定格式）：
+/// `[TCP] dial 节点选择 (match DomainSuffix/google.com) 127.0.0.1:5000(Safari) --> www.google.com:443 error: …`
+/// `[UDP] dial DIRECT 127.0.0.1:5000 --> 1.2.3.4:53 error: …`
+pub fn parse_dial_error(line: &str) -> Option<Conn> {
+    let (network, rest) = match line.strip_prefix("[TCP] dial ") {
+        Some(r) => ("tcp", r),
+        None => ("udp", line.strip_prefix("[UDP] dial ")?),
+    };
+    let (left, right) = rest.split_once(" --> ")?;
+    let (remote, message) = right.split_once(" error: ")?;
+
+    let (proxy, rule, payload, source) = match left.split_once(" (match ") {
+        Some((proxy, after)) => {
+            let (matched, source) = after.split_once(") ")?;
+            let (rule, payload) = matched.split_once('/').unwrap_or((matched, ""));
+            (proxy, rule, payload, source)
+        }
+        None => {
+            let (proxy, source) = left.rsplit_once(' ')?;
+            (proxy, "", "", source)
+        }
+    };
+    let process = source
+        .split_once('(')
+        .and_then(|(_, p)| p.strip_suffix(')'))
+        .unwrap_or_default();
+    let (host, port) = split_host_port(remote);
+    let now = unix_now();
+    Some(Conn {
+        id: String::new(),
+        state: ConnState::Failed,
+        host: host.to_owned(),
+        port: port.to_owned(),
+        network: network.to_owned(),
+        process: process.to_owned(),
+        rule: if rule.is_empty() { String::new() } else { crate::engine::rule_kind(rule) },
+        rule_payload: payload.to_owned(),
+        chain: vec![proxy.to_owned()],
+        upload: 0,
+        download: 0,
+        up_speed: 0,
+        down_speed: 0,
+        start: now,
+        end: Some(now),
+        error: Some(message.trim().to_owned()),
+        source: source.split_once('(').map_or(source, |(a, _)| a).to_owned(),
+    })
+}
+
+/// "host:443" / "[::1]:443" → (host, port)
+fn split_host_port(s: &str) -> (&str, &str) {
+    if let Some(rest) = s.strip_prefix('[')
+        && let Some((h, p)) = rest.split_once("]:")
+    {
+        return (h, p);
+    }
+    s.rsplit_once(':').unwrap_or((s, ""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parses_dial_errors() {
+        let c = parse_dial_error(
+            "[TCP] dial 🚀 节点选择 (match DomainSuffix/google.com) 127.0.0.1:52345(Safari) --> www.google.com:443 error: dial tcp 1.2.3.4:443: i/o timeout",
+        )
+        .unwrap();
+        assert_eq!((c.host.as_str(), c.port.as_str(), c.network.as_str()), ("www.google.com", "443", "tcp"));
+        assert_eq!((c.rule.as_str(), c.rule_payload.as_str()), ("DOMAIN-SUFFIX", "google.com"));
+        assert_eq!(c.chain, vec!["🚀 节点选择"]);
+        assert_eq!(c.process, "Safari");
+        assert_eq!(c.error.as_deref(), Some("dial tcp 1.2.3.4:443: i/o timeout"));
+
+        let c = parse_dial_error("[UDP] dial DIRECT 127.0.0.1:5000 --> [2001:db8::1]:53 error: network unreachable").unwrap();
+        assert_eq!((c.host.as_str(), c.port.as_str()), ("2001:db8::1", "53"));
+        assert_eq!(c.rule, "");
+        assert_eq!(c.chain, vec!["DIRECT"]);
+
+        // mihomo v1.19.34 实际输出
+        let c = parse_dial_error("[TCP] dial 🎯 Direct (match IPCIDR/127.0.0.0/8) 127.0.0.1:60975 --> 127.0.0.1:1 error: dial tcp 127.0.0.1:1: connect: connection refused").unwrap();
+        assert_eq!((c.rule.as_str(), c.rule_payload.as_str()), ("IP-CIDR", "127.0.0.0/8"));
+        assert_eq!(c.chain, vec!["🎯 Direct"]);
+        assert_eq!(c.error.as_deref(), Some("dial tcp 127.0.0.1:1: connect: connection refused"));
+
+        assert!(parse_dial_error("[TCP] 127.0.0.1:5000 --> a.com:443 match DomainSuffix(a.com) using DIRECT").is_none());
+        assert!(parse_dial_error("Start initial configuration in progress").is_none());
+    }
+
+    #[test]
+    fn parses_connect_logs() {
+        // mihomo v1.19.34 实际输出
+        let c = parse_connect_log("[TCP] 127.0.0.1:62382 --> github.com:443 match DomainSuffix(github.com) using 🔰 手动选择[1 官网 tcp.bet]").unwrap();
+        assert_eq!((c.host.as_str(), c.port.as_str(), c.source.as_str()), ("github.com", "443", "127.0.0.1:62382"));
+        assert_eq!((c.rule.as_str(), c.rule_payload.as_str()), ("DOMAIN-SUFFIX", "github.com"));
+        assert_eq!(c.chain, vec!["🔰 手动选择", "1 官网 tcp.bet"]);
+        let c = parse_connect_log("[TCP] 127.0.0.1:62369(Google Chrome Helper) --> www.baidu.com:443 match GeoSite(CN) using 🎯 Direct[DIRECT]").unwrap();
+        assert_eq!((c.rule.as_str(), c.rule_payload.as_str(), c.process.as_str()), ("GEOSITE", "CN", "Google Chrome Helper"));
+        let c = parse_connect_log("[UDP] 127.0.0.1:5000 --> 8.8.8.8:53 using GLOBAL").unwrap();
+        assert_eq!((c.network.as_str(), c.rule.as_str()), ("udp", ""));
+        assert_eq!(c.chain, vec!["GLOBAL"]);
+        let c = parse_connect_log("[TCP] 127.0.0.1:5000 --> a.com:443 match Match using 🐟 漏网之鱼[香港 01]").unwrap();
+        assert_eq!((c.rule.as_str(), c.rule_payload.as_str()), ("MATCH", ""));
+        assert!(parse_connect_log("[DNS] resolve a.com A from udp://8.8.8.8:53").is_none());
+    }
+
+    #[test]
+    fn merges_logged_connections_with_polling() {
+        let mut s = ConnStore::default();
+        let t0 = Instant::now();
+        // 长连接：日志先到，轮询随后看到同一来源端口 → 只留一条（轮询数据）
+        s.apply_log("[TCP] 127.0.0.1:5000 --> 1.2.3.4:443 match Match using 🚀 节点选择[香港 01]");
+        // 短连接：只在日志里出现
+        s.apply_log("[TCP] 127.0.0.1:6000 --> short.com:443 match DomainSuffix(short.com) using DIRECT");
+        assert_eq!(s.list().len(), 2);
+        s.apply_snapshot_at(&snapshot(json!([conn("a", 10)])), t0);
+        assert_eq!(s.list().len(), 2, "长连接合并为一条");
+        // 宽限期过后，短连接记为已结束
+        s.apply_snapshot_at(&snapshot(json!([conn("a", 20)])), t0 + PENDING_GRACE + Duration::from_secs(1));
+        let l = s.list();
+        assert_eq!(l.len(), 2);
+        let short = l.iter().find(|c| c.host == "short.com").unwrap();
+        assert_eq!(short.state, ConnState::Closed);
+        assert_eq!(short.rule, "DOMAIN-SUFFIX");
+    }
+
+    fn snapshot(conns: Value) -> Value {
+        json!({ "connections": conns })
+    }
+
+    fn conn(id: &str, down: u64) -> Value {
+        json!({
+            "id": id,
+            "metadata": { "network": "tcp", "host": "", "sniffHost": "", "destinationIP": "1.2.3.4", "destinationPort": "443", "sourceIP": "127.0.0.1", "sourcePort": "5000", "processPath": "/Applications/Safari.app/Contents/MacOS/Safari" },
+            "upload": 10, "download": down,
+            "start": "2026-01-01T00:00:00Z",
+            "chains": ["香港 01", "🚀 节点选择"],
+            "rule": "Match", "rulePayload": ""
+        })
+    }
+
+    #[test]
+    fn tracks_live_and_closed_connections() {
+        let mut s = ConnStore::default();
+        s.apply_snapshot(&snapshot(json!([conn("a", 100), conn("b", 0)])));
+        let l = s.list();
+        assert_eq!(l.len(), 2);
+        let a = l.iter().find(|c| c.id == "a").unwrap();
+        assert_eq!(a.host, "1.2.3.4");
+        assert_eq!(a.process, "Safari");
+        assert_eq!(a.rule, "MATCH");
+        assert_eq!(a.chain, vec!["🚀 节点选择", "香港 01"]);
+
+        // a 继续、b 结束
+        s.apply_snapshot(&snapshot(json!([conn("a", 600)])));
+        let l = s.list();
+        let a = l.iter().find(|c| c.id == "a").unwrap();
+        assert_eq!(a.state, ConnState::Active);
+        assert!(a.down_speed > 0);
+        let b = l.iter().find(|c| c.id == "b").unwrap();
+        assert_eq!(b.state, ConnState::Closed);
+        assert!(b.end.is_some());
+
+        // 内核为一次失败连写多条相同警告，只记一条；不同目标另记
+        for _ in 0..10 {
+            s.apply_warning("[TCP] dial DIRECT (match Match/) 127.0.0.1:1 --> x.com:443 error: refused");
+        }
+        assert_eq!(s.list().iter().filter(|c| c.state == ConnState::Failed).count(), 1);
+        s.apply_warning("[TCP] dial DIRECT (match Match/) 127.0.0.1:1 --> y.com:443 error: refused");
+        assert_eq!(s.list().iter().filter(|c| c.state == ConnState::Failed).count(), 2);
+
+        s.close_all_live();
+        assert!(s.list().iter().all(|c| c.state != ConnState::Active));
+        s.clear_history();
+        assert!(s.list().is_empty());
+    }
+}

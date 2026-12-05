@@ -15,7 +15,7 @@ struct TrafficSample: Identifiable {
 final class AppModel {
     static let shared = AppModel()
 
-    enum Tab: Hashable { case home, nodes, rules, subscriptions, settings }
+    enum Tab: Hashable { case home, nodes, rules, connections, subscriptions, settings }
 
     var tab: Tab = .home
     var status: CoreStatus?
@@ -37,6 +37,12 @@ final class AppModel {
     var loadingRules = false
     /// 正在更新的规则集名
     var updatingProviders: Set<String> = []
+    var customRules = CustomRulesInfo(rules: [], mainGroup: nil, fallback: [])
+    var savingCustomRules = false
+    /// 连接记录（活动、已结束、失败），停留在连接记录页时每秒刷新
+    var connections: [ConnectionInfo] = []
+    /// 从连接记录发起的「添加规则」：规则页打开后据此预填编辑表单
+    var pendingRuleDraft: CustomRuleItem?
     var installingHelper = false
     var updatingId: String?
     var message: String?
@@ -120,6 +126,7 @@ final class AppModel {
                     model.testing = false
                     model.testingNodes = []
                     model.loadingRules = false
+                    model.savingCustomRules = false
                     model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
@@ -137,7 +144,8 @@ final class AppModel {
     private func tick() {
         guard !ticking else { return }
         ticking = true
-        perform({ ($0.status(), $0.traffic()) }) { s, t in
+        let wantConnections = tab == .connections
+        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil) }) { s, t, c in
             let wasConnected = self.connected
             self.status = s
             self.traffic = t
@@ -146,6 +154,7 @@ final class AppModel {
             self.history.removeFirst()
             self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down)))
             if wasConnected != s.connected { self.refreshGroups() }
+            if let c { self.connections = c }
         }
     }
 
@@ -280,10 +289,32 @@ final class AppModel {
     func refreshRules() {
         guard !profiles.isEmpty else { rules = []; ruleProviders = []; return }
         loadingRules = true
-        perform({ e in (try e.rules(), try e.ruleProviders()) }) { r in
+        perform({ e in (try e.rules(), try e.ruleProviders(), e.customRules()) }) { r in
             self.rules = r.0
             self.ruleProviders = r.1
+            self.customRules = r.2
             self.loadingRules = false
+        }
+    }
+
+    /// 校验一条自定义规则：成功返回规范化后的规则（如从网址中提取出域名），失败返回提示文案。纯计算，可在主线程调用。
+    func checkCustomRule(_ rule: CustomRuleItem) -> RuleCheck {
+        guard let engine else { return .invalid(L("error.no_core")) }
+        do { return .ok(try engine.checkCustomRule(rule: rule)) } catch { return .invalid(describe(error)) }
+    }
+
+    enum RuleCheck {
+        case ok(CustomRuleItem)
+        case invalid(String)
+    }
+
+    /// 整体保存自定义规则；连接中会热重载，保存后刷新规则列表。
+    func saveCustomRules(_ list: [CustomRuleItem]) {
+        savingCustomRules = true
+        perform({ try $0.setCustomRules(rules: list) }) { info in
+            self.customRules = info
+            self.savingCustomRules = false
+            self.refreshRules()
         }
     }
 
@@ -304,6 +335,33 @@ final class AppModel {
             self.ruleProviders = p
             self.updatingProviders.subtract(todo)
         }
+    }
+
+    // MARK: - 连接记录
+
+    func refreshConnections() {
+        perform({ $0.connections() }) { self.connections = $0 }
+    }
+
+    func closeConnection(_ id: String) {
+        perform({ try $0.closeConnection(id: id) }) { _ in self.refreshConnections() }
+    }
+
+    func closeAllConnections() {
+        perform({ try $0.closeAllConnections() }) { _ in self.refreshConnections() }
+    }
+
+    func clearConnectionHistory() {
+        perform({ $0.clearConnectionHistory() }) { _ in self.refreshConnections() }
+    }
+
+    /// 为某条连接的目标添加自定义规则：跳到规则页，打开预填好的编辑表单。
+    /// 域名用「域名后缀」（去掉 www.），IP 用「IP / 网段」。
+    func addRule(for c: ConnectionInfo, target: RuleTarget) {
+        let isIP = c.host.allSatisfy { $0.isNumber || $0 == "." } || c.host.contains(":")
+        let value = isIP ? c.host : (c.host.hasPrefix("www.") ? String(c.host.dropFirst(4)) : c.host)
+        pendingRuleDraft = CustomRuleItem(kind: isIP ? .ipCidr : .domainSuffix, value: value, target: target, enabled: true)
+        tab = .rules
     }
 
     // MARK: - 订阅

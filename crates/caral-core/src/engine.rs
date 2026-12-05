@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use caral_profile::Profile;
+use caral_profile::custom::{self, CustomRule};
+
+use crate::connections::{Conn, ConnStore};
 use caral_profile::fetch::{FetchOptions, check_url, fetch};
 use caral_profile::sanitize::{Controller as Ctl, Mode, RuntimeOptions, build_runtime_config};
 use caral_profile::validate::validate;
@@ -65,6 +68,8 @@ pub struct Settings {
     pub test_url: String,
     /// 分组 → 选中的节点（未连接时也能选，连接后自动应用）
     pub selections: HashMap<String, String>,
+    /// 用户自定义规则，对所有订阅生效，插在订阅规则之前
+    pub custom_rules: Vec<CustomRule>,
 }
 
 impl Default for Settings {
@@ -77,6 +82,7 @@ impl Default for Settings {
             auto_connect: false,
             test_url: "https://www.gstatic.com/generate_204".into(),
             selections: HashMap::new(),
+            custom_rules: Vec::new(),
         }
     }
 }
@@ -117,6 +123,18 @@ pub struct Rule {
     pub payload: String,
     /// 命中后使用的策略（分组名、DIRECT、REJECT 等）
     pub proxy: String,
+    /// 来自用户自定义规则（位于列表最前）
+    pub custom: bool,
+}
+
+/// 自定义规则及其在当前订阅下的解析情况。
+#[derive(Debug, Clone, PartialEq)]
+pub struct CustomRules {
+    pub rules: Vec<CustomRule>,
+    /// 「代理」目标对应的分组（当前订阅的主分组）
+    pub main_group: Option<String>,
+    /// 当前订阅里找不到、已改用主分组的分组名
+    pub fallback: Vec<String>,
 }
 
 /// 规则集（rule-providers）。条数与更新时间只有连接后才能从内核读到。
@@ -202,6 +220,7 @@ struct Inner {
 pub struct Engine {
     inner: Mutex<Inner>,
     traffic: Arc<TrafficState>,
+    conns: Arc<Mutex<ConnStore>>,
     rt: tokio::runtime::Runtime,
 }
 
@@ -265,6 +284,7 @@ impl Engine {
                 running: None,
             }),
             traffic: Arc::default(),
+            conns: Arc::default(),
             rt,
         })
     }
@@ -342,6 +362,7 @@ impl Engine {
 
         let stop = Arc::new(AtomicBool::new(false));
         self.spawn_traffic(core.controller().clone(), stop.clone());
+        self.spawn_connections(core.controller().clone(), stop.clone());
         g.running = Some(Running {
             core,
             secret,
@@ -395,6 +416,7 @@ impl Engine {
             secret: secret.to_owned(),
             tun: s.take == Take::Tun,
             ipv6: false,
+            prepend_rules: custom::render(&s.custom_rules, &profile).lines,
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
         write_private(
@@ -429,6 +451,65 @@ impl Engine {
             let _ = r.core.controller().select(group, node);
         }
         Ok(false)
+    }
+
+    /// 连接记录：每秒轮询活动连接，同时订阅日志补上短连接、捕获拨号失败。内核停止时把活动连接转为已结束。
+    fn spawn_connections(&self, ctl: Controller, stop: Arc<AtomicBool>) {
+        let store = self.conns.clone();
+        let (poll_ctl, poll_stop) = (ctl.clone(), stop.clone());
+        std::thread::Builder::new()
+            .name("caral-connections".into())
+            .spawn(move || {
+                while !poll_stop.load(Ordering::Relaxed) {
+                    if let Ok(v) = poll_ctl.connections() {
+                        store.lock().unwrap_or_else(|e| e.into_inner()).apply_snapshot(&v);
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                store.lock().unwrap_or_else(|e| e.into_inner()).close_all_live();
+            })
+            .expect("创建连接记录线程失败");
+
+        let store = self.conns.clone();
+        std::thread::Builder::new()
+            .name("caral-logs".into())
+            .spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = ctl.stream_logs(&stop, |line| {
+                        store.lock().unwrap_or_else(|e| e.into_inner()).apply_log(line);
+                    });
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            })
+            .expect("创建日志线程失败");
+    }
+
+    /// 连接记录：活动、已结束与失败，最新的在前。
+    pub fn connections(&self) -> Vec<Conn> {
+        self.conns.lock().unwrap_or_else(|e| e.into_inner()).list()
+    }
+
+    /// 断开一条活动连接。
+    pub fn close_connection(&self, id: &str) -> Result<()> {
+        let ctl = {
+            let g = self.lock();
+            g.running.as_ref().ok_or(CoreError::NotRunning)?.core.controller().clone()
+        };
+        ctl.close_connection(id)
+    }
+
+    /// 断开全部活动连接。
+    pub fn close_all_connections(&self) -> Result<()> {
+        let ctl = {
+            let g = self.lock();
+            g.running.as_ref().ok_or(CoreError::NotRunning)?.core.controller().clone()
+        };
+        ctl.close_connections()
+    }
+
+    /// 清空已结束与失败的记录。
+    pub fn clear_connection_history(&self) {
+        self.conns.lock().unwrap_or_else(|e| e.into_inner()).clear_history();
     }
 
     fn spawn_traffic(&self, ctl: Controller, stop: Arc<AtomicBool>) {
@@ -573,29 +654,65 @@ impl Engine {
     /// 规则列表：连接时读内核（含规则集展开前的引用），未连接时解析当前订阅。
     pub fn rules(&self) -> Result<Vec<Rule>> {
         let g = self.lock();
+        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
+        let profile = g.store.load(&id)?;
+        let custom = custom::render(&g.settings.custom_rules, &profile).lines;
         if let Some(r) = &g.running {
+            // 运行配置里自定义规则就在最前面，条数与渲染结果一致
             let v = r.core.controller().rules()?;
             return Ok(v["rules"]
                 .as_array()
                 .map(|a| {
                     a.iter()
-                        .map(|x| Rule {
+                        .enumerate()
+                        .map(|(i, x)| Rule {
                             kind: rule_kind(x["type"].as_str().unwrap_or_default()),
                             payload: x["payload"].as_str().unwrap_or_default().to_owned(),
                             proxy: x["proxy"].as_str().unwrap_or_default().to_owned(),
+                            custom: i < custom.len(),
                         })
                         .collect()
                 })
                 .unwrap_or_default());
         }
-        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
-        let profile = g.store.load(&id)?;
-        Ok(profile
-            .seq("rules")
+        let mine = custom.iter().filter_map(|l| parse_rule_line(l)).map(|r| Rule { custom: true, ..r });
+        let theirs = profile.seq("rules").iter().filter_map(|v| v.as_str()).filter_map(parse_rule_line);
+        Ok(mine.chain(theirs).collect())
+    }
+
+    /// 自定义规则，以及「代理」在当前订阅下对应的分组、找不到的分组。
+    pub fn custom_rules(&self) -> CustomRules {
+        let g = self.lock();
+        let profile = g.store.current_id().and_then(|id| g.store.load(id).ok());
+        let rendered = profile.as_ref().map(|p| custom::render(&g.settings.custom_rules, p));
+        CustomRules {
+            rules: g.settings.custom_rules.clone(),
+            main_group: profile.as_ref().and_then(custom::main_group),
+            fallback: rendered.map(|r| r.fallback).unwrap_or_default(),
+        }
+    }
+
+    /// 校验一条自定义规则，返回规范化后的结果（界面在保存前调用，给出即时提示）。
+    pub fn check_custom_rule(&self, rule: &CustomRule) -> Result<CustomRule> {
+        custom::check(rule).map_err(CoreError::InvalidRule)
+    }
+
+    /// 整体替换自定义规则（增删改、排序、启用都通过它），保存后立即生效。
+    pub fn set_custom_rules(&self, rules: Vec<CustomRule>) -> Result<CustomRules> {
+        let checked = rules
             .iter()
-            .filter_map(|v| v.as_str())
-            .filter_map(parse_rule_line)
-            .collect())
+            .map(custom::check)
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(CoreError::InvalidRule)?;
+        let mut g = self.lock();
+        g.settings.custom_rules = checked;
+        Self::save_settings(&g)?;
+        let reconnect = Self::reload_if_running(&mut g)?;
+        drop(g);
+        if reconnect {
+            self.connect()?;
+        }
+        Ok(self.custom_rules())
     }
 
     /// 规则集：连接时读内核状态，未连接时只列出订阅里声明的规则集。
@@ -851,7 +968,7 @@ impl Drop for Engine {
 }
 
 /// 内核返回的规则类型（DomainSuffix、GeoIP、IPCIDR…）→ 配置文件写法（DOMAIN-SUFFIX、GEOIP、IP-CIDR…）。
-fn rule_kind(api: &str) -> String {
+pub(crate) fn rule_kind(api: &str) -> String {
     match api {
         "IPCIDR" => "IP-CIDR".into(),
         "IPCIDR6" => "IP-CIDR6".into(),
@@ -888,6 +1005,7 @@ fn parse_rule_line(line: &str) -> Option<Rule> {
             kind: "MATCH".into(),
             payload: String::new(),
             proxy: rest.split(',').next()?.trim().to_owned(),
+            custom: false,
         });
     }
     if matches!(kind.as_str(), "AND" | "OR" | "NOT" | "SUB-RULE") {
@@ -897,6 +1015,7 @@ fn parse_rule_line(line: &str) -> Option<Rule> {
             kind,
             payload: rest[..=end].trim().to_owned(),
             proxy: proxy.to_owned(),
+            custom: false,
         });
     }
     let mut parts = rest.split(',').map(str::trim);
@@ -904,11 +1023,12 @@ fn parse_rule_line(line: &str) -> Option<Rule> {
         kind,
         payload: parts.next()?.to_owned(),
         proxy: parts.next().unwrap_or_default().to_owned(),
+        custom: false,
     })
 }
 
 /// RFC 3339 时间（如 2026-12-05T10:00:00.123456789+08:00）→ Unix 秒。只做规则集更新时间这一用途。
-fn parse_rfc3339(s: &str) -> Option<i64> {
+pub(crate) fn parse_rfc3339(s: &str) -> Option<i64> {
     let (date, rest) = s.split_once('T')?;
     let mut d = date.split('-').map(|x| x.parse::<i64>().ok());
     let (y, mo, da) = (d.next()??, d.next()??, d.next()??);

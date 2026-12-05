@@ -61,6 +61,7 @@ fn opts(work: &Path) -> RuntimeOptions {
         secret: "test-secret".into(),
         tun: false,
         ipv6: false,
+        prepend_rules: vec![],
     }
 }
 

@@ -27,6 +27,8 @@ struct RulesView: View {
             }
             .padding(.bottom, 6)
 
+            CustomRulesSection()
+
             if !model.ruleProviders.isEmpty { providers }
 
             HStack(spacing: 10) {
@@ -178,13 +180,15 @@ private struct RuleRow: View {
                 .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.text3)
                 .frame(width: RuleCol.index, alignment: .trailing)
+            // 自定义规则：类型标签用紫色，与订阅规则区分
             Text(rule.kind)
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Theme.text2)
+                .foregroundStyle(rule.custom ? Theme.accentText : Theme.text2)
                 .lineLimit(1)
                 .padding(.horizontal, 7)
                 .frame(height: 21)
-                .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(rule.custom ? Theme.accentSoft : Theme.inset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .help(rule.custom ? L("custom.badge") : "")
                 .frame(width: RuleCol.kind, alignment: .leading)
             Text(rule.payload.isEmpty ? "—" : rule.payload)
                 .font(.system(size: 13))

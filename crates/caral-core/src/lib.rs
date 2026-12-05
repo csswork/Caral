@@ -1,6 +1,7 @@
 //! Caral 核心：订阅存储、mihomo 内核进程管理、控制接口客户端、系统代理。
 //! 界面层（SwiftUI / WinUI）只通过 [`engine::Engine`] 使用这里的能力。
 
+pub mod connections;
 mod controller;
 pub mod engine;
 mod error;
@@ -14,7 +15,9 @@ pub mod store;
 pub mod sysproxy;
 pub mod verge;
 
-pub use engine::{Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
+pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
+pub use connections::{Conn, ConnState};
+pub use engine::{CustomRules, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use store::ProfileMeta;
 pub use verge::VergeProfile;

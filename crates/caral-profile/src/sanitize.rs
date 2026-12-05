@@ -55,6 +55,8 @@ pub struct RuntimeOptions {
     pub secret: String,
     pub tun: bool,
     pub ipv6: bool,
+    /// 插在订阅规则之前的规则（用户自定义规则，已渲染为 mihomo 规则行）
+    pub prepend_rules: Vec<String>,
 }
 
 /// 对生成结果的说明，供界面展示（只含字段名，不含值）。
@@ -126,6 +128,13 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
             _ => {}
         }
         out.insert(k.clone(), v);
+    }
+    if !opts.prepend_rules.is_empty() {
+        let mut rules: Vec<Value> = opts.prepend_rules.iter().map(|r| Value::from(r.as_str())).collect();
+        if let Some(Value::Sequence(existing)) = out.get("rules") {
+            rules.extend(existing.iter().cloned());
+        }
+        out.insert("rules".into(), Value::Sequence(rules));
     }
     if opts.tun {
         ensure_tun_dns(&mut out);
@@ -353,7 +362,22 @@ mod tests {
             secret: "s3cret".into(),
             tun: false,
             ipv6: false,
+            prepend_rules: vec![],
         }
+    }
+
+    #[test]
+    fn custom_rules_go_before_subscription_rules() {
+        let p = parse(b"proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['DOMAIN,x.com,DIRECT', 'MATCH,G']\n").unwrap();
+        let (cfg, _) = build_runtime_config(
+            &p,
+            &RuntimeOptions {
+                prepend_rules: vec!["DOMAIN-SUFFIX,github.com,G".into()],
+                ..opts()
+            },
+        );
+        let rules: Vec<&str> = cfg["rules"].as_sequence().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(rules, ["DOMAIN-SUFFIX,github.com,G", "DOMAIN,x.com,DIRECT", "MATCH,G"]);
     }
 
     const HOSTILE: &[u8] = b"

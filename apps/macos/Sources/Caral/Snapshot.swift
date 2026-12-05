@@ -1,4 +1,5 @@
 import AppKit
+import CaralCore
 import SwiftUI
 
 /// 开发用：设置环境变量 CARAL_SNAPSHOT_DIR 后，启动时按「外观 × 语言 × 页面」依次渲染主窗口和菜单栏面板为 PNG。
@@ -16,7 +17,7 @@ enum Snapshot {
         try? await Task.sleep(for: .seconds(7))
 
         let combos: [(AppearancePref, String)] = [(.dark, "zh-Hans"), (.light, "zh-Hans"), (.light, "en"), (.dark, "en")]
-        let pages: [(AppModel.Tab, String)] = [(.home, "home"), (.nodes, "nodes"), (.rules, "rules"), (.subscriptions, "subscriptions"), (.settings, "settings")]
+        let pages: [(AppModel.Tab, String)] = [(.home, "home"), (.nodes, "nodes"), (.rules, "rules"), (.connections, "connections"), (.subscriptions, "subscriptions"), (.settings, "settings")]
         for (appearance, lang) in combos {
             model.appearance = appearance
             i18n.preference = lang
@@ -27,6 +28,10 @@ enum Snapshot {
                 if tab == .nodes { captureNodesGrid(to: url(dir, "\(appearance.rawValue)-\(lang)-nodes-grid")) }
             }
             captureMenu(to: url(dir, "\(appearance.rawValue)-\(lang)-menubar"), appearance: appearance)
+            captureRuleEditor(to: url(dir, "\(appearance.rawValue)-\(lang)-rule-editor"), appearance: appearance, target: .proxy)
+            if let g = AppModel.shared.groups.first?.name {
+                captureRuleEditor(to: url(dir, "\(appearance.rawValue)-\(lang)-rule-editor-group"), appearance: appearance, target: .group(name: g))
+            }
         }
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
@@ -58,6 +63,25 @@ enum Snapshot {
     /// 菜单栏面板在点开前不存在，这里放进一个离屏窗口渲染。
     private static func captureMenu(to url: URL, appearance: AppearancePref) {
         let host = NSHostingView(rootView: MenuBarView()
+            .environment(AppModel.shared)
+            .environment(Localizer.shared))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        w.appearance = appearance.nsAppearance
+        w.contentView = host
+        host.layoutSubtreeIfNeeded()
+        write(host, to: url)
+    }
+
+    /// 自定义规则的编辑表单要点击才出现，这里单独放进离屏窗口渲染。
+    private static func captureRuleEditor(to url: URL, appearance: AppearancePref, target: RuleTarget) {
+        let draft = CustomRulesSection.Draft(
+            index: nil,
+            rule: CustomRuleItem(kind: .domainSuffix, value: "https://www.github.com/anthropics", target: target, enabled: true)
+        )
+        let host = NSHostingView(rootView: CustomRuleEditor(draft: draft, onCancel: {}, onSave: { _ in })
+            .frame(width: 860)
+            .background(Theme.surface)
             .environment(AppModel.shared)
             .environment(Localizer.shared))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
