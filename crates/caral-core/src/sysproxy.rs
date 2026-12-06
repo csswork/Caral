@@ -63,6 +63,16 @@ mod imp {
         Ok(())
     }
 
+    /// 只更新排除列表（代理本身不动）。
+    pub fn set_bypass(bypass: &[&str]) -> Result<()> {
+        for s in services()? {
+            let mut args = vec!["-setproxybypassdomains", s.as_str()];
+            args.extend_from_slice(bypass);
+            run(&args)?;
+        }
+        Ok(())
+    }
+
     pub fn disable() -> Result<()> {
         for s in services()? {
             run(&["-setwebproxystate", &s, "off"])?;
@@ -96,6 +106,9 @@ mod imp {
 #[cfg(not(target_os = "macos"))]
 mod imp {
     use super::*;
+    pub fn set_bypass(_: &[&str]) -> Result<()> {
+        Err(CoreError::Unsupported)
+    }
     pub fn enable(_: &str, _: u16, _: &[&str]) -> Result<()> {
         Err(CoreError::Unsupported)
     }
@@ -107,7 +120,7 @@ mod imp {
     }
 }
 
-pub use imp::{disable, enable, state};
+pub use imp::{disable, enable, set_bypass, state};
 
 /// 当前系统代理是否指向我们的端口。
 pub fn points_to(port: u16) -> bool {

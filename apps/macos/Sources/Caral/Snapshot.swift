@@ -37,6 +37,7 @@ enum Snapshot {
         await captureAi(into: dir)
         await captureLan(into: dir)
         await captureHome(into: dir)
+        await captureHosts(into: dir)
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
         model.tab = .home
@@ -110,6 +111,34 @@ enum Snapshot {
         await captureBatch(into: dir)
         model.aiVerdict = nil
         model.aiConfig = saved
+    }
+
+    /// hosts 页与系统代理排除区块（离屏渲染）。
+    private static func captureHosts(into dir: String) async {
+        let model = AppModel.shared
+        model.tab = .hosts
+        model.refreshHosts()
+        model.refreshProxyBypass()
+        try? await Task.sleep(for: .seconds(1.5))
+        for (appearance, lang) in [(AppearancePref.light, "zh-Hans"), (.dark, "zh-Hans"), (.light, "en")] {
+            model.appearance = appearance
+            Localizer.shared.preference = lang
+            for (name, view) in [("hosts", AnyView(HostsView())), ("bypass", AnyView(ProxyBypassSection()))] {
+                let host = NSHostingView(rootView: view
+                    .frame(width: 1040)
+                    .padding(Space.xxl)
+                    .background(Theme.bg)
+                    .environment(AppModel.shared)
+                    .environment(Localizer.shared))
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                w.appearance = appearance.nsAppearance
+                w.contentView = host
+                host.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .seconds(1))
+                write(host, to: url(dir, "\(appearance.rawValue)-\(lang)-\(name)"))
+            }
+        }
     }
 
     /// 完整首页（窗口装不下，离屏渲染整页）。

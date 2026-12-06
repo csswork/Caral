@@ -41,6 +41,7 @@ struct MainView: View {
         case .subscriptions: SubscriptionsView()
         case .rules: RulesView()
         case .connections: ConnectionsView()
+        case .hosts: HostsView()
         case .settings: SettingsView()
         }
     }
@@ -64,6 +65,7 @@ private struct Sidebar: View {
             NavItem(tab: .rules, title: L("nav.rules"), icon: .filter)
             NavItem(tab: .connections, title: L("nav.connections"), icon: .activity)
             NavItem(tab: .subscriptions, title: L("nav.subscriptions"), icon: .layers)
+            NavItem(tab: .hosts, title: L("nav.hosts"), icon: .server)
             NavItem(tab: .settings, title: L("nav.settings"), icon: .sliders)
 
             Spacer()

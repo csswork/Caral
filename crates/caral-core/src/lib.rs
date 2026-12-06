@@ -8,6 +8,7 @@ pub mod engine;
 mod error;
 #[cfg(target_os = "macos")]
 pub mod helper;
+pub mod hosts;
 mod legacy;
 mod mihomo;
 pub mod paths;
@@ -19,7 +20,7 @@ pub mod verge;
 
 pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
 pub use connections::{Conn, ConnState};
-pub use engine::{IpInfo, LanDevice, LanInfo, lan_addresses, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
+pub use engine::{BypassInfo, HostsState, check_bypass, IpInfo, LanDevice, LanInfo, lan_addresses, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use store::ProfileMeta;
 pub use verge::VergeProfile;

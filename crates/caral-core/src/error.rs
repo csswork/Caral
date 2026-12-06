@@ -62,6 +62,8 @@ pub enum CoreError {
     LanUntrusted,
     #[error("同步失败：{0}")]
     Lan(String),
+    #[error("「{0}」不是有效的排除项：可填域名（支持 *. 通配）、IP、网段或 <local>")]
+    InvalidBypass(String),
 }
 
 impl CoreError {
@@ -106,6 +108,7 @@ impl CoreError {
             CoreError::LanBadCode => "lan_bad_code",
             CoreError::LanUntrusted => "lan_untrusted",
             CoreError::Lan(_) => "lan_failed",
+            CoreError::InvalidBypass(_) => "bypass_invalid",
         }
     }
 
@@ -129,7 +132,8 @@ impl CoreError {
             | CoreError::Secret(s)
             | CoreError::Helper(s)
             | CoreError::Ai(s)
-            | CoreError::Lan(s) => s.clone(),
+            | CoreError::Lan(s)
+            | CoreError::InvalidBypass(s) => s.clone(),
             _ => String::new(),
         }
     }

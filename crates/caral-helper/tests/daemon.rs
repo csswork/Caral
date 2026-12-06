@@ -36,6 +36,7 @@ fn spawn(allowed_uid: u32) -> Option<Helper> {
         .prefix("mch")
         .tempdir_in("/tmp")
         .unwrap();
+    std::fs::write(dir.path().join("hosts"), "127.0.0.1 localhost\n# --- SWITCHHOSTS_CONTENT_START ---\n9.9.9.9 old.test\n").unwrap();
     let child = Command::new(env!("CARGO_BIN_EXE_caral-helper"))
         .arg("--socket")
         .arg(dir.path().join("ctl.sock"))
@@ -46,6 +47,8 @@ fn spawn(allowed_uid: u32) -> Option<Helper> {
         .arg("--mihomo")
         .arg(bin)
         .args(["--allowed-uid", &allowed_uid.to_string(), "--no-tun"])
+        .arg("--hosts")
+        .arg(dir.path().join("hosts"))
         .spawn()
         .unwrap();
     for _ in 0..50 {
@@ -143,4 +146,31 @@ fn start_proxy_allowlist_stop() {
     assert!(ctl.call(&Request::Stop, t).unwrap().ok);
     assert_eq!(ctl.call(&Request::Status, t).unwrap().running, Some(false));
     assert_eq!(http(&api, "GET", "/version", "").0, 503);
+}
+
+#[test]
+fn writes_only_the_managed_hosts_block() {
+    let uid = unsafe { libc::getuid() };
+    let Some(h) = spawn(uid) else { return };
+    let c = Client::new(h.dir.path().join("ctl.sock"));
+    let path = h.dir.path().join("hosts");
+    let write = |content: &str, remove: bool| {
+        c.call(&Request::WriteHosts { content: content.into(), remove_switchhosts: remove }, Duration::from_secs(5)).unwrap()
+    };
+    // 格式不对的内容整体拒绝，文件不变
+    let before = std::fs::read_to_string(&path).unwrap();
+    assert!(!write("1.2.3.4 ok.test\nnot-an-ip bad.test", false).ok);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+
+    assert!(write("10.0.0.2 dev.test api.dev.test", true).ok);
+    let after = std::fs::read_to_string(&path).unwrap();
+    assert!(after.starts_with("127.0.0.1 localhost\n"));
+    assert!(after.contains("10.0.0.2 dev.test api.dev.test"));
+    assert!(!after.contains("old.test"), "接管后移除 SwitchHosts 那一段");
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o644);
+
+    // 清空：只剩系统部分
+    assert!(write("", false).ok);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "127.0.0.1 localhost\n");
 }

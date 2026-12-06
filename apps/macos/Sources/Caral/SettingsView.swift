@@ -45,6 +45,8 @@ struct SettingsView: View {
                     HelperStatusRow()
                 }
 
+                ProxyBypassSection()
+
                 // 常规
                 section(L("settings.general")) {
                     VStack(spacing: 0) {

@@ -1,10 +1,11 @@
 //! Caral 特权助手守护进程（由 launchd 以 root 启动）。
 //!
-//! 职责只有三件：按强制约束后的配置以 root 运行 mihomo（开启虚拟网卡）、停止它、
-//! 以及把 App 的控制请求按白名单转发给内核。它不下载任何东西，也不执行任何命令。
+//! 职责：按强制约束后的配置以 root 运行 mihomo（开启虚拟网卡）、停止它、
+//! 把 App 的控制请求按白名单转发给内核，以及写入 /etc/hosts 中由 Caral 管理的一段。
+//! 它不下载任何东西；除写 hosts 后刷新 DNS 缓存的两个固定系统命令外，不执行任何命令。
 //!
 //! 测试时可用参数覆盖路径并以普通用户运行：
-//!   --socket <p> --api-socket <p> --root <dir> --mihomo <bin> --allowed-uid <uid> --no-tun
+//!   --socket <p> --api-socket <p> --root <dir> --mihomo <bin> --allowed-uid <uid> --no-tun --hosts <file>
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -16,7 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use caral_helper::{
-    API_SOCKET, CONTROL_SOCKET, DATA_DIR, HELPER_MIHOMO, Request, Response, VERSION, api_allowed,
+    API_SOCKET, CONTROL_SOCKET, DATA_DIR, HELPER_MIHOMO, HOSTS_PATH, Request, Response, VERSION, api_allowed,
+    merge_hosts, validate_hosts_block,
 };
 use serde_yaml_ng::Mapping;
 
@@ -30,6 +32,7 @@ struct Opts {
     mihomo: PathBuf,
     allowed_uid: u32,
     tun: bool,
+    hosts: PathBuf,
 }
 
 impl Opts {
@@ -49,6 +52,7 @@ fn parse_opts() -> Opts {
         mihomo: HELPER_MIHOMO.into(),
         allowed_uid: u32::MAX,
         tun: true,
+        hosts: HOSTS_PATH.into(),
     };
     let mut uid_arg = None;
     let mut args = std::env::args().skip(1);
@@ -60,6 +64,7 @@ fn parse_opts() -> Opts {
             "--mihomo" => o.mihomo = args.next().expect("--mihomo").into(),
             "--allowed-uid" => uid_arg = args.next().and_then(|u| u.parse().ok()),
             "--no-tun" => o.tun = false,
+            "--hosts" => o.hosts = args.next().expect("--hosts").into(),
             other => eprintln!("忽略未知参数 {other}"),
         }
     }
@@ -232,9 +237,42 @@ fn handle_control(mut s: UnixStream, core: &Mutex<Core>, opts: &Opts) {
             Ok(()) => Response::ok(),
             Err(e) => Response::err(e),
         },
+        Ok(Request::WriteHosts { content, remove_switchhosts }) => match write_hosts(opts, &content, remove_switchhosts) {
+            Ok(()) => Response::ok(),
+            Err(e) => Response::err(e),
+        },
         Err(_) => Response::err("无法识别的请求"),
     };
     let _ = writeln!(s, "{}", serde_json::to_string(&resp).unwrap());
+}
+
+/// 写入 hosts 的管理段：校验 → 合并 → 同目录临时文件 → 原子替换（权限 0644）→ 刷新 DNS 缓存。
+fn write_hosts(opts: &Opts, block: &str, remove_switchhosts: bool) -> Result<(), String> {
+    validate_hosts_block(block)?;
+    let path = std::fs::canonicalize(&opts.hosts).unwrap_or_else(|_| opts.hosts.clone());
+    let current = std::fs::read_to_string(&path).map_err(|e| format!("读取 hosts 失败：{e}"))?;
+    let merged = merge_hosts(&current, block, remove_switchhosts);
+    if merged == current {
+        return Ok(());
+    }
+    let dir = path.parent().ok_or("hosts 路径无效")?;
+    let tmp = dir.join(".hosts.caral.tmp");
+    let _ = std::fs::remove_file(&tmp);
+    {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true) // 不跟随已存在的文件或链接
+            .mode(0o644)
+            .open(&tmp)
+            .map_err(|e| format!("写入 hosts 失败：{e}"))?;
+        f.write_all(merged.as_bytes()).and_then(|_| f.sync_all()).map_err(|e| format!("写入 hosts 失败：{e}"))?;
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| format!("写入 hosts 失败：{e}"))?;
+    if opts.hosts == Path::new(HOSTS_PATH) {
+        let _ = Command::new("/usr/bin/dscacheutil").arg("-flushcache").status();
+        let _ = Command::new("/usr/bin/killall").args(["-HUP", "mDNSResponder"]).status();
+    }
+    Ok(())
 }
 
 /// 读一个 HTTP 请求（请求头 + Content-Length 指定的请求体），校验白名单后原样转发给内核，

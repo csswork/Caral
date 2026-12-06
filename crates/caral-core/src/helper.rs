@@ -197,6 +197,20 @@ impl HelperCore {
     }
 }
 
+/// 经助手写入 /etc/hosts 中由 Caral 管理的一段。
+pub fn write_hosts(content: &str, remove_switchhosts: bool) -> Result<()> {
+    if state() != HelperState::Ready {
+        return Err(CoreError::HelperRequired);
+    }
+    let r = Client::default()
+        .call(
+            &Request::WriteHosts { content: content.to_owned(), remove_switchhosts },
+            Duration::from_secs(15),
+        )
+        .map_err(|e| CoreError::Helper(e.to_string()))?;
+    if r.ok { Ok(()) } else { Err(CoreError::Helper(r.error.unwrap_or_default())) }
+}
+
 /// 让助手停止它正在运行的内核（上次 App 异常退出、留下虚拟网卡模式的内核时用）。
 pub fn stop_core() {
     let client = Client::default();

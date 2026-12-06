@@ -73,6 +73,15 @@ pub struct Settings {
     pub custom_rules: Vec<CustomRule>,
     /// AI 判断（默认关闭；API Key 存钥匙串，不在这里）
     pub ai: ai::AiSettings,
+    /// 系统代理排除：用户添加的条目
+    pub proxy_bypass: Vec<String>,
+    /// 是否包含内置的默认排除（本机与局域网地址）
+    pub bypass_defaults: bool,
+    /// hosts 方案里的域名：加入系统代理排除，并在内核里直连（否则走代理时在远端解析，hosts 不起作用）
+    pub hosts_direct: bool,
+    /// 系统代理守卫：被其他软件改掉时自动恢复
+    pub proxy_guard: bool,
+    pub proxy_guard_secs: u32,
 }
 
 impl Default for Settings {
@@ -87,6 +96,11 @@ impl Default for Settings {
             selections: HashMap::new(),
             custom_rules: Vec::new(),
             ai: ai::AiSettings::default(),
+            proxy_bypass: Vec::new(),
+            bypass_defaults: true,
+            hosts_direct: true,
+            proxy_guard: false,
+            proxy_guard_secs: 30,
         }
     }
 }
@@ -256,6 +270,10 @@ struct Inner {
     ai_secrets: Box<dyn secrets::SecretStore>,
     /// 局域网同步的设备密钥与状态加密密钥
     lan_secrets: Box<dyn secrets::SecretStore>,
+    /// hosts 方案
+    hosts: crate::hosts::HostsDoc,
+    /// 测试引擎：不改动系统 hosts
+    no_system_writes: bool,
 }
 
 pub struct Engine {
@@ -266,12 +284,19 @@ pub struct Engine {
     ai_cache: Mutex<ai::Cache>,
     /// 兜底域名的保存位置（数据目录下）
     fallback_path: PathBuf,
+    /// 系统代理守卫的设置（守卫线程读取）
+    guard: Arc<GuardState>,
     /// 局域网同步的运行状态
     lan: Mutex<lan::Runtime>,
     /// 同步会话互斥（对账、合并、应用一次只做一份）
     lan_op: Mutex<()>,
     rt: tokio::runtime::Runtime,
 }
+
+#[path = "engine_hosts.rs"]
+mod hosts_ui;
+pub use hosts_ui::{BypassInfo, HostsState, check_bypass};
+use hosts_ui::{GUARD_LOCK, GuardState};
 
 #[path = "engine_home.rs"]
 mod home;
@@ -304,13 +329,15 @@ impl Engine {
     /// 测试用：订阅链接只存在内存里，不写入系统钥匙串。
     #[doc(hidden)]
     pub fn new_ephemeral(root: PathBuf, resources: Option<PathBuf>) -> Result<Self> {
-        Self::with_secrets(
+        let e = Self::with_secrets(
             Some(root),
             resources,
             Box::new(secrets::Memory::default()),
             Box::new(secrets::Memory::default()),
             Box::new(secrets::Memory::default()),
-        )
+        )?;
+        e.lock().no_system_writes = true;
+        Ok(e)
     }
 
     fn with_secrets(
@@ -361,6 +388,10 @@ impl Engine {
             .unwrap_or_default();
 
         let lan = lan::Runtime::load(&paths.root);
+        let hosts: crate::hosts::HostsDoc = std::fs::read(paths.root.join(hosts_ui::HOSTS_FILE))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         let fallback_path = paths.root.join(FALLBACK_FILE);
         let mut conns = ConnStore::default();
         if let Some(list) = std::fs::read(&fallback_path)
@@ -384,11 +415,14 @@ impl Engine {
                 running: None,
                 ai_secrets,
                 lan_secrets,
+                hosts,
+                no_system_writes: false,
             }),
             traffic: Arc::default(),
             conns: Arc::new(Mutex::new(conns)),
             ai_cache: Mutex::new(ai_cache),
             fallback_path,
+            guard: Arc::default(),
             lan: Mutex::new(lan),
             lan_op: Mutex::new(()),
             rt,
@@ -464,11 +498,17 @@ impl Engine {
         let mut sysproxy_on = false;
         if take == Take::SystemProxy {
             let _ = std::fs::write(g.paths.root.join(SYSPROXY_MARK), b"");
-            sysproxy::enable("127.0.0.1", port, sysproxy::DEFAULT_BYPASS)?; // 失败时 core 被 drop，进程随之结束
+            let bypass = Self::effective_bypass(&g);
+            let refs: Vec<&str> = bypass.iter().map(String::as_str).collect();
+            sysproxy::enable("127.0.0.1", port, &refs)?; // 失败时 core 被 drop，进程随之结束
             sysproxy_on = true;
         }
 
         let stop = Arc::new(AtomicBool::new(false));
+        if sysproxy_on {
+            self.guard.update(&g.settings, Self::effective_bypass(&g));
+            self.spawn_guard(port, stop.clone());
+        }
         self.spawn_traffic(core.controller().clone(), stop.clone());
         self.spawn_connections(core.controller().clone(), stop.clone());
         g.running = Some(Running {
@@ -492,6 +532,8 @@ impl Engine {
     fn teardown(g: &mut Inner) {
         if let Some(r) = g.running.take() {
             r.stop.store(true, Ordering::Relaxed);
+            // 等守卫完成正在进行的恢复，避免关掉系统代理后又被它打开
+            let _guard = GUARD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             if r.sysproxy && sysproxy::points_to(g.settings.mixed_port) {
                 let _ = sysproxy::disable();
             }
@@ -530,7 +572,7 @@ impl Engine {
             secret: secret.to_owned(),
             tun: s.take == Take::Tun,
             ipv6: false,
-            prepend_rules: custom::render(&s.custom_rules, &profile).lines,
+            prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
         write_private(
@@ -1032,9 +1074,13 @@ impl Engine {
         let g = self.lock();
         let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
         let profile = g.store.load(&id)?;
-        let custom = custom::render(&g.settings.custom_rules, &profile).lines;
+        // hosts 直连规则与自定义规则都由 Caral 生成，排在订阅规则之前，统一标为自定义
+        let custom: Vec<String> = Self::hosts_rules(&g)
+            .into_iter()
+            .chain(custom::render(&g.settings.custom_rules, &profile).lines)
+            .collect();
         if let Some(r) = &g.running {
-            // 运行配置里自定义规则就在最前面，条数与渲染结果一致
+            // 运行配置里这些规则就在最前面，条数与渲染结果一致
             let v = r.core.controller().rules()?;
             return Ok(v["rules"]
                 .as_array()

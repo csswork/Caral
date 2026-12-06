@@ -354,7 +354,7 @@ private struct SiteTestCard: View {
     @State private var newName = ""
     @State private var newURL = ""
 
-    private let columns = [GridItem(.adaptive(minimum: 92), spacing: Space.m)]
+    private let columns = [GridItem(.adaptive(minimum: 116), spacing: Space.m)]
 
     var body: some View {
         Card(padding: Space.xl) {
@@ -421,11 +421,7 @@ private struct SiteTile: View {
         let r = model.siteResults[site.url]
         Button { model.testSite(site) } label: {
             VStack(spacing: Space.s) {
-                Text(String(site.name.prefix(1)).uppercased())
-                    .font(.system(size: FontSize.callout, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.accentText)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                SiteLogo(site: site)
                 Text(site.name)
                     .font(.system(size: FontSize.footnote, weight: .medium))
                     .foregroundStyle(Theme.text)
@@ -442,6 +438,7 @@ private struct SiteTile: View {
         .onHover { hovering = $0 }
         .pointer()
         .help(helpText(r))
+        .onAppear { model.loadSiteIcon(site) }
         .contextMenu {
             Button(L("home.site_test_one")) { model.testSite(site) }
             Button(L("common.delete"), role: .destructive) { model.removeTestSite(site) }
@@ -460,6 +457,34 @@ private struct SiteTile: View {
     private func helpText(_ r: SiteResult?) -> String {
         if case let .failed(e)? = r { return "\(site.url)\n\(e)" }
         return site.url
+    }
+}
+
+/// 网站图标：取到网站自己的图标就显示，否则用首字母。
+private struct SiteLogo: View {
+    @Environment(AppModel.self) private var model
+    let site: TestSite
+
+    var body: some View {
+        Group {
+            if let img = model.siteIcons[site.url] {
+                Image(nsImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 22, height: 22)
+                    .frame(width: 32, height: 32)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
+            } else {
+                Text(String(site.name.prefix(1)).uppercased())
+                    .font(.system(size: FontSize.callout, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.accentText)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.siteIcons[site.url] != nil)
     }
 }
 

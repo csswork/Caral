@@ -103,6 +103,52 @@ impl Engine {
         Ok(start.elapsed().as_millis().min(u128::from(u32::MAX)) as u32)
     }
 
+    /// 网站图标：优先页面声明的 apple-touch-icon / icon，其次 /favicon.ico。缓存在数据目录 7 天。
+    /// 返回图片原始字节（PNG / ICO / JPEG / GIF / WebP / SVG）。
+    pub fn site_icon(&self, url: &str) -> Result<Vec<u8>> {
+        let page = reqwest::Url::parse(url.trim()).map_err(|_| CoreError::Controller("网址无效".into()))?;
+        let host = page.host_str().ok_or_else(|| CoreError::Controller("网址无效".into()))?.to_lowercase();
+        let dir = self.lock().paths.root.join("site-icons");
+        let cached = dir.join(icon_file(&host));
+        if let Ok(meta) = std::fs::metadata(&cached)
+            && meta.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d < ICON_TTL)
+            && let Ok(b) = std::fs::read(&cached)
+        {
+            return Ok(b);
+        }
+
+        let client = self.home_client(Duration::from_secs(8), true)?;
+        let bytes = self.rt.block_on(async {
+            // 页面里声明的图标
+            let mut candidates = Vec::new();
+            if let Ok(resp) = client.get(page.clone()).header("Accept", "text/html").send().await {
+                let base = resp.url().clone();
+                if let Ok(body) = resp.bytes().await {
+                    let html = String::from_utf8_lossy(&body[..body.len().min(MAX_HTML)]);
+                    candidates.extend(icon_links(&html).into_iter().filter_map(|h| base.join(&h).ok()));
+                }
+            }
+            if let Ok(fav) = page.join("/favicon.ico") {
+                candidates.push(fav);
+            }
+            for u in candidates.into_iter().filter(|u| matches!(u.scheme(), "https" | "http")).take(6) {
+                let Ok(resp) = client.get(u).send().await else { continue };
+                if !resp.status().is_success() {
+                    continue;
+                }
+                let Ok(b) = resp.bytes().await else { continue };
+                if b.len() <= MAX_ICON && is_image(&b) {
+                    return Some(b.to_vec());
+                }
+            }
+            None
+        });
+        let bytes = bytes.ok_or_else(|| CoreError::Controller("没有找到网站图标".into()))?;
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&cached, &bytes);
+        Ok(bytes)
+    }
+
     /// 查询出口 IP 的归属信息（依次尝试几家公开服务）。
     pub fn ip_info(&self) -> Result<IpInfo> {
         let client = self.home_client(Duration::from_secs(8), true)?;
@@ -124,6 +170,89 @@ impl Engine {
         }
         Err(CoreError::Controller(last))
     }
+}
+
+const ICON_TTL: Duration = Duration::from_secs(7 * 86_400);
+const MAX_ICON: usize = 512 * 1024;
+const MAX_HTML: usize = 2 * 1024 * 1024;
+
+/// 缓存文件名：只保留安全字符
+fn icon_file(host: &str) -> String {
+    host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect()
+}
+
+/// 按文件头判断是否为常见图片格式（不信任服务器给的类型）。
+fn is_image(b: &[u8]) -> bool {
+    b.starts_with(b"\x89PNG")
+        || b.starts_with(&[0, 0, 1, 0])
+        || b.starts_with(&[0xFF, 0xD8, 0xFF])
+        || b.starts_with(b"GIF8")
+        || (b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP")
+        || {
+            let head = String::from_utf8_lossy(&b[..b.len().min(512)]).to_lowercase();
+            head.contains("<svg")
+        }
+}
+
+/// 从 HTML 里找图标链接，按清晰度排序：apple-touch-icon → 标了大尺寸的 icon → 其他 icon。
+fn icon_links(html: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut found: Vec<(u32, String)> = Vec::new();
+    let mut i = 0;
+    while let Some(p) = lower[i..].find("<link") {
+        let start = i + p;
+        let end = lower[start..].find('>').map_or(lower.len(), |e| start + e);
+        let tag = &html[start..end];
+        let tag_l = &lower[start..end];
+        i = end;
+        let rel = attr(tag_l, tag, "rel").unwrap_or_default().to_ascii_lowercase();
+        let Some(href) = attr(tag_l, tag, "href").filter(|h| !h.is_empty() && !h.starts_with("data:")) else { continue };
+        let size = attr(tag_l, tag, "sizes")
+            .and_then(|s| s.split(['x', 'X']).next().and_then(|n| n.trim().parse::<u32>().ok()))
+            .unwrap_or(0);
+        let score = if rel.contains("apple-touch-icon") {
+            1000 + size.max(180)
+        } else if rel.split_whitespace().any(|r| r == "icon") {
+            size.max(16)
+        } else {
+            continue;
+        };
+        found.push((score, href));
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, h)| h).collect()
+}
+
+/// 读取标签里的属性值（支持单双引号与无引号）。`lower` 是 `tag` 的小写版本，用来定位。
+fn attr(lower: &str, tag: &str, name: &str) -> Option<String> {
+    let mut from = 0;
+    while let Some(p) = lower[from..].find(name) {
+        let at = from + p;
+        from = at + name.len();
+        let before_ok = at == 0 || lower.as_bytes()[at - 1].is_ascii_whitespace();
+        let rest = lower[from..].trim_start();
+        if !before_ok || !rest.starts_with('=') {
+            continue;
+        }
+        let v_start = lower.len() - rest.len() + 1;
+        let v = tag[v_start..].trim_start();
+        let off = tag.len() - v.len();
+        let (val, _) = match v.chars().next()? {
+            q @ ('"' | '\'') => {
+                let inner = &tag[off + 1..];
+                let e = inner.find(q)?;
+                (inner[..e].to_owned(), ())
+            }
+            // 无引号：到空白为止；自闭合标签结尾的 / 不算在内
+            _ => {
+                let w = v.split(char::is_whitespace).next().unwrap_or("");
+                let w = if w.len() > 1 && w.ends_with('/') && v.trim_end() == w { &w[..w.len() - 1] } else { w };
+                (w.to_owned(), ())
+            }
+        };
+        return Some(val.replace("&amp;", "&"));
+    }
+    None
 }
 
 /// 本机在局域网中的 IPv4 地址（供手机等设备填写代理），不含回环和虚拟网卡。
@@ -164,6 +293,24 @@ mod tests {
     }
 
     #[test]
+    fn finds_icon_links_by_quality() {
+        let html = r#"<head><link rel="icon" href="/favicon-16.png" sizes="16x16"><LINK REL='shortcut icon' href='/f.ico'>
+            <link rel="apple-touch-icon" sizes="180x180" href="https://cdn.example/apple.png?a=1&amp;b=2"/>
+            <link rel="icon" type="image/png" sizes="192x192" href=/big.png><link rel="stylesheet" href="/x.css"></head>"#;
+        assert_eq!(icon_links(html), ["https://cdn.example/apple.png?a=1&b=2", "/big.png", "/favicon-16.png", "/f.ico"]);
+    }
+
+    #[test]
+    fn recognizes_image_bytes_only() {
+        assert!(is_image(b"\x89PNG\r\n\x1a\n...."));
+        assert!(is_image(&[0, 0, 1, 0, 1, 0]));
+        assert!(is_image(b"<?xml version='1.0'?><svg xmlns='http://www.w3.org/2000/svg'></svg>"));
+        assert!(!is_image(b"<!doctype html><html>"));
+        assert_eq!(icon_file("www.bilibili.com"), "www.bilibili.com");
+        assert_eq!(icon_file("a/../b"), "a_.._b");
+    }
+
+    #[test]
     fn parses_ipapi_co() {
         let v = json!({"ip":"9.9.9.9","country_name":"United States","country_code":"US","region":"California","city":"Berkeley","asn":"AS19281","org":"QUAD9","timezone":"America/Los_Angeles"});
         let i = parse_ip_info("https://ipapi.co/json/", &v).unwrap();
@@ -179,8 +326,8 @@ mod live {
     fn site_test_live() {
         let dir = tempfile::tempdir().unwrap();
         let e = crate::Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
-        for u in ["https://www.apple.com", "https://github.com"] {
-            println!("{u}: {:?}", e.test_site(u));
+        for u in ["https://www.apple.com", "https://github.com", "https://www.bilibili.com", "https://www.baidu.com", "https://www.google.com", "https://www.youtube.com"] {
+            println!("{u}: {:?} icon={:?}", e.test_site(u), e.site_icon(u).map(|b| (b.len(), b[..4].to_vec())));
         }
     }
 }

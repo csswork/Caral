@@ -22,6 +22,13 @@ struct TestSite: Codable, Hashable {
         TestSite(name: "GitHub", url: "https://github.com"),
         TestSite(name: "Google", url: "https://www.google.com"),
         TestSite(name: "YouTube", url: "https://www.youtube.com"),
+        TestSite(name: "Bilibili", url: "https://www.bilibili.com"),
+        TestSite(name: "百度", url: "https://www.baidu.com"),
+    ]
+
+    /// 后来加入默认列表的网站：已保存过自定义列表的用户也补上一次
+    static let addedLater = [
+        (version: 2, sites: [TestSite(name: "Bilibili", url: "https://www.bilibili.com"), TestSite(name: "百度", url: "https://www.baidu.com")]),
     ]
 }
 
@@ -39,7 +46,7 @@ let trafficHistorySeconds = 300
 final class AppModel {
     static let shared = AppModel()
 
-    enum Tab: Hashable { case home, nodes, rules, connections, subscriptions, settings }
+    enum Tab: Hashable { case home, nodes, rules, connections, subscriptions, hosts, settings }
 
     var tab: Tab = .home
     var status: CoreStatus?
@@ -53,18 +60,33 @@ final class AppModel {
 
     /// 首页：网站测试、出口 IP、局域网地址
     var testSites: [TestSite] = {
-        guard let d = UserDefaults.standard.data(forKey: "home.sites"),
-              let list = try? JSONDecoder().decode([TestSite].self, from: d) else { return TestSite.defaults }
+        let ud = UserDefaults.standard
+        guard let d = ud.data(forKey: "home.sites"),
+              var list = try? JSONDecoder().decode([TestSite].self, from: d) else { return TestSite.defaults }
+        let seen = ud.integer(forKey: "home.sites.version")
+        for added in TestSite.addedLater where added.version > seen {
+            list += added.sites.filter { s in !list.contains { $0.url == s.url } }
+        }
+        ud.set(TestSite.addedLater.map(\.version).max() ?? 1, forKey: "home.sites.version")
+        ud.set(try? JSONEncoder().encode(list), forKey: "home.sites")
         return list
     }() {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(testSites), forKey: "home.sites") }
     }
     var siteResults: [String: SiteResult] = [:]
+    /// 网站 → 图标（取不到的不会重复请求）
+    var siteIcons: [String: NSImage] = [:]
+    private var siteIconRequested: Set<String> = []
     var ipInfo: IpInfoRecord?
     var ipLoading = false
     var ipError: String?
     var ipUpdatedAt: Date?
     var lanAddresses: [String] = []
+
+    /// hosts 方案与系统代理排除
+    var hostsState: HostsStateInfo?
+    var hostsSaving = false
+    var proxyBypass: ProxyBypassInfo?
     var groups: [ProxyGroup] = []
     var selectedGroup: String?
     var profiles: [ProfileInfo] = []
@@ -210,6 +232,9 @@ final class AppModel {
                     model.installingHelper = false
                     model.updatingId = nil
                     model.lanBusy = []
+                    model.hostsSaving = false
+                    // hosts 已保存但写入失败：刷新状态以显示「未写入」
+                    if model.tab == .hosts { model.refreshHosts() }
                     if error.coreError?.code == "cancelled" { return }
                     if error.coreError?.code == "helper_required" {
                         model.showHelperSheet = true
@@ -590,6 +615,71 @@ final class AppModel {
         perform({ try $0.lanUnpair(deviceId: id) }) { self.refreshLan() }
     }
 
+    // MARK: - hosts
+
+    func refreshHosts() {
+        perform({ $0.hostsState() }) { self.hostsState = $0 }
+    }
+
+    /// 保存方案（新建时 id 为 nil），写入系统后回调新的方案 ID。
+    func saveHosts(id: String?, name: String, content: String, then: @escaping @MainActor (String) -> Void = { _ in }) {
+        hostsSaving = true
+        perform({ try $0.hostsSave(id: id, name: name, content: content) }) { newId in
+            self.hostsSaving = false
+            self.refreshHosts()
+            self.refreshProxyBypass()
+            then(newId)
+        }
+    }
+
+    func setHostsEnabled(_ id: String, _ on: Bool) {
+        perform({ try $0.hostsSetEnabled(id: id, enabled: on) }) {
+            self.refreshHosts()
+            self.refreshProxyBypass()
+        }
+    }
+
+    func removeHosts(_ id: String) {
+        perform({ try $0.hostsRemove(id: id) }) { self.refreshHosts() }
+    }
+
+    func moveHosts(_ id: String, to: Int) {
+        perform({ try $0.hostsMove(id: id, to: UInt32(max(0, to))) }) { self.refreshHosts() }
+    }
+
+    func importSwitchHosts() {
+        perform({ try $0.hostsImportSwitchhosts() }) { n in
+            self.message = L("hosts.imported", Int(n))
+            self.refreshHosts()
+        }
+    }
+
+    func applyHosts() {
+        hostsSaving = true
+        perform({ try $0.hostsApply() }) {
+            self.hostsSaving = false
+            self.message = L("hosts.applied")
+            self.refreshHosts()
+        }
+    }
+
+    // MARK: - 系统代理排除
+
+    func refreshProxyBypass() {
+        perform({ $0.proxyBypass() }) { self.proxyBypass = $0 }
+    }
+
+    func saveProxyBypass(custom: [String], includeDefaults: Bool, hostsDirect: Bool) {
+        perform({ try $0.setProxyBypass(custom: custom, includeDefaults: includeDefaults, hostsDirect: hostsDirect) }) {
+            self.proxyBypass = $0
+            self.refreshHosts()
+        }
+    }
+
+    func setProxyGuard(_ on: Bool, secs: UInt32) {
+        perform({ try $0.setProxyGuard(on: on, secs: secs) }) { self.proxyBypass = $0 }
+    }
+
     // MARK: - 首页
 
     /// 测试一个网站（已连接时经代理）。
@@ -601,6 +691,20 @@ final class AppModel {
             let r: SiteResult
             do { r = .ok(try engine.testSite(url: url)) } catch { r = .failed(await AppModel.shared.describe(error)) }
             await MainActor.run { AppModel.shared.siteResults[url] = r }
+        }
+    }
+
+    /// 读取网站图标（本地缓存 7 天，每次启动只请求一次）。
+    func loadSiteIcon(_ site: TestSite) {
+        guard !siteIconRequested.contains(site.url), let engine else { return }
+        siteIconRequested.insert(site.url)
+        let url = site.url
+        Task.detached {
+            guard let data = try? engine.siteIcon(url: url) else { return }
+            await MainActor.run {
+                guard let img = NSImage(data: data), img.isValid else { return }
+                AppModel.shared.siteIcons[url] = img
+            }
         }
     }
 

@@ -545,6 +545,168 @@ fn lan_out(i: core::LanInfo) -> LanSyncInfo {
     }
 }
 
+// ---------- hosts 与系统代理排除 ----------
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsProfileInfo {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsTarget {
+    /// 方案名；空表示系统 hosts
+    pub profile: String,
+    pub ip: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsConflictInfo {
+    pub host: String,
+    pub targets: Vec<HostsTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsStateInfo {
+    pub profiles: Vec<HostsProfileInfo>,
+    pub system: String,
+    pub applied_at: Option<i64>,
+    pub pending: bool,
+    pub conflicts: Vec<HostsConflictInfo>,
+    pub active_hosts: u32,
+    pub switchhosts_available: bool,
+    pub took_over_switchhosts: bool,
+    pub hosts_direct: bool,
+}
+
+/// 表格视图的一行：`note` 不为空时是注释 / 空行，原样保留
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsRowInfo {
+    pub enabled: bool,
+    pub ip: String,
+    pub hosts: Vec<String>,
+    pub comment: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HostsIssueKind {
+    BadIp,
+    NoHost,
+    BadHost,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsIssue {
+    pub line: u32,
+    pub kind: HostsIssueKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HostsParsed {
+    pub rows: Vec<HostsRowInfo>,
+    pub issues: Vec<HostsIssue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ProxyBypassInfo {
+    pub defaults: Vec<String>,
+    pub custom: Vec<String>,
+    pub include_defaults: bool,
+    pub hosts_direct: bool,
+    pub hosts: Vec<String>,
+    pub effective: Vec<String>,
+    pub guard: bool,
+    pub guard_secs: u32,
+}
+
+fn bypass_out(b: core::BypassInfo) -> ProxyBypassInfo {
+    ProxyBypassInfo {
+        defaults: b.defaults,
+        custom: b.custom,
+        include_defaults: b.include_defaults,
+        hosts_direct: b.hosts_direct,
+        hosts: b.hosts,
+        effective: b.effective,
+        guard: b.guard,
+        guard_secs: b.guard_secs,
+    }
+}
+
+fn hosts_state_out(s: core::HostsState) -> HostsStateInfo {
+    HostsStateInfo {
+        profiles: s
+            .profiles
+            .into_iter()
+            .map(|p| HostsProfileInfo { id: p.id, name: p.name, enabled: p.enabled, content: p.content })
+            .collect(),
+        system: s.system,
+        applied_at: s.applied_at,
+        pending: s.pending,
+        conflicts: s
+            .conflicts
+            .into_iter()
+            .map(|c| HostsConflictInfo {
+                host: c.host,
+                targets: c.targets.into_iter().map(|(profile, ip)| HostsTarget { profile, ip }).collect(),
+            })
+            .collect(),
+        active_hosts: s.active_hosts,
+        switchhosts_available: s.switchhosts_available,
+        took_over_switchhosts: s.took_over_switchhosts,
+        hosts_direct: s.hosts_direct,
+    }
+}
+
+/// 文本 → 表格行（纯计算，可在主线程调用）。
+#[uniffi::export]
+pub fn hosts_parse(text: String) -> HostsParsed {
+    use core::hosts::{HostsRow, IssueKind};
+    let (rows, issues) = core::hosts::parse(&text);
+    HostsParsed {
+        rows: rows
+            .into_iter()
+            .map(|r| match r {
+                HostsRow::Entry { enabled, ip, hosts, comment } => HostsRowInfo { enabled, ip, hosts, comment, note: None },
+                HostsRow::Note(n) => HostsRowInfo { enabled: false, ip: String::new(), hosts: vec![], comment: String::new(), note: Some(n) },
+            })
+            .collect(),
+        issues: issues
+            .into_iter()
+            .map(|i| HostsIssue {
+                line: i.line,
+                kind: match i.kind {
+                    IssueKind::BadIp => HostsIssueKind::BadIp,
+                    IssueKind::NoHost => HostsIssueKind::NoHost,
+                    IssueKind::BadHost => HostsIssueKind::BadHost,
+                },
+            })
+            .collect(),
+    }
+}
+
+/// 表格行 → 文本（纯计算）。
+#[uniffi::export]
+pub fn hosts_render(rows: Vec<HostsRowInfo>) -> String {
+    use core::hosts::HostsRow;
+    let rows: Vec<HostsRow> = rows
+        .into_iter()
+        .map(|r| match r.note {
+            Some(n) => HostsRow::Note(n),
+            None => HostsRow::Entry { enabled: r.enabled, ip: r.ip, hosts: r.hosts, comment: r.comment },
+        })
+        .collect();
+    core::hosts::render(&rows)
+}
+
+/// 校验一条系统代理排除项，返回规范化后的写法（纯计算）。
+#[uniffi::export]
+pub fn check_bypass_entry(entry: String) -> R<String> {
+    Ok(core::check_bypass(&entry)?)
+}
+
 #[derive(uniffi::Object)]
 pub struct CaralEngine {
     engine: Arc<core::Engine>,
@@ -588,6 +750,11 @@ impl CaralEngine {
     /// 测试访问网站，返回毫秒数（已连接时经代理）。
     pub fn test_site(&self, url: String) -> R<u32> {
         Ok(self.engine.test_site(&url)?)
+    }
+
+    /// 网站图标（图片原始字节，本地缓存 7 天）。
+    pub fn site_icon(&self, url: String) -> R<Vec<u8>> {
+        Ok(self.engine.site_icon(&url)?)
     }
 
     /// 出口 IP 的归属信息（已连接时经代理查询）。
@@ -741,6 +908,53 @@ impl CaralEngine {
     /// 清空兜底域名记录（同时删除本地保存的文件）。
     pub fn clear_fallback_domains(&self) -> R<()> {
         Ok(self.engine.clear_fallback_domains()?)
+    }
+
+    // ---------- hosts ----------
+
+    pub fn hosts_state(&self) -> HostsStateInfo {
+        hosts_state_out(self.engine.hosts_state())
+    }
+
+    /// 新建（id 为 nil）或保存方案，并写入系统 hosts。写入失败时方案仍已保存。返回方案 ID。
+    pub fn hosts_save(&self, id: Option<String>, name: String, content: String) -> R<String> {
+        Ok(self.engine.hosts_save(id, &name, &content)?)
+    }
+
+    pub fn hosts_set_enabled(&self, id: String, enabled: bool) -> R<()> {
+        Ok(self.engine.hosts_set_enabled(&id, enabled)?)
+    }
+
+    pub fn hosts_remove(&self, id: String) -> R<()> {
+        Ok(self.engine.hosts_remove(&id)?)
+    }
+
+    pub fn hosts_move(&self, id: String, to: u32) -> R<()> {
+        Ok(self.engine.hosts_move(&id, to as usize)?)
+    }
+
+    /// 导入 SwitchHosts 的方案并接管它写入的内容，返回导入数量。
+    pub fn hosts_import_switchhosts(&self) -> R<u32> {
+        Ok(self.engine.hosts_import_switchhosts()?)
+    }
+
+    /// 重新写入系统 hosts。
+    pub fn hosts_apply(&self) -> R<()> {
+        Ok(self.engine.hosts_apply()?)
+    }
+
+    // ---------- 系统代理排除 ----------
+
+    pub fn proxy_bypass(&self) -> ProxyBypassInfo {
+        bypass_out(self.engine.proxy_bypass())
+    }
+
+    pub fn set_proxy_bypass(&self, custom: Vec<String>, include_defaults: bool, hosts_direct: bool) -> R<ProxyBypassInfo> {
+        Ok(bypass_out(self.engine.set_proxy_bypass(custom, include_defaults, hosts_direct)?))
+    }
+
+    pub fn set_proxy_guard(&self, on: bool, secs: u32) -> R<ProxyBypassInfo> {
+        Ok(bypass_out(self.engine.set_proxy_guard(on, secs)?))
     }
 
     // ---------- 局域网同步 ----------
