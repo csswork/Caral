@@ -211,6 +211,11 @@ impl ConnStore {
     }
 
     /// 全部记录，最新的在前。
+    /// 活动连接数。
+    pub fn live_count(&self) -> usize {
+        self.live.len()
+    }
+
     pub fn list(&self) -> Vec<Conn> {
         let mut all: Vec<Conn> = self.live.values().cloned().collect();
         all.extend(self.pending.iter().map(|(_, c)| c.clone()));

@@ -14,7 +14,7 @@ enum IconName: String, CaseIterable {
     case terminal, folder, hash, wifi, bolt
     case shield, shieldCheck, key, trash, lock
     case menubar, window, sun, moon, contrast, plus, activity, signal
-    case listRows, grid, filter, sparkles
+    case listRows, grid, filter, sparkles, eye, eyeOff
 }
 
 private struct IconPart {
@@ -119,6 +119,13 @@ private enum IconCatalog {
         case .trash:
             [IconPart("M4.5 7h15"), IconPart("M9.5 7V5.25c0-.97.78-1.75 1.75-1.75h1.5c.97 0 1.75.78 1.75 1.75V7"),
              IconPart("M6.5 7l.8 11.15A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.85L17.5 7"), IconPart("M10 11v5"), IconPart("M14 11v5")]
+        case .eye:
+            [IconPart("M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12z"), circle(12, 12, 3)]
+        case .eyeOff:
+            [IconPart("M9.9 6.05A9.6 9.6 0 0 1 12 5.75c6 0 9.25 6.25 9.25 6.25a16 16 0 0 1-2.6 3.35"),
+             IconPart("M14.1 14.2A3 3 0 0 1 9.8 9.9"),
+             IconPart("M6.6 7.6C4.15 9.3 2.75 12 2.75 12S6 18.25 12 18.25c1.95 0 3.6-.65 4.95-1.55"),
+             IconPart("M3.5 3.5l17 17")]
         case .lock:
             [IconPart("M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5"), rrect(4.5, 10.5, 15, 10, 2.5), IconPart("M12 14.5v2")]
         case .menubar:

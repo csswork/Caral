@@ -44,6 +44,13 @@ enum NodeFlag {
         return nil
     }
 
+    /// 两位国家代码 → 国旗 emoji（用于出口 IP 的国家）；识别不出或不宜显示时为 nil。
+    static func flag(countryCode code: String) -> String? {
+        guard code.count == 2, code.allSatisfy({ $0.isLetter && $0.isASCII }) else { return nil }
+        if code.uppercased() == "TW", hidesTaiwanFlag { return nil }
+        return emoji(code)
+    }
+
     private static func emoji(_ code: String) -> String {
         var v = String.UnicodeScalarView()
         for c in code.uppercased().unicodeScalars {

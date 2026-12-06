@@ -57,6 +57,8 @@ enum Theme {
     static let mintSoft = Color.adaptive(0x2DBE8A, 0x6EE7B7, lightAlpha: 0.13, darkAlpha: 0.12)
     static let amber = Color.adaptive(0xA8531A, 0xFFB38A)
     static let amberSoft = Color.adaptive(0xF08A4B, 0xFFB38A, lightAlpha: 0.14, darkAlpha: 0.12)
+    /// 曲线、图例等需要更鲜明的琥珀色
+    static let amberFill = Color.adaptive(0xF08A4B, 0xFFB38A)
     static let red = Color.adaptive(0xC0344C, 0xFF8597)
     static let redSoft = Color.adaptive(0xE5486A, 0xFF8597, lightAlpha: 0.12, darkAlpha: 0.13)
     static let blue = Color.adaptive(0x2F6FD6, 0x7CB7FF)
@@ -243,6 +245,12 @@ enum Fmt {
         if v >= 1_073_741_824 { return String(format: "%.1f GB", v / 1_073_741_824) }
         if v >= 1_048_576 { return String(format: "%.1f MB", v / 1_048_576) }
         return String(format: "%.0f KB", v / 1024)
+    }
+
+    /// 时钟格式时长：12:05、3:04:08（小时可以超过 24）
+    static func clock(_ s: UInt64) -> String {
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 
     static func uptime(_ s: UInt64) -> String {

@@ -36,6 +36,7 @@ enum Snapshot {
         }
         await captureAi(into: dir)
         await captureLan(into: dir)
+        await captureHome(into: dir)
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
         model.tab = .home
@@ -109,6 +110,32 @@ enum Snapshot {
         await captureBatch(into: dir)
         model.aiVerdict = nil
         model.aiConfig = saved
+    }
+
+    /// 完整首页（窗口装不下，离屏渲染整页）。
+    private static func captureHome(into dir: String) async {
+        let model = AppModel.shared
+        model.tab = .home
+        try? await Task.sleep(for: .seconds(1))
+        model.testAllSites()
+        try? await Task.sleep(for: .seconds(6))
+        for (appearance, lang) in [(AppearancePref.light, "zh-Hans"), (.dark, "zh-Hans"), (.light, "en")] {
+            model.appearance = appearance
+            Localizer.shared.preference = lang
+            let host = NSHostingView(rootView: HomeView()
+                .frame(width: 1040)
+                .padding(Space.xxl)
+                .background(Theme.bg)
+                .environment(AppModel.shared)
+                .environment(Localizer.shared))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.appearance = appearance.nsAppearance
+            w.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .seconds(1))
+            write(host, to: url(dir, "\(appearance.rawValue)-\(lang)-home-full"))
+        }
     }
 
     /// 局域网同步区块：内存里的示例状态（配对码、已配对 / 不在线 / 出错 / 附近的设备），不启动服务、不写钥匙串。

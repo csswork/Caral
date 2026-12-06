@@ -1,4 +1,5 @@
 import CaralCore
+import Charts
 import SwiftUI
 
 struct HomeView: View {
@@ -9,71 +10,105 @@ struct HomeView: View {
             PageHeader(title: model.connected ? L("home.connected") : L("home.disconnected"), subtitle: subtitle) {
                 if let p = model.currentProfile {
                     Button { model.tab = .subscriptions } label: {
-                        IconLabel(icon: .layers, text: p.name)
+                        IconLabel(icon: .layers, text: subscriptionText(p))
                     }
                     .buttonStyle(SecondaryButtonStyle())
+                    .help(L("home.open_subscriptions"))
                 }
             }
-            .padding(.bottom, Space.m)
+            .padding(.bottom, Space.s)
 
-            // 主控区：连接按钮 + 模式 + 接管方式
-            Card(padding: 24) {
-                HStack(spacing: Space.xxxl) {
-                    PowerButton()
-                    VStack(alignment: .leading, spacing: Space.xxl) {
-                        control(L("home.mode"), hint: modeHint) {
-                            Segmented(
-                                items: [
-                                    .init(value: ProxyMode.rule, title: L("mode.rule"), icon: .split),
-                                    .init(value: .global, title: L("mode.global"), icon: .globe),
-                                    .init(value: .direct, title: L("mode.direct"), icon: .arrowRight),
-                                ],
-                                selection: model.mode
-                            ) { model.setMode($0) }
-                        }
-                        control(L("home.takeover"), hint: takeHint) {
-                            Segmented(
-                                items: [
-                                    .init(value: TakeOver.systemProxy, title: L("take.system"), icon: .monitor),
-                                    .init(value: .tun, title: L("take.tun"), icon: .route),
-                                ],
-                                selection: model.takeOver == .portOnly ? nil : model.takeOver
-                            ) { model.setTakeOver($0) }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
+            ControlCard()
+            TrafficCard()
 
-            // 实时数据
             HStack(alignment: .top, spacing: Space.l) {
-                SpeedCard(down: true)
-                SpeedCard(down: false)
-                SessionCard()
+                SiteTestCard()
+                IpInfoCard()
             }
             .fixedSize(horizontal: false, vertical: true)
 
             HStack(alignment: .top, spacing: Space.l) {
-                Button { model.tab = .nodes } label: { NodeSummary() }
-                    .buttonStyle(CardButtonStyle(padding: 18))
-                Button { model.tab = .subscriptions } label: { SubscriptionSummary(profile: model.currentProfile) }
-                    .buttonStyle(CardButtonStyle(padding: 18))
+                CoreInfoCard()
+                SystemInfoCard()
             }
-            .fixedSize(horizontal: false, vertical: true) // 两张卡片等高
+            .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func control(_ title: String, hint: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            SectionLabel(text: title)
-            content()
-            Text(hint).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+        .onAppear {
+            model.refreshLanAddresses()
+            if model.rules.isEmpty, !model.profiles.isEmpty { model.refreshRules() }
         }
+        .onChange(of: model.connected) { if !model.profiles.isEmpty { model.refreshRules() } }
     }
 
     private var subtitle: String {
         guard let s = model.status, s.connected else { return L("home.subtitle_idle") }
         return L("home.subtitle_running", Fmt.uptime(s.uptimeSecs))
+    }
+
+    /// 订阅名 + 剩余流量
+    private func subscriptionText(_ p: ProfileInfo) -> String {
+        guard p.totalBytes > 0 else { return p.name }
+        return L("home.sub_left", p.name, Fmt.bytes(p.totalBytes - min(p.usedBytes, p.totalBytes)))
+    }
+}
+
+// MARK: - 主控
+
+/// 主控区：连接按钮 | 当前节点与代理地址 | 代理模式、接管方式。说明文字收进悬停提示，保持一行高度。
+private struct ControlCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Card(padding: Space.xl) {
+            HStack(spacing: Space.xxl) {
+                PowerButton(diameter: 104, showsLabel: false)
+
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text(L("home.current_node")).font(Theme.label).tracking(0.6).foregroundStyle(Theme.text3)
+                    Button { model.tab = .nodes } label: { NodeLine() }
+                        .buttonStyle(.plain)
+                        .pointer()
+                        .help(L("home.open_nodes"))
+                    HStack(spacing: Space.s) {
+                        Icon(.hash, size: IconSize.s).foregroundStyle(Theme.text3)
+                        Text("127.0.0.1:\(String(model.settings?.mixedPort ?? 7890))")
+                            .font(.system(size: FontSize.footnote, design: .monospaced))
+                            .foregroundStyle(Theme.text2)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.l) {
+                    GridRow {
+                        Text(L("home.mode")).font(Theme.label).tracking(0.6).foregroundStyle(Theme.text3)
+                        Segmented(
+                            items: [
+                                .init(value: ProxyMode.rule, title: L("mode.rule"), icon: .split),
+                                .init(value: .global, title: L("mode.global"), icon: .globe),
+                                .init(value: .direct, title: L("mode.direct"), icon: .arrowRight),
+                            ],
+                            selection: model.mode,
+                            compact: true
+                        ) { model.setMode($0) }
+                        .help(modeHint)
+                    }
+                    GridRow {
+                        Text(L("home.takeover")).font(Theme.label).tracking(0.6).foregroundStyle(Theme.text3)
+                        Segmented(
+                            items: [
+                                .init(value: TakeOver.systemProxy, title: L("take.system"), icon: .monitor),
+                                .init(value: .tun, title: L("take.tun"), icon: .route),
+                            ],
+                            selection: model.takeOver == .portOnly ? nil : model.takeOver,
+                            compact: true
+                        ) { model.setTakeOver($0) }
+                        .help(takeHint)
+                    }
+                }
+                .fixedSize()
+            }
+        }
     }
 
     private var modeHint: String {
@@ -93,22 +128,47 @@ struct HomeView: View {
     }
 }
 
+/// 当前节点：国旗 + 名称 + 延迟 + 所在分组。
+private struct NodeLine: View {
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
+
+    var body: some View {
+        let name = model.mainGroup?.now
+        HStack(spacing: Space.m) {
+            if let n = name, let f = NodeFlag.flag(for: n) { Text(f).font(.system(size: FontSize.title3)) }
+            Text(name.map(NodeFlag.displayName) ?? "—")
+                .font(.system(size: FontSize.title3, weight: .semibold))
+                .tracking(-0.2)
+                .lineLimit(1)
+            if name != nil { DelayBadge(ms: model.currentNode?.delayMs) }
+            if let g = model.mainGroup { Tag(text: g.name) }
+            Icon(.chevronRight, size: IconSize.s).foregroundStyle(hovering ? Theme.text : Theme.text3)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
 /// 大号连接按钮：未连接为墨色圆盘，连接后变为薰衣草紫实心并带呼吸光环。
 struct PowerButton: View {
     @Environment(AppModel.self) private var model
+    var diameter: CGFloat = 168
+    /// 圆盘内是否显示「点击连接」等文字（小尺寸时只留图标）
+    var showsLabel = true
     @State private var hovering = false
     @State private var pulse = false
 
     var body: some View {
         let on = model.connected
+        let ring = diameter >= 140 ? Space.l : Space.m
         Button { model.toggleConnect() } label: {
             ZStack {
-                // 外圈轨道
                 Circle().strokeBorder(on ? Theme.accentLine : Theme.stroke, lineWidth: 1)
                 if on {
                     Circle()
                         .stroke(Theme.accent.opacity(0.45), lineWidth: 1.5)
-                        .padding(Space.l)
+                        .padding(ring)
                         .scaleEffect(pulse ? 1.16 : 1)
                         .opacity(pulse ? 0 : 1)
                         .animation(.easeOut(duration: 2.2).repeatForever(autoreverses: false), value: pulse)
@@ -118,21 +178,23 @@ struct PowerButton: View {
                         ? AnyShapeStyle(LinearGradient(colors: [Theme.accentTop, Theme.accent], startPoint: .top, endPoint: .bottom))
                         : AnyShapeStyle(Theme.inset))
                     .overlay(Circle().strokeBorder(on ? Color.white.opacity(0.35) : Theme.strokeStrong, lineWidth: 1))
-                    .padding(Space.l)
-                    .shadow(color: on ? Theme.accent.opacity(0.4) : .clear, radius: hovering ? 26 : 18, y: 4)
+                    .padding(ring)
+                    .shadow(color: on ? Theme.accent.opacity(0.4) : .clear, radius: hovering ? 20 : 14, y: 4)
                 VStack(spacing: Space.m) {
                     if model.busy {
-                        ProgressView().controlSize(.regular).tint(on ? Theme.onAccent : Theme.text2)
+                        ProgressView().controlSize(diameter >= 140 ? .regular : .small).tint(on ? Theme.onAccent : Theme.text2)
                     } else {
-                        Icon(.power, size: IconSize.hero, weight: IconWeight.bold)
+                        Icon(.power, size: diameter >= 140 ? IconSize.hero : IconSize.xl + 4, weight: IconWeight.bold)
                             .foregroundStyle(on ? Theme.onAccent : Theme.text2)
                     }
-                    Text(model.busy ? (on ? L("home.disconnecting") : L("home.connecting")) : (on ? L("home.tap_disconnect") : L("home.tap_connect")))
-                        .font(.system(size: FontSize.footnote, weight: .semibold))
-                        .foregroundStyle(on ? Theme.onAccent.opacity(0.85) : Theme.text2)
+                    if showsLabel {
+                        Text(actionText)
+                            .font(.system(size: FontSize.footnote, weight: .semibold))
+                            .foregroundStyle(on ? Theme.onAccent.opacity(0.85) : Theme.text2)
+                    }
                 }
             }
-            .frame(width: 168, height: 168)
+            .frame(width: diameter, height: diameter)
             .scaleEffect(hovering ? 1.02 : 1)
             .contentShape(Circle())
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hovering)
@@ -143,78 +205,449 @@ struct PowerButton: View {
         .pointer()
         .disabled(model.busy)
         .onAppear { pulse = true }
-        .accessibilityLabel(on ? L("home.tap_disconnect") : L("home.tap_connect"))
+        .help(actionText)
+        .accessibilityLabel(actionText)
     }
-}
 
-/// 实时速度卡片：大号速度 + 最近 60 秒曲线。
-private struct SpeedCard: View {
-    @Environment(AppModel.self) private var model
-    let down: Bool
-
-    var body: some View {
+    private var actionText: String {
         let on = model.connected
-        let speed = down ? model.traffic.down : model.traffic.up
-        let parts = Fmt.speedParts(speed)
-        let tint = down ? Theme.accent : Theme.amber
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: Space.l) {
-                CardHeader(icon: down ? .arrowDown : .arrowUp, title: down ? L("home.download") : L("home.upload"), tint: down ? Theme.accentText : Theme.amber) {
-                    Tag(text: L("home.traffic_hint"))
-                }
-                BigValue(value: on ? parts.0 : "—", unit: on ? parts.1 : nil)
-                Sparkline(
-                    values: model.history.map { down ? $0.down : $0.up },
-                    color: on ? tint : Theme.strokeStrong,
-                    maxValue: on ? max(1024 * 16, peak * 1.2) : 1
-                )
-                .frame(height: 40)
-                .animation(.easeOut(duration: 0.4), value: model.history.last?.id)
-                MetaLine(items: [L(down ? "home.total_down" : "home.total_up", Fmt.bytes(down ? model.traffic.totalDown : model.traffic.totalUp))])
-            }
-        }
+        if model.busy { return on ? L("home.disconnecting") : L("home.connecting") }
+        return on ? L("home.tap_disconnect") : L("home.tap_connect")
     }
-
-    /// 上下行共用一个刻度，便于对比。
-    private var peak: Double { model.history.map { max($0.up, $0.down) }.max() ?? 0 }
 }
 
-/// 本次会话：合计流量、运行时长、代理入口。
-private struct SessionCard: View {
+// MARK: - 流量统计
+
+private struct TrafficCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let total = Fmt.bytesParts(model.traffic.totalDown + model.traffic.totalUp)
-        let port = model.settings?.mixedPort ?? 7890
-        Card(padding: 18) {
+        let t = model.traffic
+        let on = model.connected
+        Card(padding: Space.xl) {
             VStack(alignment: .leading, spacing: Space.l) {
-                CardHeader(icon: .activity, title: L("home.session_total")) {
-                    if model.connected { Tag(text: Fmt.uptime(model.status?.uptimeSecs ?? 0)) }
+                CardHeader(icon: .activity, title: L("home.traffic")) {
+                    Legend(color: Theme.accent, text: L("home.download"))
+                    Legend(color: Theme.amberFill, text: L("home.upload"))
+                    Tag(text: L("home.traffic_range", trafficHistorySeconds / 60))
                 }
-                BigValue(value: total.0, unit: total.1)
-                VStack(alignment: .leading, spacing: Space.m) {
-                    infoRow(.split, modeName)
-                    infoRow(.hash, "127.0.0.1:\(port)")
+                TrafficChart(samples: model.history, active: on)
+                    .frame(height: 132)
+
+                Grid(horizontalSpacing: Space.m, verticalSpacing: Space.m) {
+                    GridRow {
+                        StatTile(icon: .arrowDown, tint: Theme.accentText, soft: Theme.accentSoft, label: L("home.down_speed"), parts: on ? Fmt.speedParts(t.down) : ("—", ""))
+                        StatTile(icon: .arrowUp, tint: Theme.amber, soft: Theme.amberSoft, label: L("home.up_speed"), parts: on ? Fmt.speedParts(t.up) : ("—", ""))
+                        StatTile(icon: .link, tint: Theme.mint, soft: Theme.mintSoft, label: L("home.active_conns"), parts: (on ? "\(t.activeConnections)" : "—", ""))
+                    }
+                    GridRow {
+                        StatTile(icon: .download, tint: Theme.accentText, soft: Theme.accentSoft, label: L("home.down_total"), parts: Fmt.bytesParts(t.totalDown))
+                        StatTile(icon: .arrowUp, tint: Theme.amber, soft: Theme.amberSoft, label: L("home.up_total"), parts: Fmt.bytesParts(t.totalUp))
+                        StatTile(icon: .chip, tint: Theme.blue, soft: Theme.blue.opacity(0.12), label: L("home.core_memory"), parts: on && t.memory > 0 ? Fmt.bytesParts(t.memory) : ("—", ""))
+                    }
                 }
-                .frame(height: 40, alignment: .center)
-                MetaLine(items: [takeName])
+            }
+        }
+    }
+}
+
+private struct Legend: View {
+    let color: Color
+    let text: String
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 10, height: 3)
+            Text(text).font(.system(size: FontSize.caption, weight: .medium)).foregroundStyle(Theme.text2)
+        }
+        .padding(.trailing, Space.s)
+    }
+}
+
+/// 上下行曲线，共用一个刻度。
+private struct TrafficChart: View {
+    let samples: [TrafficSample]
+    let active: Bool
+
+    var body: some View {
+        let peak = max(16 * 1024, samples.map { max($0.up, $0.down) }.max() ?? 0) * 1.15
+        Chart {
+            ForEach(samples) { s in
+                AreaMark(x: .value("t", s.time), y: .value("v", s.down), series: .value("k", "down"))
+                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.28), Theme.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
+                LineMark(x: .value("t", s.time), y: .value("v", s.down), series: .value("k", "down"))
+                    .foregroundStyle(active ? Theme.accent : Theme.strokeStrong)
+                    .lineStyle(StrokeStyle(lineWidth: 1.6))
+                    .interpolationMethod(.monotone)
+                LineMark(x: .value("t", s.time), y: .value("v", s.up), series: .value("k", "up"))
+                    .foregroundStyle(active ? Theme.amberFill : Theme.strokeStrong)
+                    .lineStyle(StrokeStyle(lineWidth: 1.4))
+                    .interpolationMethod(.monotone)
+            }
+        }
+        .chartYScale(domain: 0 ... peak)
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3])).foregroundStyle(Theme.stroke)
+                AxisValueLabel {
+                    if let d = v.as(Double.self) {
+                        Text(d <= 0 ? "0" : Fmt.speed(UInt64(d)))
+                            .font(.system(size: FontSize.caption).monospacedDigit())
+                            .foregroundStyle(Theme.text3)
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .minute)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3])).foregroundStyle(Theme.stroke)
+                AxisValueLabel(format: .dateTime.hour().minute())
+                    .font(.system(size: FontSize.caption).monospacedDigit())
+                    .foregroundStyle(Theme.text3)
+            }
+        }
+        .animation(.easeOut(duration: 0.3), value: samples.last?.id)
+    }
+}
+
+/// 数据小格：图标 + 名称 + 数值。
+private struct StatTile: View {
+    let icon: IconName
+    let tint: Color
+    let soft: Color
+    let label: String
+    let parts: (String, String)
+
+    var body: some View {
+        HStack(spacing: Space.l) {
+            Icon(icon, size: IconSize.m)
+                .foregroundStyle(tint)
+                .frame(width: 32, height: 32)
+                .background(soft, in: Circle())
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(label).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                    Text(parts.0)
+                        .font(.system(size: FontSize.callout + 3, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                    if !parts.1.isEmpty {
+                        Text(parts.1).font(.system(size: FontSize.footnote, weight: .medium)).foregroundStyle(Theme.text3)
+                    }
+                }
+                .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.vertical, Space.m)
+        .frame(maxWidth: .infinity)
+        .background(Theme.inset.opacity(0.55), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+// MARK: - 网站测试
+
+private struct SiteTestCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var adding = false
+    @State private var newName = ""
+    @State private var newURL = ""
+
+    private let columns = [GridItem(.adaptive(minimum: 92), spacing: Space.m)]
+
+    var body: some View {
+        Card(padding: Space.xl) {
+            VStack(alignment: .leading, spacing: Space.l) {
+                CardHeader(icon: .bolt, title: L("home.site_test")) {
+                    Button { model.testAllSites() } label: { Icon(.refresh, size: IconSize.m) }
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                        .help(L("home.site_test_all"))
+                        .accessibilityLabel(L("home.site_test_all"))
+                    Button { adding.toggle() } label: { Icon(.plus, size: IconSize.m) }
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                        .help(L("home.site_add"))
+                        .accessibilityLabel(L("home.site_add"))
+                        .popover(isPresented: $adding, arrowEdge: .bottom) { addForm }
+                }
+                if model.testSites.isEmpty {
+                    Text(L("home.site_empty")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                } else {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: Space.m) {
+                        ForEach(model.testSites, id: \.self) { s in SiteTile(site: s) }
+                    }
+                }
+                Spacer(minLength: 0)
+                Text(model.connected ? L("home.site_hint_proxy") : L("home.site_hint_direct"))
+                    .font(.system(size: FontSize.caption))
+                    .foregroundStyle(Theme.text3)
             }
         }
     }
 
-    private func infoRow(_ icon: IconName, _ text: String) -> some View {
-        HStack(spacing: Space.m) {
-            Icon(icon, size: IconSize.s).foregroundStyle(Theme.text3)
-            Text(text).font(.system(size: FontSize.footnote, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+    private var addForm: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text(L("home.site_add")).font(.system(size: FontSize.body, weight: .semibold))
+            FieldBox(height: ControlHeight.regular) { TextField(L("home.site_name"), text: $newName) }
+            FieldBox(height: ControlHeight.regular) {
+                TextField("https://example.com", text: $newURL).onSubmit(add)
+            }
+            HStack {
+                Spacer()
+                Button(L("common.cancel")) { adding = false }.buttonStyle(SecondaryButtonStyle())
+                Button(L("common.add")) { add() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(newURL.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(Space.l)
+        .frame(width: 280)
+    }
+
+    private func add() {
+        model.addTestSite(name: newName, url: newURL)
+        newName = ""
+        newURL = ""
+        adding = false
+    }
+}
+
+private struct SiteTile: View {
+    @Environment(AppModel.self) private var model
+    let site: TestSite
+    @State private var hovering = false
+
+    var body: some View {
+        let r = model.siteResults[site.url]
+        Button { model.testSite(site) } label: {
+            VStack(spacing: Space.s) {
+                Text(String(site.name.prefix(1)).uppercased())
+                    .font(.system(size: FontSize.callout, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.accentText)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                Text(site.name)
+                    .font(.system(size: FontSize.footnote, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                result(r).frame(height: ControlHeight.tag)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Space.l)
+            .padding(.horizontal, Space.s)
+            .background(hovering ? Theme.inset : Theme.inset.opacity(0.55), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointer()
+        .help(helpText(r))
+        .contextMenu {
+            Button(L("home.site_test_one")) { model.testSite(site) }
+            Button(L("common.delete"), role: .destructive) { model.removeTestSite(site) }
         }
     }
 
-    private var modeName: String {
-        switch model.mode {
-        case .rule: L("mode.rule")
-        case .global: L("mode.global")
-        case .direct: L("mode.direct")
+    @ViewBuilder private func result(_ r: SiteResult?) -> some View {
+        switch r {
+        case .testing?: ProgressView().controlSize(.mini)
+        case let .ok(ms)?: DelayBadge(ms: ms)
+        case .failed?: Tag(text: L("home.site_failed"), tint: Theme.red, background: Theme.redSoft)
+        case nil: Text(L("home.site_test_one")).font(.system(size: FontSize.caption, weight: .medium)).foregroundStyle(Theme.accentText)
         }
+    }
+
+    private func helpText(_ r: SiteResult?) -> String {
+        if case let .failed(e)? = r { return "\(site.url)\n\(e)" }
+        return site.url
+    }
+}
+
+// MARK: - IP 信息
+
+private struct IpInfoCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var revealed = false
+
+    /// 自动刷新间隔（仅在首页可见时）
+    private let interval: Duration = .seconds(300)
+
+    var body: some View {
+        Card(padding: Space.xl) {
+            VStack(alignment: .leading, spacing: Space.l) {
+                CardHeader(icon: .globe, title: L("home.ip_title")) {
+                    if model.ipLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button { model.refreshIpInfo() } label: { Icon(.refresh, size: IconSize.m) }
+                            .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                            .help(L("home.ip_refresh"))
+                            .accessibilityLabel(L("home.ip_refresh"))
+                    }
+                }
+                if let i = model.ipInfo {
+                    HStack(spacing: Space.m) {
+                        if let f = NodeFlag.flag(countryCode: i.countryCode) { Text(f).font(.system(size: 22)) }
+                        Text(i.country.isEmpty ? "—" : i.country).font(.system(size: FontSize.callout + 1, weight: .semibold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(revealed ? i.ip : String(repeating: "•", count: 10))
+                            .font(.system(size: FontSize.body, design: .monospaced))
+                            .foregroundStyle(Theme.text2)
+                            .textSelection(.enabled)
+                            .lineLimit(1)
+                        Button { revealed.toggle() } label: { Icon(revealed ? .eyeOff : .eye, size: IconSize.m) }
+                            .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                            .help(revealed ? L("home.ip_hide") : L("home.ip_show"))
+                            .accessibilityLabel(revealed ? L("home.ip_hide") : L("home.ip_show"))
+                    }
+                    Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.m) {
+                        row(L("home.ip_asn"), i.asn)
+                        row(L("home.ip_isp"), i.isp)
+                        if i.org != i.isp { row(L("home.ip_org"), i.org) }
+                        row(L("home.ip_location"), [i.city, i.region].filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", "))
+                        row(L("home.ip_timezone"), i.timezone)
+                    }
+                    Spacer(minLength: 0)
+                    MetaLine(items: [
+                        L("home.ip_source", i.source),
+                        model.ipUpdatedAt.map { L("home.ip_updated", Fmt.relative(Int64($0.timeIntervalSince1970))) } ?? "",
+                    ])
+                    .font(.system(size: FontSize.caption))
+                } else if let e = model.ipError {
+                    Text(e).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.red).fixedSize(horizontal: false, vertical: true)
+                    Button(L("home.ip_retry")) { model.refreshIpInfo() }.buttonStyle(SecondaryButtonStyle())
+                    Spacer(minLength: 0)
+                } else {
+                    Text(L("home.ip_loading")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        // 连接状态变化时出口会变，立即刷新；之后每 5 分钟刷新一次（离开首页即停止）
+        .task(id: model.connected) {
+            while !Task.isCancelled {
+                model.refreshIpInfo()
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+            Text(value.isEmpty ? "—" : value)
+                .font(.system(size: FontSize.body))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(value)
+        }
+    }
+}
+
+// MARK: - 内核与系统
+
+/// 两列信息表：左侧名称，右侧数值。
+private struct InfoList: View {
+    struct Item: Identifiable {
+        let id = UUID()
+        let label: String
+        let value: AnyView
+    }
+
+    let items: [Item]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                if i > 0 { RowDivider(inset: 0) }
+                HStack(spacing: Space.l) {
+                    Text(item.label).font(.system(size: FontSize.body)).foregroundStyle(Theme.text3).lineLimit(1)
+                    Spacer(minLength: Space.m)
+                    item.value
+                }
+                .frame(minHeight: RowHeight.single)
+            }
+        }
+    }
+}
+
+private func valueText(_ s: String, mono: Bool = false) -> AnyView {
+    AnyView(
+        Text(s)
+            .font(.system(size: FontSize.body, weight: .medium, design: mono ? .monospaced : .default))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+    )
+}
+
+private struct CoreInfoCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let port = model.settings?.mixedPort ?? 7890
+        Card(padding: Space.xl) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                CardHeader(icon: .chip, title: L("home.core_title"))
+                InfoList(items: [
+                    .init(label: L("home.core_version"), value: valueText(coreVersion)),
+                    .init(label: L("home.local_proxy"), value: valueText("127.0.0.1:\(port)", mono: true)),
+                    .init(label: L("home.lan_proxy"), value: lanValue(port)),
+                    .init(label: L("home.uptime"), value: valueText(model.connected ? Fmt.clock(model.status?.uptimeSecs ?? 0) : "—", mono: true)),
+                    .init(label: L("home.rule_count"), value: valueText(ruleCount)),
+                ])
+            }
+        }
+    }
+
+    private var coreVersion: String {
+        guard let v = model.status?.coreVersion, !v.isEmpty else { return L("settings.core_idle") }
+        return "mihomo \(v)"
+    }
+
+    private var ruleCount: String {
+        let custom = model.customRules.rules.filter(\.enabled).count
+        guard !model.rules.isEmpty else { return "—" }
+        return custom > 0 ? L("home.rule_count_value", model.rules.count, custom) : "\(model.rules.count)"
+    }
+
+    /// 允许局域网连接时列出本机地址，供手机等设备填写；未开启时给出入口。
+    private func lanValue(_ port: UInt16) -> AnyView {
+        guard model.settings?.allowLan == true else {
+            return AnyView(Button(L("home.lan_proxy_off")) { model.tab = .settings }.buttonStyle(LinkButtonStyle()))
+        }
+        guard !model.lanAddresses.isEmpty else { return valueText(L("home.lan_proxy_no_ip")) }
+        return valueText(model.lanAddresses.map { "\($0):\(port)" }.joined(separator: ", "), mono: true)
+    }
+}
+
+private struct SystemInfoCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Card(padding: Space.xl) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                CardHeader(icon: .monitor, title: L("home.system_title"))
+                InfoList(items: [
+                    .init(label: L("home.os"), value: valueText(osVersion)),
+                    .init(label: L("settings.launch_at_login"), value: AnyView(
+                        Tag(text: model.launchAtLogin ? L("home.on") : L("home.off"),
+                            tint: model.launchAtLogin ? Theme.mint : Theme.text2,
+                            background: model.launchAtLogin ? Theme.mintSoft : Theme.inset)
+                    )),
+                    .init(label: L("home.takeover"), value: valueText(takeName)),
+                    .init(label: L("lan.section"), value: valueText(lanSync)),
+                    .init(label: L("home.app_version"), value: valueText(appVersion)),
+                ])
+            }
+        }
+        .onAppear { if model.lanInfo == nil { model.refreshLan() } }
+    }
+
+    private var osVersion: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
     }
 
     private var takeName: String {
@@ -224,60 +657,16 @@ private struct SessionCard: View {
         case .portOnly: L("take.port")
         }
     }
-}
 
-private struct NodeSummary: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            CardHeader(icon: .globe, title: L("home.current_node")) {
-                if let g = model.mainGroup { Tag(text: g.name) }
-                Icon(.chevronRight, size: IconSize.m).foregroundStyle(Theme.text3)
-            }
-            Text(model.mainGroup?.now ?? "—")
-                .font(.system(size: FontSize.title3, weight: .semibold))
-                .tracking(-0.2)
-                .lineLimit(1)
-            HStack(spacing: Space.s) {
-                DelayBadge(ms: model.currentNode?.delayMs)
-                if let k = model.currentNode?.kind { Tag(text: Fmt.nodeKind(k)) }
-            }
-            Spacer(minLength: 0)
-            MetaLine(items: [model.mainGroup.map { L("nodes.subtitle", $0.nodes.count) } ?? ""])
-        }
-    }
-}
-
-struct SubscriptionSummary: View {
-    let profile: ProfileInfo?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            CardHeader(icon: .layers, title: profile?.name ?? L("nav.subscriptions")) {
-                if let e = profile?.expireAt { Tag(text: L("subs.days_left", Fmt.daysLeft(e))) }
-                Icon(.chevronRight, size: IconSize.m).foregroundStyle(Theme.text3)
-            }
-            if let p = profile, p.totalBytes > 0 {
-                let left = Fmt.bytesParts(p.totalBytes - min(p.usedBytes, p.totalBytes))
-                HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-                    BigValue(value: left.0, unit: left.1, size: FontSize.displaySmall)
-                    Text(L("subs.left_label")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
-                }
-                UsageBar(fraction: Double(p.usedBytes) / Double(p.totalBytes))
-            } else {
-                Text(profile == nil ? "—" : L("subs.unlimited")).font(.system(size: FontSize.title3, weight: .semibold))
-            }
-            Spacer(minLength: 0)
-            MetaLine(items: meta)
-        }
+    private var lanSync: String {
+        guard let i = model.lanInfo, i.enabled else { return L("home.off") }
+        let paired = i.devices.filter(\.paired).count
+        return paired > 0 ? L("home.lan_sync_paired", paired) : L("home.on")
     }
 
-    private var meta: [String] {
-        guard let p = profile else { return [] }
-        var items: [String] = []
-        if p.totalBytes > 0 { items.append(L("subs.used", Fmt.bytes(p.usedBytes), Fmt.bytes(p.totalBytes))) }
-        if let e = p.expireAt { items.append(L("subs.expires_on", Fmt.date(e))) } else { items.append(L("subs.nodes_forever", p.nodes)) }
-        return items
+    private var appVersion: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        return b.map { "\(v) (\($0))" } ?? v
     }
 }

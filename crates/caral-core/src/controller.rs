@@ -255,6 +255,11 @@ impl Controller {
         })
     }
 
+    /// 订阅内核内存占用（mihomo 每秒推送一行 `{"inuse":…,"oslimit":…}`，单位字节）。
+    pub fn stream_memory(&self, stop: &Arc<AtomicBool>, mut on: impl FnMut(u64)) -> Result<()> {
+        self.stream_json("/memory", stop, |v| on(v["inuse"].as_u64().unwrap_or(0)))
+    }
+
     /// 订阅 info 及以上级别的日志（每行 `{"type":"info","payload":"…"}`）：
     /// 每条连接的命中规则与线路、拨号失败的原因都在里面。
     pub fn stream_logs(

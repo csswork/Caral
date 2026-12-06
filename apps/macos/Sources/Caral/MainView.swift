@@ -104,7 +104,7 @@ private struct SidebarStatus: View {
             }
 
             if on {
-                Sparkline(values: model.history.map(\.down), color: Theme.accent)
+                Sparkline(values: model.history.suffix(60).map(\.down), color: Theme.accent)
                     .frame(height: 22)
                     .transition(.opacity)
             }

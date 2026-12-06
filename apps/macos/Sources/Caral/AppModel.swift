@@ -9,7 +9,30 @@ struct TrafficSample: Identifiable {
     let id: Int
     let up: Double
     let down: Double
+    var time = Date()
 }
+
+/// 首页「网站测试」里的一个网站
+struct TestSite: Codable, Hashable {
+    var name: String
+    var url: String
+
+    static let defaults = [
+        TestSite(name: "Apple", url: "https://www.apple.com"),
+        TestSite(name: "GitHub", url: "https://github.com"),
+        TestSite(name: "Google", url: "https://www.google.com"),
+        TestSite(name: "YouTube", url: "https://www.youtube.com"),
+    ]
+}
+
+enum SiteResult: Equatable {
+    case testing
+    case ok(UInt32)
+    case failed(String)
+}
+
+/// 流量曲线保留的秒数
+let trafficHistorySeconds = 300
 
 /// 界面状态。所有 Rust 调用都放到后台线程，结果回到主线程更新界面。
 @MainActor @Observable
@@ -20,8 +43,28 @@ final class AppModel {
 
     var tab: Tab = .home
     var status: CoreStatus?
-    var traffic = TrafficInfo(up: 0, down: 0, totalUp: 0, totalDown: 0)
-    var history: [TrafficSample] = (0 ..< 60).map { TrafficSample(id: $0, up: 0, down: 0) }
+    var traffic = TrafficInfo(up: 0, down: 0, totalUp: 0, totalDown: 0, memory: 0, activeConnections: 0)
+    var history: [TrafficSample] = {
+        let now = Date()
+        return (0 ..< trafficHistorySeconds).map {
+            TrafficSample(id: $0, up: 0, down: 0, time: now.addingTimeInterval(Double($0 - trafficHistorySeconds)))
+        }
+    }()
+
+    /// 首页：网站测试、出口 IP、局域网地址
+    var testSites: [TestSite] = {
+        guard let d = UserDefaults.standard.data(forKey: "home.sites"),
+              let list = try? JSONDecoder().decode([TestSite].self, from: d) else { return TestSite.defaults }
+        return list
+    }() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(testSites), forKey: "home.sites") }
+    }
+    var siteResults: [String: SiteResult] = [:]
+    var ipInfo: IpInfoRecord?
+    var ipLoading = false
+    var ipError: String?
+    var ipUpdatedAt: Date?
+    var lanAddresses: [String] = []
     var groups: [ProxyGroup] = []
     var selectedGroup: String?
     var profiles: [ProfileInfo] = []
@@ -91,7 +134,7 @@ final class AppModel {
     let engine: CaralEngine?
     private var timer: Timer?
     private var ticking = false
-    private var sampleId = 60
+    private var sampleId = trafficHistorySeconds
 
     private init() {
         appearance = AppearancePref(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
@@ -191,7 +234,7 @@ final class AppModel {
             self.ticking = false
             self.sampleId += 1
             self.history.removeFirst()
-            self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down)))
+            self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down), time: Date()))
             if wasConnected != s.connected { self.refreshGroups() }
             if let c { self.connections = c }
             if let lan { self.applyLan(lan) }
@@ -545,6 +588,66 @@ final class AppModel {
 
     func unpairLan(_ id: String) {
         perform({ try $0.lanUnpair(deviceId: id) }) { self.refreshLan() }
+    }
+
+    // MARK: - 首页
+
+    /// 测试一个网站（已连接时经代理）。
+    func testSite(_ site: TestSite) {
+        guard siteResults[site.url] != .testing, let engine else { return }
+        siteResults[site.url] = .testing
+        let url = site.url
+        Task.detached {
+            let r: SiteResult
+            do { r = .ok(try engine.testSite(url: url)) } catch { r = .failed(await AppModel.shared.describe(error)) }
+            await MainActor.run { AppModel.shared.siteResults[url] = r }
+        }
+    }
+
+    func testAllSites() {
+        testSites.forEach(testSite)
+    }
+
+    func addTestSite(name: String, url: String) {
+        var u = url.trimmingCharacters(in: .whitespaces)
+        if !u.contains("://") { u = "https://" + u }
+        guard let host = URL(string: u)?.host(), !testSites.contains(where: { $0.url == u }) else { return }
+        let n = name.trimmingCharacters(in: .whitespaces)
+        testSites.append(TestSite(name: n.isEmpty ? host : n, url: u))
+    }
+
+    func removeTestSite(_ site: TestSite) {
+        testSites.removeAll { $0 == site }
+        siteResults[site.url] = nil
+    }
+
+    /// 查询出口 IP（已连接时经代理，反映的是实际出口）。
+    func refreshIpInfo() {
+        guard !ipLoading, let engine else { return }
+        ipLoading = true
+        Task.detached {
+            do {
+                let info = try engine.ipInfo()
+                await MainActor.run {
+                    let m = AppModel.shared
+                    m.ipInfo = info
+                    m.ipError = nil
+                    m.ipUpdatedAt = Date()
+                    m.ipLoading = false
+                }
+            } catch {
+                let text = await AppModel.shared.describe(error)
+                await MainActor.run {
+                    let m = AppModel.shared
+                    m.ipError = text
+                    m.ipLoading = false
+                }
+            }
+        }
+    }
+
+    func refreshLanAddresses() {
+        perform({ $0.lanAddresses() }) { self.lanAddresses = $0 }
     }
 
     func refreshFallbackDomains() {

@@ -108,6 +108,10 @@ pub struct Traffic {
     pub down: u64,
     pub total_up: u64,
     pub total_down: u64,
+    /// 内核内存占用（字节），未连接时为 0
+    pub memory: u64,
+    /// 活动连接数
+    pub active_connections: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -197,6 +201,7 @@ struct TrafficState {
     down: AtomicU64,
     total_up: AtomicU64,
     total_down: AtomicU64,
+    memory: AtomicU64,
 }
 
 /// 内核运行方式：普通用户进程（系统代理/仅端口），或由特权助手以 root 运行（虚拟网卡）。
@@ -267,6 +272,10 @@ pub struct Engine {
     lan_op: Mutex<()>,
     rt: tokio::runtime::Runtime,
 }
+
+#[path = "engine_home.rs"]
+mod home;
+pub use home::{IpInfo, lan_addresses};
 
 #[path = "engine_lan.rs"]
 mod lan;
@@ -865,9 +874,11 @@ impl Engine {
 
     fn spawn_traffic(&self, ctl: Controller, stop: Arc<AtomicBool>) {
         let t = self.traffic.clone();
+        let (tctl, tstop) = (ctl.clone(), stop.clone());
         std::thread::Builder::new()
             .name("caral-traffic".into())
             .spawn(move || {
+                let (ctl, stop) = (tctl, tstop);
                 while !stop.load(Ordering::Relaxed) {
                     let _ = ctl.stream_traffic(&stop, |up, down| {
                         t.up.store(up, Ordering::Relaxed);
@@ -881,6 +892,18 @@ impl Engine {
                 t.down.store(0, Ordering::Relaxed);
             })
             .expect("创建流量线程失败");
+
+        let t = self.traffic.clone();
+        std::thread::Builder::new()
+            .name("caral-memory".into())
+            .spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = ctl.stream_memory(&stop, |m| t.memory.store(m, Ordering::Relaxed));
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                t.memory.store(0, Ordering::Relaxed);
+            })
+            .expect("创建内存统计线程失败");
     }
 
     pub fn traffic(&self) -> Traffic {
@@ -890,6 +913,8 @@ impl Engine {
             down: t.down.load(Ordering::Relaxed),
             total_up: t.total_up.load(Ordering::Relaxed),
             total_down: t.total_down.load(Ordering::Relaxed),
+            memory: t.memory.load(Ordering::Relaxed),
+            active_connections: self.conns.lock().unwrap_or_else(|e| e.into_inner()).live_count() as u32,
         }
     }
 

@@ -85,6 +85,14 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     put(&mut out, "mixed-port", opts.mixed_port.into());
     put(&mut out, "allow-lan", opts.allow_lan.into());
     put(&mut out, "bind-address", "*".into());
+    // 允许局域网连接时只接受本机与私有网段的来源：这台电脑直接暴露在公网时，不会变成开放代理
+    if opts.allow_lan {
+        put(
+            &mut out,
+            "lan-allowed-ips",
+            Value::Sequence(LAN_ALLOWED_IPS.iter().map(|&s| s.into()).collect()),
+        );
+    }
     put(&mut out, "mode", mode.into());
     put(&mut out, "log-level", opts.log_level.into());
     put(&mut out, "ipv6", opts.ipv6.into());
@@ -185,6 +193,19 @@ fn ensure_tun_dns(out: &mut Mapping) {
     out.insert("dns".into(), Value::Mapping(dns));
 }
 
+/// 允许连接本地代理端口的来源：回环、私有网段、运营商级 NAT、链路本地与 IPv6 唯一本地地址。
+pub const LAN_ALLOWED_IPS: &[&str] = &[
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "100.64.0.0/10",
+    "169.254.0.0/16",
+    "::1/128",
+    "fc00::/7",
+    "fe80::/10",
+];
+
 /// 由以 root 运行的特权助手调用：对 App 发来的运行配置再做一遍强制约束。
 /// App 进程以普通用户身份运行，它写的配置不能被当作可信——否则普通用户（或冒充 App 的恶意程序）
 /// 就能借 root 内核在任意位置写文件、开放端口。约束内容：
@@ -199,6 +220,7 @@ pub fn harden_for_root(
         "mixed-port",
         "allow-lan",
         "bind-address",
+        "lan-allowed-ips",
         "mode",
         "log-level",
         "ipv6",
@@ -482,6 +504,11 @@ proxies: []
         let (cfg, report) = build_runtime_config(&p, &opts());
         assert_eq!(cfg["mixed-port"], 7890);
         assert_eq!(cfg["allow-lan"], false);
+        assert!(!cfg.contains_key("lan-allowed-ips"));
+        let (lan, _) = build_runtime_config(&p, &RuntimeOptions { allow_lan: true, ..opts() });
+        assert_eq!(lan["allow-lan"], true);
+        assert!(lan["lan-allowed-ips"].as_sequence().unwrap().iter().any(|v| v == "192.168.0.0/16"));
+        assert!(!lan["lan-allowed-ips"].as_sequence().unwrap().iter().any(|v| v == "0.0.0.0/0"));
         assert_eq!(cfg["secret"], "s3cret");
         assert_eq!(cfg["tun"]["enable"], false);
         for k in ["port", "external-controller", "listeners", "external-ui"] {

@@ -68,6 +68,26 @@ pub struct TrafficInfo {
     pub down: u64,
     pub total_up: u64,
     pub total_down: u64,
+    /// 内核内存占用（字节）
+    pub memory: u64,
+    pub active_connections: u32,
+}
+
+/// 出口 IP 信息
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct IpInfoRecord {
+    pub ip: String,
+    pub country: String,
+    pub country_code: String,
+    pub region: String,
+    pub city: String,
+    pub asn: String,
+    pub org: String,
+    pub isp: String,
+    pub timezone: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub source: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -560,7 +580,38 @@ impl CaralEngine {
             down: t.down,
             total_up: t.total_up,
             total_down: t.total_down,
+            memory: t.memory,
+            active_connections: t.active_connections,
         }
+    }
+
+    /// 测试访问网站，返回毫秒数（已连接时经代理）。
+    pub fn test_site(&self, url: String) -> R<u32> {
+        Ok(self.engine.test_site(&url)?)
+    }
+
+    /// 出口 IP 的归属信息（已连接时经代理查询）。
+    pub fn ip_info(&self) -> R<IpInfoRecord> {
+        let i = self.engine.ip_info()?;
+        Ok(IpInfoRecord {
+            ip: i.ip,
+            country: i.country,
+            country_code: i.country_code,
+            region: i.region,
+            city: i.city,
+            asn: i.asn,
+            org: i.org,
+            isp: i.isp,
+            timezone: i.timezone,
+            latitude: i.latitude,
+            longitude: i.longitude,
+            source: i.source,
+        })
+    }
+
+    /// 本机在局域网中的 IPv4 地址。
+    pub fn lan_addresses(&self) -> Vec<String> {
+        core::lan_addresses()
     }
 
     pub fn connect(&self) -> R<()> {
