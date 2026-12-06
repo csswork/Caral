@@ -24,6 +24,9 @@ cargo test -p caral-core --test e2e -- --ignored --nocapture   # 启动真实内
 scripts/build-macos.sh --run     # 构建并打开 build/Caral.app
 ```
 
+`build-macos.sh` 会优先用钥匙串里名为「Caral Local Signing」的自签名证书签名（也可用 `CARAL_SIGN_IDENTITY` 指定）。
+签名固定后，钥匙串里订阅链接等条目只需「始终允许」一次；用临时签名时每次重新构建都会再次弹出授权框。
+
 调试时可用独立数据目录，避免影响日常使用：
 
 ```bash
