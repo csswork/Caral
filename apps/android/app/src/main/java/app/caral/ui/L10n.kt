@@ -9,8 +9,8 @@ import java.util.Locale
 
 /**
  * 多语言，与 macOS 版 L10n.swift 同一套规则和语言包：
- * - 语言包：assets/i18n/*.json（构建时从 macOS 版复制，两端共用）
- * - 安卓改写：assets/i18n-android/*.json 覆盖少数平台相关的文案（钥匙串、菜单栏等）
+ * - 语言包：assets/i18n 下的 json（构建时从 macOS 版复制，两端共用）
+ * - 安卓改写：assets/i18n-android 下的 json 覆盖少数平台相关的文案（钥匙串、菜单栏等）
  * - 缺失的键依次回退到 English、简体中文，最后显示键名；数量参数为 1 时优先 `<键>#one`
  */
 object Localizer {

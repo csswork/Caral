@@ -28,5 +28,6 @@
  "android.battery_hint": "Exempt Caral from battery optimization so the system doesn't cut it off when the screen is locked",
  "android.battery_open": "Open settings",
  "android.battery_ok": "Exempted",
- "nav.more": "More"
+ "nav.more": "More",
+ "ai.key_saved": "Encrypted on this device (leave empty to keep)"
 }

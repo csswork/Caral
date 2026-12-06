@@ -28,5 +28,6 @@
  "android.battery_hint": "把 Caral 加入电池优化白名单，避免锁屏后被系统断开",
  "android.battery_open": "去设置",
  "android.battery_ok": "已加入白名单",
- "nav.more": "更多"
+ "nav.more": "更多",
+ "ai.key_saved": "已加密保存在本机（留空不修改）"
 }

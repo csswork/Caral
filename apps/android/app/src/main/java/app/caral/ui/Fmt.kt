@@ -91,7 +91,7 @@ object NodeFlag {
 
     fun flag(name: String): String? = leadingFlag(name) ?: countryCode(name)?.let(::emoji)
 
-    fun flag(countryCode: String): String? =
+    fun flagForCountry(countryCode: String): String? =
         if (countryCode.length == 2 && countryCode.all { it in 'A'..'Z' || it in 'a'..'z' }) emoji(countryCode) else null
 
     /** 去掉名称里的旗帜 emoji（旗帜已单独显示）。 */

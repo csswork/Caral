@@ -38,10 +38,12 @@ class CaralApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        app.caral.ui.Localizer.init(this)
+        AppModel.init(this)
         // 上次开着局域网同步时，引擎启动后会自动恢复，这里补上组播锁
         Thread { if (engine.lanInfo().enabled) multicast.acquire() }.start()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_VPN, "连接状态", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_VPN, app.caral.ui.L("home.connected"), NotificationManager.IMPORTANCE_LOW)
         )
     }
 

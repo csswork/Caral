@@ -57,7 +57,9 @@ class CaralVpnService : VpnService() {
             Log.i(TAG, "connected via tun ${p.address}/${p.prefix}, dns ${p.dns}, mtu ${p.mtu}")
         } catch (e: Exception) {
             Log.e(TAG, "connect failed", e)
-            _error.value = e.userMessage()
+            val msg = AppModel.describe(e)
+            _error.value = msg
+            mainHandler.post { AppModel.onVpnResult(msg) }
             stopVpn()
         }
     }
@@ -81,10 +83,10 @@ class CaralVpnService : VpnService() {
             this, 1, Intent(this, CaralVpnService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         val n = Notification.Builder(this, CaralApp.CHANNEL_VPN)
-            .setSmallIcon(R.drawable.ic_caral)
-            .setContentTitle("Caral 已连接")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(app.caral.ui.L("android.notif_connected"))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "断开", stop).build())
+            .addAction(Notification.Action.Builder(null, app.caral.ui.L("android.notif_disconnect"), stop).build())
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
@@ -101,6 +103,7 @@ class CaralVpnService : VpnService() {
 
         /** 连接 / 断开都在这一个线程上排队执行，引擎的方法是同步阻塞的。 */
         private val worker = Executors.newSingleThreadExecutor()
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
         private val _error = MutableStateFlow<String?>(null)
         val error: StateFlow<String?> = _error

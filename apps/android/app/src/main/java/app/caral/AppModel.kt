@@ -118,7 +118,7 @@ object AppModel {
     var appearance by mutableStateOf(AppearancePref.SYSTEM)
         private set
 
-    fun setAppearance(p: AppearancePref) {
+    fun changeAppearance(p: AppearancePref) {
         appearance = p
         prefs.edit().putString("appearance", p.name).apply()
     }

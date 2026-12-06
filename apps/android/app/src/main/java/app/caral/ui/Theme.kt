@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
@@ -199,7 +200,18 @@ fun CaralTheme(appearance: AppearancePref, content: @Composable () -> Unit) {
             surfaceContainerHighest = colors.inset, secondaryContainer = colors.accentSoft,
         )
     }
+    // 文字默认样式：系统默认字距、按字号比例的行高（Material 默认的 24sp 行高与 0.5sp 字距在小字号下过于松散）
+    val base = TextStyle(fontSize = FontSize.body, lineHeight = 1.4.em, letterSpacing = 0.sp, color = colors.text)
+    val typography = androidx.compose.material3.Typography(
+        bodyLarge = base, bodyMedium = base.copy(fontSize = FontSize.footnote), bodySmall = base.copy(fontSize = FontSize.caption),
+        titleLarge = base.copy(fontSize = FontSize.title3, fontWeight = FontWeight.SemiBold),
+        titleMedium = base.copy(fontSize = FontSize.callout, fontWeight = FontWeight.SemiBold),
+        labelLarge = base.copy(fontSize = FontSize.footnote, fontWeight = FontWeight.Medium),
+        headlineSmall = base.copy(fontSize = FontSize.title3, fontWeight = FontWeight.SemiBold),
+    )
     CompositionLocalProvider(LocalColors provides colors) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = typography) {
+            androidx.compose.material3.ProvideTextStyle(base, content)
+        }
     }
 }
