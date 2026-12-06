@@ -39,6 +39,8 @@ class CaralVpnService : VpnService() {
         if (engine.status().connected) return
         _error.value = null
         try {
+            GeoData.ensure(this)
+            // 预检在建立虚拟网卡之前完成：出错时手机网络不受影响
             val p = engine.tunParams()
             val pfd = Builder()
                 .setSession("Caral")

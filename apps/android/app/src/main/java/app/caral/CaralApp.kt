@@ -3,7 +3,11 @@ package app.caral
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.Settings
 import uniffi.caral_ffi.CaralEngine
+import uniffi.caral_ffi.LanSyncInfo
 
 /** 进程内唯一的 Rust 引擎。界面与 VPN 服务共用同一个实例。 */
 class CaralApp : Application() {
@@ -13,9 +17,29 @@ class CaralApp : Application() {
         CaralEngine.withSecretBackend(filesDir.absolutePath, applicationInfo.nativeLibraryDir, KeystoreSecrets(this))
     }
 
+    /** 安卓默认丢弃组播包；局域网同步开着时持有这把锁，mDNS 才能发现其他设备。 */
+    private val multicast by lazy {
+        getSystemService(WifiManager::class.java).createMulticastLock("caral-lan").apply { setReferenceCounted(false) }
+    }
+
+    /** 本机在其他设备上显示的名字：系统设置里的设备名，没有就用型号。 */
+    val deviceName: String
+        get() = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
+            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    /** 开关局域网同步，并同步持有 / 释放组播锁。 */
+    fun setLanEnabled(on: Boolean): LanSyncInfo {
+        if (on) multicast.acquire()
+        val info = engine.lanSetEnabled(on, deviceName)
+        if (!info.enabled && multicast.isHeld) multicast.release()
+        return info
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // 上次开着局域网同步时，引擎启动后会自动恢复，这里补上组播锁
+        Thread { if (engine.lanInfo().enabled) multicast.acquire() }.start()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_VPN, "连接状态", NotificationManager.IMPORTANCE_LOW)
         )

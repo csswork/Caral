@@ -7,6 +7,9 @@
     <!-- Android 14+：VPN 应用的前台服务类型（M0 待验证，见 docs/android-port.md §4.4） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 局域网同步：mDNS 发现需要接收组播包 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
         android:name=".CaralApp"

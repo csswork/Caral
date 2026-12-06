@@ -1,6 +1,6 @@
 # Caral 安卓移植方案
 
-> 状态：草案（2026-12-06），**M0 已完成，结论见 §11**。官方安卓版 mihomo 无法在非 root 设备上开虚拟网卡，改为用官方源码自行编译 cmfa 变体（路线 A'），已在模拟器上端到端验证通过。§3.1 的方案 A 以 §11 为准。
+> 状态：草案（2026-12-06），**M0、M1 已完成**（结论见 §11、§12）。官方安卓版 mihomo 无法在非 root 设备上开虚拟网卡，改为用官方源码自行编译 cmfa 变体（路线 A'），已在模拟器上端到端验证通过。§3.1 的方案 A 以 §11 为准。
 > 基于 `main` 分支 4105409 的代码与 mihomo v1.19.34 的源码核对。
 > 标注「待验证」的条目需要在原型阶段实测确认。
 
@@ -142,24 +142,28 @@
 
 ### 4.5 FFI 新增接口（`caral-ffi`）
 
+以下是已实现的接口（M0/M1）：
+
 ```rust
 #[uniffi::export(with_foreign)]
-pub trait SecretBackend: Send + Sync {          // Kotlin 实现，底层用 Android Keystore
-    fn set(&self, service: String, key: String, value: String) -> Result<(), FfiError>;
-    fn get(&self, service: String, key: String) -> Result<Option<String>, FfiError>;
-    fn delete(&self, service: String, key: String) -> Result<(), FfiError>;
+pub trait SecretBackend: Send + Sync {          // Kotlin 实现：KeystoreSecrets
+    fn set(&self, service: String, key: String, value: String) -> R<()>;
+    fn get(&self, service: String, key: String) -> R<Option<String>>;
+    fn delete(&self, service: String, key: String) -> R<()>;
 }
 
-impl Caral {
+#[uniffi::export]
+pub fn platform_features() -> PlatformFeatures;   // 界面按这个决定显示哪些入口
+
+impl CaralEngine {
     #[uniffi::constructor]
-    pub fn new_android(data_dir: String, core_path: String, secrets: Arc<dyn SecretBackend>) -> R<Arc<Self>>;
-    pub fn prepare_vpn(&self) -> R<VpnParams>;        // 仅 Android：生成配置，返回 tun 地址、DNS、MTU
-    pub fn connect_vpn(&self, tun_fd: i32) -> R<()>;   // 仅 Android：用建好的网卡启动内核
-    pub fn platform_features(&self) -> PlatformFeatures; // 界面按这个决定显示哪些入口
+    pub fn with_secret_backend(data_dir: String, resources_dir: Option<String>, secrets: Arc<dyn SecretBackend>) -> R<Arc<Self>>;
+    pub fn tun_params(&self) -> R<TunParams>;          // 建网卡前：tun 地址、DNS、MTU
+    pub fn connect_tun_fd(&self, fd: i32) -> R<()>;    // 用建好的网卡启动内核，fd 归引擎所有
 }
 ```
 
-- `PlatformFeatures { system_proxy, helper, system_hosts, verge_import, switchhosts_import, lan_sync }`：macOS 端也改为读取这个结构，两端界面不再各自写死判断。
+- `PlatformFeatures { system_proxy, helper, tun_fd, system_hosts, verge_import, switchhosts_import, lan_sync }`：安卓界面按它显示入口。macOS 界面暂未改用（目前所有入口都可用，结果与写死一致），等 Windows 版或界面重构时再统一。
 - 证书校验：M0 改为在安卓上直接读取系统证书目录（`/apex/com.android.conscrypt/cacerts`，旧版本为 `/system/etc/security/cacerts`），再用 reqwest 的 `tls_certs_only` 只信任这些证书，入口是 `caral_profile::fetch::client_builder()`。**不需要** JNI，也不需要 rustls-platform-verifier 的 Gradle 组件。模拟器上已验证 HTTPS 正常。
 
 ### 4.6 hosts 方案在安卓上的实现
@@ -316,4 +320,25 @@ open /data/system/packages.xml: permission denied
 - `caral-ffi`：`tun_params()`、`connect_tun_fd()`；特权助手接口在非 macOS 平台返回不支持；错误字段 `message` 改名为 `fallback`
 - `scripts/build-mihomo-android.sh [abi]`（从源码编译 cmfa 内核）、`scripts/build-android.sh [--install]`；`fetch-mihomo.sh` 只负责 macOS
 - `apps/android/`：最小原型（`CaralApp`、`MainActivity`、`CaralVpnService`）
+
+## 12. M1 结论（2026-12-06）
+
+完成标准全部达到：`cargo test` 95 个全部通过；重启 App 后凭据仍在；macOS 版重新构建安装后行为不变；安卓与 macOS 编译都**零警告**。
+
+### 凭据持久化
+- 核心新增 `SecretBackend`（按「服务名 + 键」存取）与 `Engine::with_backend`，三个存储（订阅链接、AI 密钥、局域网同步）落在同一个平台凭据库里，按服务名隔开。
+- FFI 新增可由 Kotlin 实现的 `SecretBackend` 回调接口与构造函数 `with_secret_backend`。
+- Kotlin 侧 `KeystoreSecrets`：Android Keystore 里不可导出的 AES-256 密钥，AES-GCM 加密，条目名作为附加认证数据（密文不能挪到别的条目下用），密文存在应用私有的 SharedPreferences 里；`allowBackup=false`。出错时只报操作和异常类型，不带明文。
+- **安卓上 `Engine::new` 直接返回「不支持」**：否则会静默退回内存存储，重启丢数据。
+- 模拟器验证：写入后强制结束进程再打开，局域网同步的设备 ID 不变（说明设备密钥被正确解密回来），AI Key 仍在；存储文件里只有密文。
+
+### 其他
+- 安卓上默认接管方式为 `Tun`（不能改系统代理）。
+- 桌面专用功能在安卓上本来就是安全的空实现：系统代理返回「不支持」，`points_to` 恒为 false，找不到 Verge 目录时导入数为 0，hosts 写入返回「不支持」（M4 改为写进内核配置）。
+- `PlatformFeatures`：核心 `caral_core::PlatformFeatures::current()`，FFI `platform_features()`。
+- 清理了只在安卓上出现的编译警告（`#[cfg]` 收紧，不是全局屏蔽）。
+
+### 留到后续里程碑
+- 订阅下载本身在安卓上已经验证可用（HTTPS 正常），但「通过真实订阅链接添加、重启后能在线更新」还要在真机上用真实订阅走一遍（M2 真机测试时一起做）。
+- 本地 `mixed-port`（默认 7890，只监听 127.0.0.1）在安卓上对同一台手机上的其他应用也可见，任何应用都能不经授权使用这个代理。M2 要决定：VPN 模式下默认关闭端口，或者加上认证。
 

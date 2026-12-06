@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.caral_ffi.CaralException
 import uniffi.caral_ffi.CoreStatus
+import uniffi.caral_ffi.LanDeviceInfo
+import uniffi.caral_ffi.LanSyncInfo
 import uniffi.caral_ffi.ProfileInfo
 import uniffi.caral_ffi.ProxyGroup
 import uniffi.caral_ffi.ProxyMode
@@ -57,6 +59,7 @@ private fun PrototypeScreen() {
     var status by remember { mutableStateOf<CoreStatus?>(null) }
     var profiles by remember { mutableStateOf<List<ProfileInfo>>(emptyList()) }
     var groups by remember { mutableStateOf<List<ProxyGroup>>(emptyList()) }
+    var lan by remember { mutableStateOf<LanSyncInfo?>(null) }
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -66,6 +69,7 @@ private fun PrototypeScreen() {
         status = engine.status()
         profiles = engine.profiles()
         groups = runCatching { engine.groups() }.getOrDefault(emptyList())
+        lan = engine.lanInfo()
     }
 
     fun run(block: suspend () -> Unit) = scope.launch {
@@ -128,29 +132,7 @@ private fun PrototypeScreen() {
                 }
             }
         }
-        item {
-            // M1 自检：凭据是否经 Keystore 持久化（重启 App 后设备 ID 不变、AI Key 仍在）
-            var secrets by remember { mutableStateOf("") }
-            fun readSecrets() {
-                val lan = engine.lanInfo()
-                secrets = "设备 ID：${lan.deviceId.ifEmpty { "（未生成）" }} · AI Key：${if (engine.aiConfig().hasKey) "已保存" else "无"}"
-            }
-            LaunchedEffect(Unit) { withContext(Dispatchers.IO) { readSecrets() } }
-            Text("凭据自检", style = MaterialTheme.typography.titleMedium)
-            Text(secrets, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = {
-                    run {
-                        withContext(Dispatchers.IO) {
-                            engine.lanSetEnabled(true, "Caral 模拟器")
-                            val c = engine.aiConfig()
-                            engine.setAiConfig(c.enabled, c.provider, c.baseUrl, c.model, "m1-placeholder-key")
-                            readSecrets()
-                        }
-                    }
-                }) { Text("写入测试凭据") }
-            }
-        }
+        item { LanSyncSection(lan, busy) { block -> run(block) } }
         item {
             Text("订阅", style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,3 +172,96 @@ private fun PrototypeScreen() {
         }
     }
 }
+
+/** 局域网同步：与同一网络里的 Caral（macOS / 安卓）配对后，自动同步订阅、自定义规则、节点选择等。 */
+@Composable
+private fun LanSyncSection(info: LanSyncInfo?, busy: Boolean, run: (suspend () -> Unit) -> Unit) {
+    val app = CaralApp.instance
+    var pairing by remember { mutableStateOf<LanDeviceInfo?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("局域网同步", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Switch(checked = info?.enabled == true, enabled = !busy, onCheckedChange = { on ->
+                run { withContext(Dispatchers.IO) { app.setLanEnabled(on) } }
+            })
+        }
+        if (info == null || !info.enabled) {
+            Text("开启后可与同一网络里的 Caral 配对，同步订阅与规则。设备之间端到端加密直连。", style = MaterialTheme.typography.bodySmall)
+            return@Column
+        }
+        Text("本机：${info.deviceName} · ${info.deviceId.take(8)}", style = MaterialTheme.typography.bodySmall)
+        val code = info.pairingCode
+        when {
+            code != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(code, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                Text("${info.pairingSecsLeft} 秒内在另一台设备上输入", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { run { withContext(Dispatchers.IO) { app.engine.lanCancelPairing() } } }) { Text("取消") }
+            }
+            info.pairingFailed -> Text("配对码输入错误，已作废，请重新生成", color = MaterialTheme.colorScheme.error)
+            info.justPaired != null -> Text("已与「${info.justPaired}」配对", color = MaterialTheme.colorScheme.primary)
+        }
+        if (code == null) {
+            OutlinedButton(enabled = !busy, onClick = { run { withContext(Dispatchers.IO) { app.engine.lanBeginPairing() } } }) {
+                Text("配对新设备")
+            }
+        }
+        if (info.devices.isEmpty()) {
+            Text("正在查找同一网络里的设备…", style = MaterialTheme.typography.bodySmall)
+        }
+        info.devices.forEach { d ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(d.name, fontWeight = FontWeight.Medium)
+                    val state = when {
+                        d.syncing -> "同步中…"
+                        d.errorCode != null -> "失败：${d.errorDetail.ifEmpty { d.errorCode!! }}"
+                        d.paired && d.lastSync != null -> "已配对 · ${if (d.online) "在线" else "离线"} · 上次同步 ${ago(d.lastSync!!)}"
+                        d.paired -> "已配对 · ${if (d.online) "在线" else "离线"}"
+                        else -> "附近的设备，未配对"
+                    }
+                    Text(state, style = MaterialTheme.typography.bodySmall,
+                        color = if (d.errorCode != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
+                }
+                if (d.paired) {
+                    TextButton(enabled = !busy && d.online && !d.syncing, onClick = {
+                        run { withContext(Dispatchers.IO) { app.engine.lanSync(d.id) } }
+                    }) { Text("同步") }
+                } else if (d.online) {
+                    TextButton(enabled = !busy, onClick = { pairing = d }) { Text("配对") }
+                }
+            }
+        }
+    }
+    pairing?.let { d ->
+        var input by remember(d.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pairing = null },
+            title = { Text("与「${d.name}」配对") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("在「${d.name}」的局域网同步设置里点「配对新设备」，把显示的配对码输入到这里。")
+                    OutlinedTextField(input, { input = it.filter(Char::isLetterOrDigit).take(12) }, singleLine = true, label = { Text("配对码") })
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = input.isNotBlank(), onClick = {
+                    val code = input.trim()
+                    pairing = null
+                    run { withContext(Dispatchers.IO) { app.engine.lanPair(d.id, code) } }
+                }) { Text("配对") }
+            },
+            dismissButton = { TextButton(onClick = { pairing = null }) { Text("取消") } },
+        )
+    }
+}
+
+private fun ago(unixSecs: Long): String {
+    val s = System.currentTimeMillis() / 1000 - unixSecs
+    return when {
+        s < 60 -> "刚刚"
+        s < 3600 -> "${s / 60} 分钟前"
+        s < 86400 -> "${s / 3600} 小时前"
+        else -> "${s / 86400} 天前"
+    }
+}
+

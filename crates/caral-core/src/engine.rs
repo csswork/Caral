@@ -488,9 +488,18 @@ impl Engine {
 
     /// 安卓：VpnService 建好的虚拟网卡需要配置的 (网卡地址, DNS 地址, MTU)。
     /// 地址取决于当前订阅的 fake-ip 网段，所以要在建立网卡前先问一次。
+    ///
+    /// 同时完成配置预检：放在建立虚拟网卡之前，预检失败或耗时（比如内核要下载 geo 数据）时
+    /// 不会出现网卡已接管全部流量、内核却还没起来，整台手机断网的情况。
     pub fn tun_params(&self) -> Result<(std::net::Ipv4Addr, std::net::Ipv4Addr, u32)> {
         let g = self.lock();
         let cfg = Self::runtime_config(&g, "", Some(0))?;
+        if g.running.is_none() {
+            write_private(&g.paths.config(), serde_yaml_ng::to_string(&cfg)?.as_bytes())?;
+            mihomo::ensure_geo(&g.paths.run(), g.resources.as_deref());
+            let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
+            mihomo::check(&bin, &g.paths)?;
+        }
         let (addr, dns) = caral_profile::sanitize::tun_inet4(&cfg);
         Ok((addr, dns, caral_profile::sanitize::TUN_MTU))
     }
