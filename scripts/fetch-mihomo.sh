@@ -10,13 +10,18 @@ VERSION="v1.19.34"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/vendor/mihomo"
 
+# SHA-256：macOS 用 shasum，Linux / Windows 的 Git Bash 用 sha256sum
+sha256() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'; else sha256sum "$1" | awk '{print $1}'; fi
+}
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 download() {
   curl --proto '=https' --tlsv1.2 -fL --retry 3 -o "$TMP/$1" \
     "https://github.com/MetaCubeX/mihomo/releases/download/$VERSION/$1"
-  got="$(shasum -a 256 "$TMP/$1" | awk '{print $1}')"
+  got="$(sha256 "$TMP/$1")"
   if [ "$got" != "$2" ]; then
     echo "$1 SHA-256 校验失败！期望 $2，实际 $got" >&2
     exit 1
@@ -37,7 +42,12 @@ if [ "${1:-}" = "--windows" ]; then
     fi
     download "$2" "$3"
     rm -rf "$TMP/unzip" && mkdir -p "$TMP/unzip" "$dir"
-    unzip -q "$TMP/$2" -d "$TMP/unzip"
+    # Windows 的 Git Bash 没有 unzip 时用 Python 解压
+    if command -v unzip >/dev/null 2>&1; then
+      unzip -q "$TMP/$2" -d "$TMP/unzip"
+    else
+      python -m zipfile -e "$TMP/$2" "$TMP/unzip" 2>/dev/null || python3 -m zipfile -e "$TMP/$2" "$TMP/unzip"
+    fi
     exe="$(find "$TMP/unzip" -name '*.exe' | head -1)"
     [ -n "$exe" ] || { echo "$2 中没有找到 exe" >&2; exit 1; }
     cp "$exe" "$dir/mihomo.exe"

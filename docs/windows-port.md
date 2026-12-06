@@ -100,7 +100,23 @@ scripts/build-windows.sh          # x64 + ARM64；也可只传 x64 或 arm64
 
 ### 6.2 在 Windows 上（WinUI 界面）
 
-XAML 编译器只能在 Windows 上运行（在 Mac 上尝试过：.NET 10 的 MSBuild 会把 XAML 编译任务放到进程外而崩溃，退回旧版 MSBuild 后又缺 Windows 桌面程序集），所以界面工程必须在 Windows 上编译。推荐在这台 Mac 上用 UTM / Parallels 装 Windows 11 ARM 虚拟机，共享仓库目录：
+XAML 编译器只能在 Windows 上运行，所以界面工程必须在 Windows 上编译。在 Mac 上依次尝试并越过了三层障碍，第四层无法绕过：
+
+1. 默认的 `XamlCompiler.exe` 是 .NET Framework 程序 → 改用进程内的 .NET 任务（`UseXamlCompilerExecutable=false`）；
+2. 任务依赖 Windows 桌面程序集 `System.Security.Permissions`，加载失败后 MSBuild 退回进程外执行并崩溃 → 补上该程序集后可在进程内运行；
+3. 内嵌的元数据读取器用 Win32 `CreateFile`/`MapViewOfFile` 读程序集 → 用 POSIX `mmap` 写替身库可以通过；
+4. **元数据读取器经 COM 调用 CLR 原生的 `IMetaDataDispenser`/`IMetaDataImport`**（`RuntimeEnvironment.GetRuntimeInterfaceAsObject`），macOS 上的 .NET 不支持，也没有内置 COM 互操作。这是编译器类型系统的基础，无法替换。
+
+所以界面工程用下面两种方式之一编译。
+
+**GitHub Actions（`.github/workflows/windows.yml`）**：推送到 `main`（改动涉及 Rust 核心、`apps/windows`、语言包或构建脚本时）、提交 PR 或在 Actions 页手动运行时触发。x64 跑在 `windows-latest`，ARM64 跑在 `windows-11-arm`（公开仓库免费），每个架构都会：
+
+1. 在 Windows 上原生编译 Rust 核心并生成 C# 绑定（`-BuildRust`）；
+2. 用仓库里的脚本下载并校验 mihomo 与 geo 数据；
+3. 运行逻辑层单元测试（加载 Windows 版 `caral_ffi.dll`，连同凭据管理器一起真实调用）；
+4. 编译并发布 WinUI 界面，产物上传为 `Caral-win-x64` / `Caral-win-arm64`（保留 14 天），解压后直接运行 `Caral.exe`。
+
+**本机 Windows / 虚拟机**（例如这台 Mac 上 UTM / Parallels 里的 Windows 11 ARM，共享仓库目录）：
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
@@ -109,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 
 输出 `build\windows\publish\win-<arch>\Caral.exe`。调试时用独立数据目录：`$env:CARAL_DATA_DIR = "$env:TEMP\caral-dev"`。
 
-也可以完全在 Windows 上构建：加 `-BuildRust`（需 Rust、VS 生成工具 C++ 工作负载、`uniffi-bindgen-cs`），mihomo 与 geo 数据仍需先用 Mac 上的脚本下载校验（或手动放进 `build\windows\win-<arch>\`）。
+原生文件可以先在 Mac 上用 `scripts/build-windows.sh` 准备；也可以加 `-BuildRust` 完全在 Windows 上构建（需 Rust、VS 生成工具的 C++ 工作负载、`uniffi-bindgen-cs`）。内核与 geo 数据缺失时脚本会用 Git Bash 运行下载脚本获取并校验。仓库的 `.gitattributes` 让 `.sh` 在 Windows 上检出时保持 LF。
 
 ## 7. 里程碑
 
@@ -117,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 |---|---|---|
 | M0 | Rust 平台层：命名管道、WinINet、凭据管理器、Job 对象；交叉编译 | ✅ 2026-12-06 |
 | M1 | C# 绑定、`Caral.Core` 逻辑层与单元测试 | ✅ 2026-12-06 |
-| M2 | WinUI 3 界面、通知区域、单实例、开机自启 | 🟡 代码完成，待 Windows 上首次编译与联调 |
+| M2 | WinUI 3 界面、通知区域、单实例、开机自启；GitHub Actions 构建 | 🟡 代码完成，待 CI 首次编译与 Windows 上联调 |
 | M3 | 虚拟网卡：Windows 服务形式的特权助手（复用 `caral-helper` 协议，命名管道 + 只接受本机当前用户），wintun | ⬜ |
 | M4 | 打包与更新：MSIX 或安装程序、代码签名、自动更新 | ⬜ |
 | M5 | 补齐界面：AI 判断、hosts 方案（依赖 M3）、兜底域名、代理排除列表 | ⬜ |

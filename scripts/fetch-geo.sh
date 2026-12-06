@@ -17,15 +17,20 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/vendor/geo"
 mkdir -p "$OUT"
 
+# SHA-256：macOS 用 shasum，Linux / Windows 的 Git Bash 用 sha256sum
+sha256() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'; else sha256sum "$1" | awk '{print $1}'; fi
+}
+
 fetch() {
   name="$1"; sha="$2"
-  if [ -f "$OUT/$name" ] && [ "$(shasum -a 256 "$OUT/$name" | awk '{print $1}')" = "$sha" ]; then
+  if [ -f "$OUT/$name" ] && [ "$(sha256 "$OUT/$name")" = "$sha" ]; then
     return
   fi
   tmp="$OUT/.$name.part"
   curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$tmp" \
     "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/$COMMIT/$name"
-  got="$(shasum -a 256 "$tmp" | awk '{print $1}')"
+  got="$(sha256 "$tmp")"
   if [ "$got" != "$sha" ]; then
     rm -f "$tmp"
     echo "$name SHA-256 校验失败！期望 $sha，实际 $got" >&2

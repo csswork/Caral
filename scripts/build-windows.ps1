@@ -1,4 +1,4 @@
-# 在 Windows 上编译并打包 Caral（WinUI 3 界面）。
+﻿# 在 Windows 上编译并打包 Caral（WinUI 3 界面）。
 #
 # 推荐流程：在 macOS 上先运行 scripts/build-windows.sh（交叉编译 caral_ffi.dll、生成 C# 绑定、下载内核与 geo 数据），
 # 再在 Windows（或共享了这个仓库目录的虚拟机）里运行本脚本：
@@ -7,9 +7,11 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Arch x64  # 指定架构（x64 | arm64）
 #   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run       # 编译后直接启动
 #
-# 需要：.NET 10 SDK（winget install Microsoft.DotNet.SDK.10）。
+# 需要：.NET 10 SDK（winget install Microsoft.DotNet.SDK.10）；内核与 geo 数据缺失时用 Git Bash 运行下载脚本。
 # 不在 Mac 上准备原生文件时，可加 -BuildRust 在 Windows 上直接编译 Rust 核心
 # （另需 Rust 与 Visual Studio 生成工具的「使用 C++ 的桌面开发」，以及 cargo install uniffi-bindgen-cs）。
+# GitHub Actions（.github/workflows/windows.yml）就是用 -BuildRust 在 Windows 运行器上完整构建的。
+# 本文件以带 BOM 的 UTF-8 保存，Windows PowerShell 5.1 才能正确读取中文。
 param(
     [ValidateSet("x64", "arm64", "")]
     [string]$Arch = "",
@@ -44,9 +46,37 @@ if ($BuildRust) {
     Pop-Location
 }
 
+New-Item -ItemType Directory -Force -Path $Native | Out-Null
+
+# 内核与 geo 数据：没有时用仓库里的下载脚本（固定版本 + SHA-256 校验）获取，需要 Git Bash
+if (-not ((Test-Path (Join-Path $Native "mihomo.exe")) -and (Test-Path (Join-Path $Native "geosite.dat")) -and (Test-Path (Join-Path $Native "Country.mmdb")))) {
+    Write-Host "==> 下载并校验 mihomo 内核与 geo 数据"
+    # 优先用 Git 自带的 bash：System32 里的 bash.exe 是 WSL 启动器，不能直接运行这些脚本
+    $bashPath = Join-Path $env:ProgramFiles "Git\bin\bash.exe"
+    if (-not (Test-Path $bashPath)) {
+        $bash = Get-Command bash -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike "*\System32\*" } | Select-Object -First 1
+        if ($bash) { $bashPath = $bash.Source }
+    }
+    if (-not (Test-Path $bashPath)) { throw "需要 Git Bash 来运行下载脚本（winget install Git.Git），或在 macOS 上运行 scripts/build-windows.sh" }
+    Push-Location $Root
+    & $bashPath scripts/fetch-mihomo.sh --windows
+    if ($LASTEXITCODE -ne 0) { throw "下载 mihomo 失败" }
+    & $bashPath scripts/fetch-geo.sh
+    if ($LASTEXITCODE -ne 0) { throw "下载 geo 数据失败" }
+    Pop-Location
+    Copy-Item (Join-Path $Root "vendor\mihomo\windows-$Arch\mihomo.exe") $Native -Force
+    Copy-Item (Join-Path $Root "vendor\geo\geosite.dat") (Join-Path $Native "geosite.dat") -Force
+    Copy-Item (Join-Path $Root "vendor\geo\country.mmdb") (Join-Path $Native "Country.mmdb") -Force
+}
+
+# 语言包与 macOS 版共用同一份
+$I18n = Join-Path $Out "i18n"
+New-Item -ItemType Directory -Force -Path $I18n | Out-Null
+Copy-Item (Join-Path $Root "apps\macos\Sources\Caral\i18n\*.json") $I18n -Force
+
 foreach ($f in @("caral_ffi.dll", "mihomo.exe", "geosite.dat", "Country.mmdb")) {
     if (-not (Test-Path (Join-Path $Native $f))) {
-        throw "缺少 $Native\$f。请先在 macOS 上运行 scripts/build-windows.sh（mihomo 与 geo 数据也由它下载并校验）。"
+        throw "缺少 $Native\$f。请先在 macOS 上运行 scripts/build-windows.sh，或加 -BuildRust 在本机编译 Rust 核心。"
     }
 }
 if (-not (Test-Path (Join-Path $Win "Caral.Core\Ffi\CaralFfi.cs"))) {

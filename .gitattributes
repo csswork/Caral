@@ -1,0 +1,4 @@
+# Windows 上检出（包括 GitHub Actions 的 Windows 运行器）时，shell 脚本必须保持 LF，否则 bash 无法执行
+*.sh text eol=lf
+# PowerShell 脚本用 CRLF
+*.ps1 text eol=crlf

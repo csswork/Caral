@@ -43,7 +43,7 @@ scripts/build-windows.sh                                              # Mac：ca
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run # Windows：编译并启动
 ```
 
-工具链安装与细节见 `docs/windows-port.md` §6。
+推送到 GitHub 后，`.github/workflows/windows.yml` 会在 Windows 运行器上完整构建 x64 / ARM64 并上传可运行的 `Caral.exe`。工具链安装与细节见 `docs/windows-port.md` §6。
 
 ## 多语言
 
