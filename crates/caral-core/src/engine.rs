@@ -478,13 +478,16 @@ impl Engine {
         Ok((addr, dns, caral_profile::sanitize::TUN_MTU))
     }
 
-    /// 安卓：用 VpnService 建好的虚拟网卡连接。`fd` 的所有权交给引擎：
-    /// 内核启动后（无论成功与否）引擎都会关闭自己这份，网卡随内核进程的那份一起存在。
+    /// 安卓：用 VpnService 建好的虚拟网卡连接。`fd` 的所有权交给引擎：连接期间引擎一直持有它
+    /// （换订阅、改模式时要用同一块网卡重启内核），断开时关闭；连接失败时立即关闭。
     #[cfg(unix)]
     pub fn connect_tun_fd(&self, fd: i32) -> Result<()> {
         let r = self.connect_inner(Some(fd));
-        // SAFETY：fd 由调用方转交，此后引擎不再使用这个编号
-        unsafe { libc::close(fd) };
+        let kept = self.lock().running.as_ref().is_some_and(|run| run.tun_fd == Some(fd));
+        if !kept {
+            // SAFETY：fd 由调用方转交，引擎没有保存它，此后不再使用这个编号
+            unsafe { libc::close(fd) };
+        }
         r
     }
 
@@ -511,7 +514,7 @@ impl Engine {
         let core = match take {
             Take::Tun if tun_fd.is_some() => {
                 let core = mihomo::start(&bin, &g.paths, secret.clone(), tun_fd)?;
-                mihomo::wait_tun(&g.paths, Duration::from_secs(3))?; // 失败时 core 被 drop，进程随之结束
+                mihomo::wait_tun(&g.paths, &core.controller, Duration::from_secs(3))?; // 失败时 core 被 drop，进程随之结束
                 CoreHandle::Local(core)
             }
             #[cfg(target_os = "macos")]
@@ -578,9 +581,46 @@ impl Engine {
             }
             let _ = std::fs::remove_file(g.paths.root.join(SYSPROXY_MARK));
             let helper = r.core.is_helper();
+            let tun_fd = r.tun_fd;
             drop(r); // 结束内核进程
             if helper {
                 let _ = std::fs::remove_file(g.paths.root.join(HELPER_MARK));
+            }
+            #[cfg(unix)]
+            if let Some(fd) = tun_fd {
+                // SAFETY：引擎持有的虚拟网卡描述符，内核已结束，之后不再使用；关闭后网卡随之消失
+                unsafe { libc::close(fd) };
+            }
+        }
+    }
+
+    /// 安卓：cmfa 版内核运行在嵌入模式，不允许通过控制接口修改配置。换订阅、改模式时，
+    /// 用同一块网卡、同一个密钥重启内核（统计线程会自动重连）。失败时断开连接。
+    fn restart_tun_core(g: &mut Inner) -> Result<()> {
+        // 先预检新配置：有问题就保持旧内核继续运行
+        let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
+        mihomo::check(&bin, &g.paths)?;
+        let Some(Running { core, secret, stop, sysproxy, version, tun_fd }) = g.running.take() else {
+            return Ok(());
+        };
+        drop(core); // 旧内核占着端口和控制 socket，先结束它
+        let started = mihomo::start(&bin, &g.paths, secret.clone(), tun_fd).and_then(|c| {
+            mihomo::wait_tun(&g.paths, &c.controller, Duration::from_secs(3))?;
+            Ok(c)
+        });
+        match started {
+            Ok(c) => {
+                g.running = Some(Running { core: CoreHandle::Local(c), secret, stop, sysproxy, version, tun_fd });
+                Ok(())
+            }
+            Err(e) => {
+                stop.store(true, Ordering::Relaxed);
+                #[cfg(unix)]
+                if let Some(fd) = tun_fd {
+                    // SAFETY：同 teardown
+                    unsafe { libc::close(fd) };
+                }
+                Err(e)
             }
         }
     }
@@ -645,8 +685,12 @@ impl Engine {
             return Ok(true);
         }
         Self::write_config(g, &secret, tun_fd)?;
-        let r = g.running.as_ref().unwrap();
+        if tun_fd.is_some() {
+            Self::restart_tun_core(g)?;
+        }
+        let r = g.running.as_ref().ok_or(CoreError::NotRunning)?;
         match &r.core {
+            _ if tun_fd.is_some() => {}
             #[cfg(target_os = "macos")]
             CoreHandle::Helper(h) => h.reload(std::fs::read_to_string(g.paths.config())?)?,
             CoreHandle::Local(_) => {
@@ -1030,7 +1074,9 @@ impl Engine {
         let mut g = self.lock();
         g.settings.mode = mode;
         Self::save_settings(&g)?;
-        if let Some(r) = &g.running {
+        if g.running.as_ref().is_some_and(|r| r.tun_fd.is_some()) {
+            let _ = Self::reload_if_running(&mut g)?; // 安卓 cmfa 内核：重启生效
+        } else if let Some(r) = &g.running {
             r.core.controller().set_mode(mode.as_str())?;
             let _ = r.core.controller().close_connections(); // 让新模式立即对已有连接生效
         }

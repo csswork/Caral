@@ -1,6 +1,6 @@
 # Caral 安卓移植方案
 
-> 状态：草案（2026-12-06），**M0 已完成，结论见 §11**：官方安卓版 mihomo 无法在非 root 设备上开虚拟网卡，§3.1 的方案 A 需要调整。
+> 状态：草案（2026-12-06），**M0 已完成，结论见 §11**。官方安卓版 mihomo 无法在非 root 设备上开虚拟网卡，改为用官方源码自行编译 cmfa 变体（路线 A'），已在模拟器上端到端验证通过。§3.1 的方案 A 以 §11 为准。
 > 基于 `main` 分支 4105409 的代码与 mihomo v1.19.34 的源码核对。
 > 标注「待验证」的条目需要在原型阶段实测确认。
 
@@ -80,7 +80,7 @@
 - 新增 `scripts/build-android.sh`，流程和 `build-macos.sh` 对应：
   1. `cargo ndk -t arm64-v8a -t x86_64 -o apps/android/app/src/main/jniLibs build --release -p caral-ffi`
   2. `uniffi-bindgen generate --library … --language kotlin --out-dir apps/android/app/src/main/java`
-  3. `scripts/fetch-mihomo.sh --android arm64-v8`：下载、校验、改名为 `jniLibs/arm64-v8a/libmihomo.so`
+  3. `scripts/build-mihomo-android.sh arm64-v8a`：从官方源码编译 cmfa 变体，输出为 `jniLibs/arm64-v8a/libmihomo.so`（原计划直接下载官方二进制，M0 证明不可行，见 §11）
   4. `./gradlew assembleDebug`（或 `assembleRelease`）
 - `fetch-mihomo.sh`：增加参数指定目标平台；补上 `mihomo-android-arm64-v8-v1.19.34.gz`、`mihomo-android-amd64-v1.19.34.gz` 的 SHA-256（取自 GitHub Release 资产的 digest）。
 - 安卓工程目录：`apps/android/`（Gradle、Kotlin、Compose，`minSdk 26`、`targetSdk` 用当时的最新版本）。
@@ -124,7 +124,7 @@
           └─ 关闭父进程那份 fd
 ```
 
-- `caral-profile::sanitize::RuntimeOptions` 增加 `tun_fd: Option<i32>`。有 fd 时生成 `file-descriptor`，并把 `auto-route`、`auto-detect-interface` **显式设为 false**（M0 实测：省略时 mihomo 默认为 true，会去用 netlink 监听网络变化，安卓禁止普通应用使用 netlink，虚拟网卡因此启动失败）。保留 `stack: mixed`、`dns-hijack: [any:53]` 以及 `ensure_tun_dns`。
+- `caral-profile::sanitize::RuntimeOptions` 增加 `tun_fd: Option<i32>`。有 fd 时生成 `file-descriptor`，并把 `auto-route`、`auto-detect-interface` **显式设为 false**（M0 实测：省略时 mihomo 默认为 true，会去用 netlink 监听网络变化，安卓禁止普通应用使用 netlink，虚拟网卡因此启动失败）。协议栈用 `gvisor`（M0 实测：`mixed` 的 TCP 走系统协议栈，要把数据包改写后送回本机监听端口，而监听者属于被 VPN 排除的 UID，回流的包会被丢掉，TCP 完全不通）。保留 `dns-hijack: [any:53]` 以及 `ensure_tun_dns`。
 - VPN 网卡的地址必须和 mihomo 的 tun 地址一致：mihomo 用 `dns.fake-ip-range`（默认 `198.18.0.1/16`）的首地址加 `/30` 作为 tun 地址（`config/config.go` 的 `parseTun`）。如果订阅改了 fake-ip 网段，Kotlin 侧要从 Rust 拿到实际地址后再 `addAddress`，所以 `connect_vpn` 要拆成两步：先 `prepare_vpn()` 返回地址，建立网卡后再传入 fd。
 - mihomo v1.19.34 的 `listener/config/tun.go` 已经确认有 `file-descriptor`、`include-package`、`exclude-package` 字段。
 - **断开**：`engine.disconnect()` 结束内核 → Kotlin 侧 `stopForeground` + `stopSelf()`。VPN 网卡会在所有引用它的 fd 都关闭后消失。
@@ -285,13 +285,35 @@ open /data/system/packages.xml: permission denied
 | B. 进程内调用（原方案 B） | 用 cmfa 标签把 mihomo 编译成库，加上 JNI 回调（`protect()`、查询连接所属应用、系统 DNS） | 功能最完整，分应用规则也能用；工作量最大，要维护 Go + JNI 层 |
 | C. Rust tun2socks + 官方二进制 | 虚拟网卡由 Rust 侧的 tun2socks 处理，转到 mihomo 的 SOCKS 端口；mihomo 不开 TUN | 保留官方二进制；但失去 mihomo 自己的 TUN 能力（fake-ip DNS 劫持要另外实现，UDP 走 SOCKS5），分应用规则同样失效 |
 
-M0 结束时没能验证 A'：本机没有 Go，安装被权限规则拦下了。装好 Go 之后，A' 的验证只需要把 `fetch-mihomo.sh --android` 换成本地编译出的 cmfa 版本，其余代码不用改。
+### 路线 A' 验证结果：可行（已采用）
+
+`scripts/build-mihomo-android.sh` 从官方仓库拉取 v1.19.34（核对 tag 指向的 commit `0455d0d2…`），按官方 CI 的参数加上 `cmfa` 标签编译，约 1 分钟。加 `-buildvcs=false` 后**可复现**：两次编译与端到端验证时用的二进制完全一致（SHA-256 `5a60691c…`，Go 1.27.4，NDK r30）。
+
+模拟器上验证（流量从 `adb shell` 发出，它属于另一个 UID，不在 VPN 排除名单里）：
+
+| 场景 | 结果 |
+|---|---|
+| 连接 | `tun0` 建立；控制接口里的 `tun.enable` 为 true |
+| DNS | `www.gstatic.com` 解析为 fake-ip `198.18.0.7`，上游代理看到的是域名 |
+| HTTP | `www.gstatic.com` 返回 204，`www.baidu.com` 返回 200，都经过「网卡 → 内核 → 上游代理」 |
+| 全局接管 | 系统里 Google Play 服务等其他应用的流量也进了 Caral |
+| 切换节点 | 切到 DIRECT 后上游代理收不到请求，切回后又能收到（`PUT /proxies` 在嵌入模式下可用） |
+| 切换模式 | 规则 ↔ 直连都会重启内核（pid 变化），网卡沿用同一个 fd，流量正常 |
+| 断开 | 内核退出、`tun0` 消失、前台服务结束，网络恢复直连 |
+
+为适配 cmfa 变体做的改动：
+- **协议栈**：安卓上固定用 `gvisor`（见 §4.3）。
+- **嵌入模式**：PUT/PATCH `/configs` 被禁用，所以换订阅、改模式都改为重启内核（`Engine::restart_tun_core`）。为此引擎在连接期间一直持有网卡 fd，断开时才关闭。重启前会先预检新配置，有问题就保留旧内核。
+- **就绪判断**：内核日志级别是 warning，成功日志会被过滤掉，所以改为查询控制接口里的 `tun.enable`；失败时读取错误日志，给出原因。
+- **system DNS**：TUN 模式下把配置里的 `system` / `dhcp://` 换成公共 DNS（`replace_system_dns`），桌面端不受影响。
+
+仍然存在的限制：`PROCESS-NAME` / 分应用规则在安卓上不生效（需要路线 B 的 JNI 回调）；热重载变成重启，切换时会断开已有连接，大约 0.1 秒。
 
 ### M0 产生的代码改动
 
-- `caral-profile`：`RuntimeOptions.tun_fd`、`tun_inet4()`、`TUN_MTU`；`fetch::client_builder()`（安卓读系统证书）
-- `caral-core`：`Engine::tun_params` / `connect_tun_fd`；`mihomo::start` 支持继承 fd；`mihomo::wait_tun`；用 `/proc` 读取进程信息（Linux / 安卓）；三处 HTTP 客户端改用 `client_builder()`
+- `caral-profile`：`RuntimeOptions.tun_fd`（gvisor 协议栈、关闭 auto-route）、`tun_inet4()`、`TUN_MTU`、`replace_system_dns()`；`fetch::client_builder()`（安卓读系统证书）
+- `caral-core`：`Engine::tun_params` / `connect_tun_fd` / `restart_tun_core`（连接期间持有 fd）；`Controller::tun_enabled`；`mihomo::start` 支持继承 fd；`mihomo::wait_tun`；用 `/proc` 读取进程信息（Linux / 安卓）；三处 HTTP 客户端改用 `client_builder()`
 - `caral-ffi`：`tun_params()`、`connect_tun_fd()`；特权助手接口在非 macOS 平台返回不支持；错误字段 `message` 改名为 `fallback`
-- `scripts/fetch-mihomo.sh --android <abi>`、`scripts/build-android.sh [--install]`
+- `scripts/build-mihomo-android.sh [abi]`（从源码编译 cmfa 内核）、`scripts/build-android.sh [--install]`；`fetch-mihomo.sh` 只负责 macOS
 - `apps/android/`：最小原型（`CaralApp`、`MainActivity`、`CaralVpnService`）
 

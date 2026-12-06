@@ -183,15 +183,16 @@ fn parse_proc(stat: &str, cmdline: &[u8]) -> Option<ProcInfo> {
     Some(ProcInfo { ppid, state, cmd })
 }
 
-/// 等内核报告虚拟网卡已开始监听。网卡启动失败时内核进程并不退出（只记一条错误日志），
+/// 等内核里的虚拟网卡开始工作。网卡启动失败时内核进程并不退出（只记一条错误日志），
 /// 不检查的话界面会显示「已连接」，实际上所有流量都进了一个没人处理的网卡。
-pub fn wait_tun(paths: &Paths, timeout: Duration) -> Result<()> {
+/// 成功以控制接口里 `tun.enable` 为准（不受日志级别影响）；失败看错误日志，好把原因告诉用户。
+pub fn wait_tun(paths: &Paths, ctl: &Controller, timeout: Duration) -> Result<()> {
     let deadline = Instant::now() + timeout;
     loop {
-        let log = std::fs::read_to_string(paths.core_log()).unwrap_or_default();
-        if log.contains("Tun adapter listening at") {
+        if ctl.tun_enabled().unwrap_or(false) {
             return Ok(());
         }
+        let log = std::fs::read_to_string(paths.core_log()).unwrap_or_default();
         if let Some(line) = log.lines().find(|l| l.contains("Start TUN listening error")) {
             let msg = line.split("msg=").nth(1).unwrap_or(line).trim().trim_matches('"');
             return Err(CoreError::CoreStart(msg.to_owned()));

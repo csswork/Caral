@@ -26,8 +26,8 @@ cargo run -q --release -p caral-ffi --bin uniffi-bindgen -- \
   generate --no-format --library target/release/libcaral_ffi.dylib --language kotlin \
   --out-dir "$APP_DIR/app/src/main/java"
 
-echo "==> 3/4 安卓内核"
-[ -f "$JNI/arm64-v8a/libmihomo.so" ] || "$ROOT/scripts/fetch-mihomo.sh" --android arm64-v8a
+echo "==> 3/4 安卓内核（从官方源码编译 cmfa 变体，首次约 1 分钟）"
+[ -f "$JNI/arm64-v8a/libmihomo.so" ] || "$ROOT/scripts/build-mihomo-android.sh" arm64-v8a
 
 echo "==> 4/4 打包 APK"
 [ -f "$APP_DIR/local.properties" ] || echo "sdk.dir=$SDK" > "$APP_DIR/local.properties"

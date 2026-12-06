@@ -135,6 +135,12 @@ impl Controller {
             .to_owned())
     }
 
+    /// 内核里虚拟网卡是否真的在工作（启动失败时 mihomo 会把它记为未启用）。
+    pub fn tun_enabled(&self) -> Result<bool> {
+        let v = self.request("GET", "/configs", None, Duration::from_secs(2))?;
+        Ok(v.pointer("/tun/enable").and_then(Value::as_bool).unwrap_or(false))
+    }
+
     pub fn set_mode(&self, mode: &str) -> Result<()> {
         self.request(
             "PATCH",

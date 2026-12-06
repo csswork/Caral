@@ -29,6 +29,7 @@ import uniffi.caral_ffi.CaralException
 import uniffi.caral_ffi.CoreStatus
 import uniffi.caral_ffi.ProfileInfo
 import uniffi.caral_ffi.ProxyGroup
+import uniffi.caral_ffi.ProxyMode
 
 /** M0 原型界面：添加订阅 → 选节点 → 连接 VPN → 查出口 IP。正式界面见 docs/android-port.md §5。 */
 class MainActivity : ComponentActivity() {
@@ -113,6 +114,18 @@ private fun PrototypeScreen() {
                         info = "出口 IP：${ip.ip} · ${ip.country} ${ip.city} · ${ip.org}"
                     }
                 }) { Text("出口 IP") }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(ProxyMode.RULE to "规则", ProxyMode.GLOBAL to "全局", ProxyMode.DIRECT to "直连").forEach { (m, label) ->
+                    FilterChip(
+                        selected = status?.mode == m,
+                        enabled = !busy,
+                        onClick = { run { withContext(Dispatchers.IO) { engine.setMode(m) } } },
+                        label = { Text(label) },
+                    )
+                }
             }
         }
         item {

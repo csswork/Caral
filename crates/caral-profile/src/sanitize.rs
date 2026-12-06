@@ -111,7 +111,12 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     let mut tun = Mapping::new();
     put(&mut tun, "enable", opts.tun.into());
     if opts.tun {
-        put(&mut tun, "stack", "mixed".into());
+        match opts.tun_fd {
+            // 安卓：system 协议栈要把 TCP 改写后送回本机的监听端口，而监听者（内核子进程）
+            // 与 App 同属被 VPN 排除的 UID，回流的包会被系统丢掉，所以全部交给用户态的 gVisor
+            Some(_) => put(&mut tun, "stack", "gvisor".into()),
+            None => put(&mut tun, "stack", "mixed".into()),
+        }
         match opts.tun_fd {
             Some(fd) => {
                 put(&mut tun, "file-descriptor", fd.into());
@@ -159,10 +164,51 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
         }
         out.insert("rules".into(), Value::Sequence(rules));
     }
+    if opts.tun_fd.is_some() {
+        replace_system_dns(&mut out);
+    }
     if opts.tun {
         ensure_tun_dns(&mut out);
     }
     (out, report)
+}
+
+/// 安卓上用的 cmfa 版内核，系统 DNS 解析器要靠 App 通过 JNI 注入；作为子进程运行时它是空的，
+/// 订阅里写的 `system` 会导致解析全部失败。换成国内可用的公共 DNS；整组只剩它时用默认值补上。
+const ANDROID_SYSTEM_DNS: &[&str] = &["223.5.5.5", "119.29.29.29"];
+
+fn replace_system_dns(out: &mut Mapping) {
+    fn is_system(v: &Value) -> bool {
+        v.as_str().is_some_and(|s| {
+            let s = s.trim();
+            s == "system" || s.starts_with("system://") || s.starts_with("dhcp://")
+        })
+    }
+    fn fix(v: &mut Value) {
+        match v {
+            Value::Sequence(seq) if seq.iter().any(is_system) => {
+                seq.retain(|x| !is_system(x));
+                if seq.is_empty() {
+                    seq.extend(ANDROID_SYSTEM_DNS.iter().map(|s| Value::from(*s)));
+                }
+            }
+            v if is_system(v) => {
+                *v = Value::Sequence(ANDROID_SYSTEM_DNS.iter().map(|s| Value::from(*s)).collect());
+            }
+            _ => {}
+        }
+    }
+    let Some(Value::Mapping(dns)) = out.get_mut("dns") else { return };
+    for key in ["default-nameserver", "nameserver", "fallback", "proxy-server-nameserver", "direct-nameserver"] {
+        if let Some(v) = dns.get_mut(key) {
+            fix(v);
+        }
+    }
+    if let Some(Value::Mapping(policy)) = dns.get_mut("nameserver-policy") {
+        for (_, v) in policy.iter_mut() {
+            fix(v);
+        }
+    }
 }
 
 /// 安卓虚拟网卡的 MTU（与 mihomo 的默认值一致，VpnService 一侧必须设成同一个值）。
@@ -499,12 +545,28 @@ rules: ['MATCH,G']
         let p = parse(b"proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\n").unwrap();
         let (cfg, _) = build_runtime_config(&p, &RuntimeOptions { tun: true, tun_fd: Some(42), ..opts() });
         assert_eq!(cfg["tun"]["file-descriptor"], 42);
+        assert_eq!(cfg["tun"]["stack"], "gvisor");
         assert_eq!(cfg["tun"]["mtu"], TUN_MTU);
         assert_eq!(cfg["tun"]["auto-route"], false);
         assert_eq!(cfg["tun"]["auto-detect-interface"], false);
         assert_eq!(cfg["dns"]["enable"], true);
         let (addr, dns) = tun_inet4(&cfg);
         assert_eq!((addr.to_string(), dns.to_string()), ("198.18.0.1".into(), "198.18.0.2".into()));
+    }
+
+    #[test]
+    fn android_tun_replaces_system_dns() {
+        let p = parse(b"proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\ndns: {enable: true, default-nameserver: [system, 1.1.1.1], nameserver: [system], direct-nameserver: system, nameserver-policy: {'+.cn': [system, 'https://doh.pub/dns-query']}}\n").unwrap();
+        let (cfg, _) = build_runtime_config(&p, &RuntimeOptions { tun: true, tun_fd: Some(3), ..opts() });
+        let dns = &cfg["dns"];
+        assert_eq!(dns["default-nameserver"], serde_yaml_ng::from_str::<Value>("[1.1.1.1]").unwrap());
+        assert_eq!(dns["nameserver"], serde_yaml_ng::from_str::<Value>("[223.5.5.5, 119.29.29.29]").unwrap());
+        assert_eq!(dns["direct-nameserver"], serde_yaml_ng::from_str::<Value>("[223.5.5.5, 119.29.29.29]").unwrap());
+        assert_eq!(dns["nameserver-policy"]["+.cn"], serde_yaml_ng::from_str::<Value>("['https://doh.pub/dns-query']").unwrap());
+
+        // 桌面端不动
+        let (desk, _) = build_runtime_config(&p, &RuntimeOptions { tun: true, ..opts() });
+        assert_eq!(desk["dns"]["nameserver"], serde_yaml_ng::from_str::<Value>("[system]").unwrap());
     }
 
     #[test]
