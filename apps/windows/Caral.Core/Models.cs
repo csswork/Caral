@@ -42,7 +42,7 @@ public static class QualityOf
 
 // ---------- 界面直接绑定的行：显示用的文字都在这里算好，XAML 只绑定字符串和布尔值 ----------
 
-public sealed record NodeRow(string Name, string Display, string Flag, string Kind, string DelayText, Quality Quality, bool Selected, bool Testing);
+public sealed record NodeRow(string Name, string Display, string Flag, string Kind, uint? DelayMs, string DelayText, Quality Quality, bool Selected, bool Testing);
 
 public sealed record GroupRow(string Name, string Now, int Count, bool Selected);
 

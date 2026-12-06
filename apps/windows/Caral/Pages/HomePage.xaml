@@ -1,0 +1,181 @@
+<local:CaralPage
+    x:Class="Caral.Pages.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Caral.Pages"
+    xmlns:caral="using:Caral"
+    xmlns:core="using:Caral.Core">
+
+    <ScrollViewer>
+        <StackPanel MaxWidth="1040" Padding="32,20,32,32" Spacing="16">
+
+            <!-- 连接开关与状态 -->
+            <Border Style="{StaticResource CardStyle}" Padding="24">
+                <Grid ColumnSpacing="24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        x:Name="PowerButton"
+                        Width="88" Height="88"
+                        CornerRadius="44"
+                        Click="Power_Click">
+                        <FontIcon x:Name="PowerIcon" Glyph="&#xE7E8;" FontSize="34" />
+                    </Button>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                        <TextBlock Text="{x:Bind Model.StatusTitle, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock x:Name="Subtitle" Style="{StaticResource PageSubtitleStyle}" />
+                        <TextBlock x:Name="TakeOverText" Style="{StaticResource CaptionStyle}" Margin="0,6,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6">
+                        <TextBlock Text="{caral:Tr Key=home.mode}" Style="{StaticResource CaptionStyle}" />
+                        <RadioButtons x:Name="ModeButtons" MaxColumns="3" SelectionChanged="Mode_SelectionChanged">
+                            <RadioButton Content="{caral:Tr Key=mode.rule}" />
+                            <RadioButton Content="{caral:Tr Key=mode.global_short}" />
+                            <RadioButton Content="{caral:Tr Key=mode.direct}" />
+                        </RadioButtons>
+                        <TextBlock x:Name="ModeHint" Style="{StaticResource CaptionStyle}" MaxWidth="280" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 速率与流量 -->
+            <Grid ColumnSpacing="16" RowSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{caral:Tr Key=home.up_speed}" Style="{StaticResource CaptionStyle}" />
+                        <TextBlock x:Name="UpSpeed" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{caral:Tr Key=home.down_speed}" Style="{StaticResource CaptionStyle}" />
+                        <TextBlock x:Name="DownSpeed" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{caral:Tr Key=home.session_total}" Style="{StaticResource CaptionStyle}" />
+                        <TextBlock x:Name="SessionTotal" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{caral:Tr Key=home.active_conns}" Style="{StaticResource CaptionStyle}" />
+                        <TextBlock x:Name="ActiveConns" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 最近两分钟的速率曲线 -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <TextBlock Text="{caral:Tr Key=home.traffic}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="16">
+                            <TextBlock x:Name="ChartLegendUp" Style="{StaticResource CaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock x:Name="ChartLegendDown" Style="{StaticResource CaptionStyle}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="ChartHost" Height="120" SizeChanged="Chart_SizeChanged">
+                        <Polyline x:Name="DownLine" Stroke="{ThemeResource TextFillColorSecondaryBrush}" StrokeThickness="1.5" />
+                        <Polyline x:Name="UpLine" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="1.5" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 当前节点与订阅 -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CardStyle}">
+                    <Grid>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{caral:Tr Key=home.current_node}" Style="{StaticResource CaptionStyle}" />
+                            <TextBlock x:Name="NodeText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="NodeDetail" Style="{StaticResource CaptionStyle}" />
+                        </StackPanel>
+                        <HyperlinkButton Content="{caral:Tr Key=home.open_nodes}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OpenNodes_Click" />
+                    </Grid>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource CardStyle}">
+                    <Grid>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{caral:Tr Key=subs.title}" Style="{StaticResource CaptionStyle}" />
+                            <TextBlock x:Name="ProfileText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ProfileDetail" Style="{StaticResource CaptionStyle}" />
+                            <ProgressBar x:Name="ProfileUsage" Maximum="1" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <HyperlinkButton Content="{caral:Tr Key=home.open_subscriptions}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OpenSubs_Click" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- 网站测试 -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="{caral:Tr Key=home.site_test}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="SiteHint" Style="{StaticResource CaptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" VerticalAlignment="Top">
+                            <Button Content="{caral:Tr Key=home.site_test_all}" Click="TestAll_Click" />
+                            <Button ToolTipService.ToolTip="{caral:Tr Key=home.site_add}">
+                                <FontIcon Glyph="&#xE710;" FontSize="14" />
+                                <Button.Flyout>
+                                    <Flyout x:Name="AddSiteFlyout">
+                                        <StackPanel Spacing="8" Width="280">
+                                            <TextBox x:Name="SiteName" PlaceholderText="{caral:Tr Key=home.site_name}" />
+                                            <TextBox x:Name="SiteUrl" PlaceholderText="https://example.com" />
+                                            <Button Content="{caral:Tr Key=common.add}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="AddSite_Click" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <GridView ItemsSource="{x:Bind Model.Sites}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Site_ItemClick">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="core:SiteRow">
+                                <Grid Width="150" Padding="12,8" ColumnSpacing="8">
+                                    <Grid.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="{caral:Tr Key=common.delete}" Tag="{x:Bind Url}" Click="RemoveSite_Click" />
+                                        </MenuFlyout>
+                                    </Grid.ContextFlyout>
+                                    <StackPanel>
+                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Result}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind caral:Ui.QualityBrush(Quality)}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </StackPanel>
+            </Border>
+
+            <!-- 出口 IP -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{caral:Tr Key=home.ip_title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="IpText" Style="{StaticResource SubtitleTextBlockStyle}" IsTextSelectionEnabled="True" />
+                        <TextBlock x:Name="IpDetail" Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <Button Content="{caral:Tr Key=home.ip_refresh}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="RefreshIp_Click" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</local:CaralPage>

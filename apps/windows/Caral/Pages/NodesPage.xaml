@@ -1,0 +1,84 @@
+<local:CaralPage
+    x:Class="Caral.Pages.NodesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Caral.Pages"
+    xmlns:caral="using:Caral"
+    xmlns:core="using:Caral.Core">
+
+    <Grid Padding="32,20,32,0" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid>
+            <StackPanel>
+                <TextBlock Text="{caral:Tr Key=nodes.title}" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock x:Name="Subtitle" Style="{StaticResource PageSubtitleStyle}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
+                <AutoSuggestBox x:Name="Search" Width="220" PlaceholderText="{caral:Tr Key=nodes.search}" QueryIcon="Find" TextChanged="Search_TextChanged" />
+                <ComboBox x:Name="Sort" SelectionChanged="Sort_SelectionChanged" MinWidth="120">
+                    <ComboBoxItem Content="{caral:Tr Key=nodes.sort_default}" />
+                    <ComboBoxItem Content="{caral:Tr Key=nodes.sort_delay}" />
+                </ComboBox>
+                <Button x:Name="TestAllButton" Style="{StaticResource AccentButtonStyle}" Click="TestAll_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ProgressRing x:Name="TestingRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed" />
+                        <TextBlock x:Name="TestAllText" Text="{caral:Tr Key=nodes.test_all}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 可手动选择的分组 -->
+            <ListView x:Name="GroupList" SelectionMode="Single" SelectionChanged="Group_SelectionChanged" Padding="0,0,0,24">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="core:GroupRow">
+                        <StackPanel Padding="0,8">
+                            <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Now}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <Grid Grid.Column="1">
+                <TextBlock x:Name="Empty" Style="{StaticResource PageSubtitleStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                <GridView x:Name="NodeGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Node_ItemClick" Padding="0,0,0,24">
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="core:NodeRow">
+                            <Grid Width="210" Height="64" Padding="12,8" ColumnSpacing="10" CornerRadius="6"
+                                  BorderThickness="{x:Bind local:NodesPage.Border(Selected)}"
+                                  BorderBrush="{ThemeResource AccentFillColorDefaultBrush}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="{caral:Tr Key=nodes.test_one}" Tag="{x:Bind Name}" Click="TestNode_Click" />
+                                    </MenuFlyout>
+                                </Grid.ContextFlyout>
+                                <TextBlock Text="{x:Bind Flag}" FontSize="20" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Display}" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{x:Bind Kind}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind DelayText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind caral:Ui.QualityBrush(Quality)}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+            </Grid>
+        </Grid>
+    </Grid>
+</local:CaralPage>

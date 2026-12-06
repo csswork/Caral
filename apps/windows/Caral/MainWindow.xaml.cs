@@ -1,0 +1,136 @@
+using System.ComponentModel;
+using Caral.Core;
+using Caral.Pages;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Graphics;
+
+namespace Caral;
+
+public sealed partial class MainWindow : Window
+{
+    private static AppModel Model => App.Model;
+    private bool _syncingNav;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleBar);
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Caral.ico"));
+        var scale = (Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
+        AppWindow.Resize(new SizeInt32((int)(1120 * scale), (int)(780 * scale)));
+        if (AppWindow.Presenter is OverlappedPresenter p)
+        {
+            p.PreferredMinimumWidth = 760;
+            p.PreferredMinimumHeight = 560;
+        }
+
+        AppWindow.Closing += OnClosing;
+        Model.PropertyChanged += OnModelChanged;
+        Localizer.Shared.Changed += Reload;
+        ApplyTheme();
+        BuildNav();
+        Navigate(Model.HasProfiles ? Model.Tab : Tab.Home);
+        ShowMessage(Model.Message);
+    }
+
+    /// <summary>关闭按钮：默认缩到通知区域继续运行；托盘「退出」才真正结束。</summary>
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (App.Instance?.Quitting == true || !Model.Prefs.CloseToTray) return;
+        args.Cancel = true;
+        sender.Hide();
+    }
+
+    public void ShowAndFocus()
+    {
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        Activate();
+    }
+
+    public void ApplyTheme()
+    {
+        Root.RequestedTheme = Ui.Theme(Model.Prefs.Appearance);
+    }
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(AppModel.Message):
+                ShowMessage(Model.Message);
+                break;
+            case nameof(AppModel.Profiles):
+                // 没有订阅时显示欢迎页；添加第一个订阅后回到首页
+                if (ContentFrame.Content is WelcomePage == Model.HasProfiles) Navigate(Model.Tab);
+                break;
+        }
+    }
+
+    private void ShowMessage(string? text)
+    {
+        MessageBar.Message = text ?? "";
+        MessageBar.IsOpen = !string.IsNullOrEmpty(text);
+    }
+
+    private void MessageBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton) Model.Message = null;
+    }
+
+    private static readonly (Tab Tab, string Key, string Glyph)[] Items =
+    [
+        (Tab.Home, "nav.home", ""),          // Power
+        (Tab.Nodes, "nav.nodes", ""),        // World
+        (Tab.Subscriptions, "nav.subscriptions", ""), // Library
+        (Tab.Rules, "nav.rules", ""),        // Filter
+        (Tab.Connections, "nav.connections", ""), // Sort / list
+    ];
+
+    private void BuildNav()
+    {
+        Nav.MenuItems.Clear();
+        Nav.FooterMenuItems.Clear();
+        foreach (var (tab, key, glyph) in Items)
+            Nav.MenuItems.Add(new NavigationViewItem { Content = L.T(key), Tag = tab, Icon = new FontIcon { Glyph = glyph } });
+        Nav.FooterMenuItems.Add(new NavigationViewItem { Content = L.T("nav.settings"), Tag = Tab.Settings, Icon = new FontIcon { Glyph = "" } });
+    }
+
+    /// <summary>切换语言：重建导航文字并重新加载当前页面（页面里的文字在加载时取值）。</summary>
+    private void Reload()
+    {
+        BuildNav();
+        Navigate(Model.Tab, force: true);
+    }
+
+    public void Navigate(Tab tab, bool force = false)
+    {
+        Model.Tab = tab;
+        Type page = !Model.HasProfiles && tab is not Tab.Settings ? typeof(WelcomePage) : tab switch
+        {
+            Tab.Home => typeof(HomePage),
+            Tab.Nodes => typeof(NodesPage),
+            Tab.Subscriptions => typeof(SubscriptionsPage),
+            Tab.Rules => typeof(RulesPage),
+            Tab.Connections => typeof(ConnectionsPage),
+            _ => typeof(SettingsPage),
+        };
+        _syncingNav = true;
+        Nav.SelectedItem = Nav.MenuItems.Concat(Nav.FooterMenuItems)
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(i => (Tab)i.Tag == tab);
+        _syncingNav = false;
+        if (force || ContentFrame.Content?.GetType() != page)
+            ContentFrame.Navigate(page, null, new EntranceNavigationTransitionInfo());
+    }
+
+    private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (_syncingNav || args.SelectedItem is not NavigationViewItem { Tag: Tab tab }) return;
+        Navigate(tab);
+    }
+}

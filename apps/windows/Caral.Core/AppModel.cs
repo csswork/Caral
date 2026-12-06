@@ -348,6 +348,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             NodeFlag.DisplayName(n.Name),
             NodeFlag.Flag(n.Name) ?? "",
             Fmt.NodeKind(n.Kind),
+            n.DelayMs,
             _testingNodes.Contains(n.Name) ? L.T("nodes.testing") : Fmt.Delay(n.DelayMs),
             QualityOf.Delay(n.DelayMs),
             n.Name == g.Now,
