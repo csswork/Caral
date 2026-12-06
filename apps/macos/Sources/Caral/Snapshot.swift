@@ -277,6 +277,12 @@ enum Snapshot {
     /// 界面大小（CARAL_SNAPSHOT_ONLY=scale）：浅色中文下，各档位的首页、设置页与菜单栏面板；截完恢复原比例。
     private static func scales(into dir: String) async {
         let saved = UIScale.shared.factor
+        UIScale.shared.factor = 1
+        try? await Task.sleep(for: .seconds(1))
+        // 先放成常用宽度，后续各档位按比例缩放
+        if let w = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 }) {
+            w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - 800, width: 1200, height: 800), display: true)
+        }
         AppModel.shared.appearance = .light
         Localizer.shared.preference = "zh-Hans"
         for f in [CGFloat(0.85), 1.0, 1.3] {

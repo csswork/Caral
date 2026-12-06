@@ -56,7 +56,7 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.l) {
                 LogoMark(size: ui(34))
-                Text("Caral").font(.system(size: ui(19), weight: .semibold)).tracking(ui(-0.2))
+                Text("Caral").font(.system(size: ui(19), weight: .bold, design: .rounded)) // 品牌字样：圆体，与圆角猫头图标呼应
             }
             .padding(.horizontal, Space.m)
             .padding(.top, Space.xxl)

@@ -61,19 +61,10 @@ private struct ControlCard: View {
 
     var body: some View {
         Card(padding: Space.xl) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Space.xxl) {
-                    PowerButton(diameter: ui(104), showsLabel: false)
-                    nodeColumn
-                    controls
-                }
-                VStack(alignment: .leading, spacing: Space.xl) {
-                    HStack(spacing: Space.xxl) {
-                        PowerButton(diameter: ui(104), showsLabel: false)
-                        nodeColumn
-                    }
-                    controls
-                }
+            ControlLayout(spacing: Space.xxl, rowSpacing: Space.xl, nodeMinWidth: ui(200)) {
+                PowerButton(diameter: ui(104), showsLabel: false)
+                nodeColumn
+                controls
             }
         }
     }
@@ -148,6 +139,50 @@ private struct ControlCard: View {
         case .systemProxy: L("take.system_hint")
         case .tun: L("take.tun_hint")
         case .portOnly: L("take.port_hint", model.settings?.mixedPort ?? 7890)
+        }
+    }
+}
+
+/// 主控区布局：连接按钮 | 当前节点 | 模式与接管方式。
+/// 节点栏能分到足够宽度（名字本身宽度，最多要求 nodeMinWidth）时三栏并排，否则模式与接管方式换到第二行（左对齐）。
+private struct ControlLayout: Layout {
+    var spacing: CGFloat
+    var rowSpacing: CGFloat
+    var nodeMinWidth: CGFloat
+
+    private func measure(_ s: Subviews, width: CGFloat?) -> (power: CGSize, controls: CGSize, row: Bool, nodeWidth: CGFloat) {
+        let power = s[0].sizeThatFits(.unspecified)
+        let controls = s[2].sizeThatFits(.unspecified)
+        let nodeIdeal = s[1].sizeThatFits(.unspecified).width
+        guard let width else { return (power, controls, true, nodeIdeal) }
+        let rowNode = width - power.width - controls.width - spacing * 2
+        // 节点名短时只需它本身的宽度；名字长时至少留 nodeMinWidth，超出部分换行
+        if rowNode >= min(nodeIdeal, nodeMinWidth) { return (power, controls, true, rowNode) }
+        return (power, controls, false, max(0, width - power.width - spacing))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let m = measure(subviews, width: proposal.width)
+        let node = subviews[1].sizeThatFits(ProposedViewSize(width: m.nodeWidth, height: nil))
+        let top = max(m.power.height, node.height)
+        if m.row {
+            return CGSize(width: proposal.width ?? (m.power.width + m.nodeWidth + m.controls.width + spacing * 2), height: max(top, m.controls.height))
+        }
+        return CGSize(width: proposal.width ?? 0, height: top + rowSpacing + m.controls.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let m = measure(subviews, width: bounds.width)
+        let nodeProposal = ProposedViewSize(width: m.nodeWidth, height: nil)
+        let node = subviews[1].sizeThatFits(nodeProposal)
+        let rowHeight = m.row ? max(m.power.height, node.height, m.controls.height) : max(m.power.height, node.height)
+        let midY = bounds.minY + rowHeight / 2
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: midY), anchor: .leading, proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.minX + m.power.width + spacing, y: midY), anchor: .leading, proposal: nodeProposal)
+        if m.row {
+            subviews[2].place(at: CGPoint(x: bounds.maxX, y: midY), anchor: .trailing, proposal: .unspecified)
+        } else {
+            subviews[2].place(at: CGPoint(x: bounds.minX, y: bounds.minY + rowHeight + rowSpacing), anchor: .topLeading, proposal: .unspecified)
         }
     }
 }
