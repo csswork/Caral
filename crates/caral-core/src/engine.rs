@@ -261,6 +261,8 @@ struct Running {
     stop: Arc<AtomicBool>,
     sysproxy: bool,
     version: String,
+    /// 安卓：内核正在使用的虚拟网卡描述符编号（热重载时要写回配置，否则内核会关掉网卡）
+    tun_fd: Option<i32>,
 }
 
 struct Inner {
@@ -464,11 +466,34 @@ impl Engine {
     }
 
     pub fn connect(&self) -> Result<()> {
+        self.connect_inner(None)
+    }
+
+    /// 安卓：VpnService 建好的虚拟网卡需要配置的 (网卡地址, DNS 地址, MTU)。
+    /// 地址取决于当前订阅的 fake-ip 网段，所以要在建立网卡前先问一次。
+    pub fn tun_params(&self) -> Result<(std::net::Ipv4Addr, std::net::Ipv4Addr, u32)> {
+        let g = self.lock();
+        let cfg = Self::runtime_config(&g, "", Some(0))?;
+        let (addr, dns) = caral_profile::sanitize::tun_inet4(&cfg);
+        Ok((addr, dns, caral_profile::sanitize::TUN_MTU))
+    }
+
+    /// 安卓：用 VpnService 建好的虚拟网卡连接。`fd` 的所有权交给引擎：
+    /// 内核启动后（无论成功与否）引擎都会关闭自己这份，网卡随内核进程的那份一起存在。
+    #[cfg(unix)]
+    pub fn connect_tun_fd(&self, fd: i32) -> Result<()> {
+        let r = self.connect_inner(Some(fd));
+        // SAFETY：fd 由调用方转交，此后引擎不再使用这个编号
+        unsafe { libc::close(fd) };
+        r
+    }
+
+    fn connect_inner(&self, tun_fd: Option<i32>) -> Result<()> {
         let mut g = self.lock();
         if g.running.is_some() {
             return Ok(());
         }
-        let take = g.settings.take;
+        let take = if tun_fd.is_some() { Take::Tun } else { g.settings.take };
         let port = g.settings.mixed_port;
         if port_busy(port, take == Take::Tun) {
             return Err(CoreError::PortInUse(port));
@@ -476,14 +501,19 @@ impl Engine {
 
         let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
         let secret = random_hex(16);
-        Self::write_config(&g, &secret)?;
+        Self::write_config(&g, &secret, tun_fd)?;
         mihomo::ensure_geo(&g.paths.run(), g.resources.as_deref());
         // 虚拟网卡模式由助手对约束后的配置以 root 预检，这里不再重复
-        if take != Take::Tun {
+        if take != Take::Tun || tun_fd.is_some() {
             mihomo::check(&bin, &g.paths)?;
         }
 
         let core = match take {
+            Take::Tun if tun_fd.is_some() => {
+                let core = mihomo::start(&bin, &g.paths, secret.clone(), tun_fd)?;
+                mihomo::wait_tun(&g.paths, Duration::from_secs(3))?; // 失败时 core 被 drop，进程随之结束
+                CoreHandle::Local(core)
+            }
             #[cfg(target_os = "macos")]
             Take::Tun => {
                 if helper::state() != helper::HelperState::Ready {
@@ -496,7 +526,7 @@ impl Engine {
             }
             #[cfg(not(target_os = "macos"))]
             Take::Tun => return Err(CoreError::Unsupported),
-            _ => CoreHandle::Local(mihomo::start(&bin, &g.paths, secret.clone())?),
+            _ => CoreHandle::Local(mihomo::start(&bin, &g.paths, secret.clone(), None)?),
         };
         let version = core.controller().version().unwrap_or_default();
         for (group, node) in &g.settings.selections {
@@ -525,6 +555,7 @@ impl Engine {
             stop,
             sysproxy: sysproxy_on,
             version,
+            tun_fd,
         });
         Ok(())
     }
@@ -554,7 +585,16 @@ impl Engine {
         }
     }
 
-    fn write_config(g: &Inner, secret: &str) -> Result<()> {
+    fn write_config(g: &Inner, secret: &str, tun_fd: Option<i32>) -> Result<()> {
+        let cfg = Self::runtime_config(g, secret, tun_fd)?;
+        write_private(
+            &g.paths.config(),
+            serde_yaml_ng::to_string(&cfg)?.as_bytes(),
+        )?;
+        Ok(())
+    }
+
+    fn runtime_config(g: &Inner, secret: &str, tun_fd: Option<i32>) -> Result<serde_yaml_ng::Mapping> {
         let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
         let profile = g.store.load(&id)?;
         let issues = validate(&profile);
@@ -578,16 +618,13 @@ impl Engine {
                 Ctl::UnixSocket(g.paths.socket())
             },
             secret: secret.to_owned(),
-            tun: s.take == Take::Tun,
+            tun: s.take == Take::Tun || tun_fd.is_some(),
+            tun_fd,
             ipv6: false,
             prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
-        write_private(
-            &g.paths.config(),
-            serde_yaml_ng::to_string(&cfg)?.as_bytes(),
-        )?;
-        Ok(())
+        Ok(cfg)
     }
 
     /// 当前订阅或设置变化后，在不断开的情况下热重载。
@@ -595,10 +632,10 @@ impl Engine {
     /// 返回 true 表示需要调用方在释放锁之后重新连接（助手版本不支持热重载时）。
     #[must_use = "返回 true 时需要重新连接"]
     fn reload_if_running(g: &mut Inner) -> Result<bool> {
-        let Some((secret, is_helper)) = g
+        let Some((secret, is_helper, tun_fd)) = g
             .running
             .as_ref()
-            .map(|r| (r.secret.clone(), r.core.is_helper()))
+            .map(|r| (r.secret.clone(), r.core.is_helper(), r.tun_fd))
         else {
             return Ok(false);
         };
@@ -607,7 +644,7 @@ impl Engine {
             Self::teardown(g);
             return Ok(true);
         }
-        Self::write_config(g, &secret)?;
+        Self::write_config(g, &secret, tun_fd)?;
         let r = g.running.as_ref().unwrap();
         match &r.core {
             #[cfg(target_os = "macos")]
@@ -1475,7 +1512,7 @@ impl std::fmt::Display for AiCallError {
 /// 调用 OpenAI 兼容的 chat/completions。错误信息取服务返回的 error.message，不包含 API Key。
 async fn ai_call(endpoint: &str, key: &str, body: &Value, proxy: Option<&str>) -> std::result::Result<Value, AiCallError> {
     let net = |e: reqwest::Error| AiCallError::Network(e.without_url().to_string());
-    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(45));
+    let mut b = caral_profile::fetch::client_builder().timeout(Duration::from_secs(45));
     b = match proxy {
         Some(p) => b.proxy(reqwest::Proxy::all(p).map_err(net)?),
         None => b.no_proxy(),

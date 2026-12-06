@@ -25,6 +25,9 @@ pub fn find(resources: Option<&Path>) -> Option<PathBuf> {
     if let Some(r) = resources {
         c.push(r.join(if cfg!(windows) {
             "mihomo.exe"
+        } else if cfg!(target_os = "android") {
+            // 安卓只允许执行 APK 原生库目录里的文件，内核以 libmihomo.so 的名字打包进去
+            "libmihomo.so"
         } else {
             "mihomo"
         }));
@@ -119,15 +122,11 @@ pub fn kill_stale(paths: &Paths) -> bool {
 /// 父进程还在（比如同一数据目录开了两个 App）时也不动它。
 #[cfg(unix)]
 fn is_our_core(pid: i32, paths: &Paths) -> bool {
-    let Ok(out) = Command::new("ps").args(["-p", &pid.to_string(), "-o", "ppid=,command="]).output() else {
+    let Some(p) = proc_info(pid) else {
         return false;
     };
-    let line = String::from_utf8_lossy(&out.stdout);
-    let Some((ppid, cmd)) = line.trim().split_once(' ') else {
-        return false;
-    };
-    let orphaned = ppid.trim() == "1";
-    orphaned && cmd.contains("mihomo") && cmd.contains(&format!("-d {}", paths.run().display()))
+    let orphaned = p.ppid == 1;
+    orphaned && p.cmd.contains("mihomo") && p.cmd.contains(&format!("-d {}", paths.run().display()))
 }
 
 #[cfg(unix)]
@@ -136,17 +135,90 @@ fn alive(pid: i32) -> bool {
     if unsafe { libc::kill(pid, 0) } != 0 {
         return false;
     }
-    Command::new("ps")
-        .args(["-p", &pid.to_string(), "-o", "stat="])
-        .output()
-        .is_ok_and(|o| {
-            let s = String::from_utf8_lossy(&o.stdout);
-            !s.trim().is_empty() && !s.trim_start().starts_with('Z')
-        })
+    proc_info(pid).is_some_and(|p| p.state != 'Z')
 }
 
-pub fn start(bin: &Path, paths: &Paths, secret: String) -> Result<CoreProcess> {
+/// 进程的父进程号、状态字母与命令行。
+#[cfg(unix)]
+struct ProcInfo {
+    ppid: i32,
+    state: char,
+    cmd: String,
+}
+
+/// macOS：没有 /proc，用 ps 读取。
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
+fn proc_info(pid: i32) -> Option<ProcInfo> {
+    let out = Command::new("ps").args(["-p", &pid.to_string(), "-o", "ppid=,stat=,command="]).output().ok()?;
+    let line = String::from_utf8_lossy(&out.stdout);
+    let mut it = line.trim().splitn(3, char::is_whitespace).filter(|s| !s.is_empty());
+    let ppid = it.next()?.trim().parse().ok()?;
+    let state = it.next()?.chars().next()?;
+    let cmd = it.next().unwrap_or("").trim_start().to_owned();
+    Some(ProcInfo { ppid, state, cmd })
+}
+
+/// Linux / 安卓：读 /proc（安卓的 toybox ps 参数与 macOS 不同，不能依赖）。
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn proc_info(pid: i32) -> Option<ProcInfo> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    parse_proc(&stat, &cmdline)
+}
+
+/// `/proc/<pid>/stat` 形如 `123 (mihomo) S 1 ...`；进程名可能含空格和括号，以最后一个 `)` 为界。
+#[cfg(unix)]
+#[cfg_attr(not(any(target_os = "linux", target_os = "android", test)), allow(dead_code))]
+fn parse_proc(stat: &str, cmdline: &[u8]) -> Option<ProcInfo> {
+    let rest = &stat[stat.rfind(')')? + 1..];
+    let mut f = rest.split_whitespace();
+    let state = f.next()?.chars().next()?;
+    let ppid = f.next()?.parse().ok()?;
+    let cmd = cmdline
+        .split(|&b| b == 0)
+        .filter(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(ProcInfo { ppid, state, cmd })
+}
+
+/// 等内核报告虚拟网卡已开始监听。网卡启动失败时内核进程并不退出（只记一条错误日志），
+/// 不检查的话界面会显示「已连接」，实际上所有流量都进了一个没人处理的网卡。
+pub fn wait_tun(paths: &Paths, timeout: Duration) -> Result<()> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let log = std::fs::read_to_string(paths.core_log()).unwrap_or_default();
+        if log.contains("Tun adapter listening at") {
+            return Ok(());
+        }
+        if let Some(line) = log.lines().find(|l| l.contains("Start TUN listening error")) {
+            let msg = line.split("msg=").nth(1).unwrap_or(line).trim().trim_matches('"');
+            return Err(CoreError::CoreStart(msg.to_owned()));
+        }
+        if Instant::now() > deadline {
+            return Err(CoreError::CoreStart("等待虚拟网卡就绪超时".into()));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// `inherit_fd`：安卓 VpnService 建立的虚拟网卡。去掉它的 CLOEXEC 标志，让内核进程继承同一个编号，
+/// 配置里的 `tun.file-descriptor` 指向它。调用方在内核启动后关闭自己那份。
+pub fn start(bin: &Path, paths: &Paths, secret: String, inherit_fd: Option<i32>) -> Result<CoreProcess> {
     let _ = kill_stale(paths);
+    #[cfg(unix)]
+    if let Some(fd) = inherit_fd {
+        // SAFETY：只修改一个由调用方持有、仍然打开的描述符的标志位
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } != 0 {
+            return Err(CoreError::CoreStart(format!(
+                "无法把虚拟网卡交给内核：{}",
+                std::io::Error::last_os_error()
+            )));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = inherit_fd;
     let log = std::fs::File::create(paths.core_log())?;
     let child = Command::new(bin)
         .arg("-d")
@@ -233,6 +305,15 @@ mod tests {
             let child = Command::new(&bin).arg("-d").arg(run).arg("-f").arg("x").spawn().unwrap();
             (child.id() as i32, Some(child))
         }
+    }
+
+    #[test]
+    fn parses_proc_stat_with_odd_process_names() {
+        let p = parse_proc("4242 (mi (ho) mo) S 1 4242 4242 0 -1", b"/data/app/lib/libmihomo.so\0-d\0/data/run\0").unwrap();
+        assert_eq!((p.ppid, p.state), (1, 'S'));
+        assert_eq!(p.cmd, "/data/app/lib/libmihomo.so -d /data/run");
+        assert_eq!(parse_proc("7 (x) Z 300", b"").unwrap().state, 'Z');
+        assert!(parse_proc("garbage", b"").is_none());
     }
 
     #[test]

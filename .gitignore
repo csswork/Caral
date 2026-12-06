@@ -9,3 +9,10 @@
 /apps/macos/Sources/CaralCore/CaralFFI.swift
 # 本地临时目录（含生图预览与本地 API 密钥，绝不提交）
 /tmp
+# 安卓：构建产物、本机 SDK 路径，以及由脚本生成的原生库与 Kotlin 绑定
+/apps/android/.gradle
+/apps/android/build
+/apps/android/app/build
+/apps/android/local.properties
+/apps/android/app/src/main/jniLibs
+/apps/android/app/src/main/java/uniffi

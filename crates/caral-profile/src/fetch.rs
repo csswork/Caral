@@ -51,9 +51,38 @@ pub fn check_url(raw: &str, allow_http: bool) -> Result<url::Url> {
     }
 }
 
+/// 所有 HTTPS 客户端的起点。
+///
+/// 桌面平台用系统的证书校验（rustls-platform-verifier）。安卓上那套校验需要先通过 JNI 拿到
+/// Context 并引入一个 Gradle 组件，这里改为直接读取系统证书目录，只信任系统内置的根证书
+/// （不信任用户自己装的证书，与安卓 7.0 起应用的默认行为一致）。
+pub fn client_builder() -> reqwest::ClientBuilder {
+    let b = reqwest::Client::builder();
+    #[cfg(target_os = "android")]
+    let b = b.tls_certs_only(android_roots());
+    b
+}
+
+/// 安卓系统内置的根证书。安卓 14 起放在可随模块更新的 conscrypt 目录，旧版本在 /system 下。
+#[cfg(target_os = "android")]
+fn android_roots() -> Vec<reqwest::Certificate> {
+    for dir in ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"] {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let certs: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| std::fs::read(e.path()).ok())
+            .filter_map(|pem| reqwest::Certificate::from_pem(&pem).ok())
+            .collect();
+        if !certs.is_empty() {
+            return certs;
+        }
+    }
+    Vec::new()
+}
+
 pub async fn fetch(raw_url: &str, opts: &FetchOptions) -> Result<Fetched> {
     let url = check_url(raw_url, opts.allow_http)?;
-    let mut builder = reqwest::Client::builder()
+    let mut builder = client_builder()
         .user_agent(&opts.user_agent)
         .timeout(opts.timeout)
         // 限制重定向，并禁止从 https 被降级到 http

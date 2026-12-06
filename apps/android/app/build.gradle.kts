@@ -1,0 +1,35 @@
+plugins {
+    id("com.android.application")
+    kotlin("plugin.compose")
+}
+android {
+    namespace = "app.caral"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "app.caral"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0-m0"
+        // M0 只打 arm64（真机与 Apple 芯片上的模拟器）
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // mihomo 内核以 libmihomo.so 的名义放在原生库目录里，安装时必须解压出来才能执行
+    packaging { jniLibs { useLegacyPackaging = true } }
+    buildTypes { release { isMinifyEnabled = false } }
+}
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.core:core-ktx:1.19.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // UniFFI 生成的 Kotlin 绑定通过 JNA 调用 libcaral_ffi.so
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
+}

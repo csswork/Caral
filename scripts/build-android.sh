@@ -1,0 +1,41 @@
+#!/bin/sh
+# 构建安卓 App：Rust 核心（arm64）→ Kotlin 绑定 → 安卓内核 → APK
+#   scripts/build-android.sh            构建 debug APK
+#   scripts/build-android.sh --install  构建后安装到已连接的设备 / 模拟器并启动
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+. "$HOME/.cargo/env" 2>/dev/null || true
+
+APP_DIR="$ROOT/apps/android"
+JNI="$APP_DIR/app/src/main/jniLibs"
+SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+# 未指定时用 SDK 里最新的 NDK
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+[ -d "$ANDROID_NDK_HOME" ] || { echo "找不到 NDK，请先安装：sdkmanager 'ndk;<版本>'" >&2; exit 1; }
+
+echo "==> 1/4 编译 Rust 核心（arm64-v8a，API 26）"
+cargo ndk -t arm64-v8a -P 26 -o "$JNI" build --release -p caral-ffi
+
+echo "==> 2/4 生成 Kotlin 绑定"
+# release 版安卓库已 strip，读不到 UniFFI 元数据；用本机库生成（两端接口相同）
+cargo build --release -p caral-ffi
+rm -rf "$APP_DIR/app/src/main/java/uniffi"
+cargo run -q --release -p caral-ffi --bin uniffi-bindgen -- \
+  generate --no-format --library target/release/libcaral_ffi.dylib --language kotlin \
+  --out-dir "$APP_DIR/app/src/main/java"
+
+echo "==> 3/4 安卓内核"
+[ -f "$JNI/arm64-v8a/libmihomo.so" ] || "$ROOT/scripts/fetch-mihomo.sh" --android arm64-v8a
+
+echo "==> 4/4 打包 APK"
+[ -f "$APP_DIR/local.properties" ] || echo "sdk.dir=$SDK" > "$APP_DIR/local.properties"
+(cd "$APP_DIR" && ./gradlew -q assembleDebug)
+APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+du -h "$APK" | awk '{print "完成：" $2 "（" $1 "）"}'
+
+if [ "${1:-}" = "--install" ]; then
+  "$SDK/platform-tools/adb" install -r "$APK"
+  "$SDK/platform-tools/adb" shell am start -n app.caral/.MainActivity
+fi

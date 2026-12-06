@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M0 占位图标（正式图标需按 AGENTS.md 先出候选、经确认后再替换） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF2E2A27" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#FFF2E6D8" android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
+</vector>

@@ -54,6 +54,9 @@ pub struct RuntimeOptions {
     /// 每次启动随机生成
     pub secret: String,
     pub tun: bool,
+    /// 安卓：由 VpnService 建好的虚拟网卡文件描述符。有值时内核直接使用它，
+    /// 不再自己创建网卡、改路由（这两件事需要 root）。
+    pub tun_fd: Option<i32>,
     pub ipv6: bool,
     /// 插在订阅规则之前的规则（用户自定义规则，已渲染为 mihomo 规则行）
     pub prepend_rules: Vec<String>,
@@ -109,8 +112,20 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     put(&mut tun, "enable", opts.tun.into());
     if opts.tun {
         put(&mut tun, "stack", "mixed".into());
-        put(&mut tun, "auto-route", true.into());
-        put(&mut tun, "auto-detect-interface", true.into());
+        match opts.tun_fd {
+            Some(fd) => {
+                put(&mut tun, "file-descriptor", fd.into());
+                put(&mut tun, "mtu", TUN_MTU.into());
+                // 必须显式关闭：mihomo 省略时默认为 true，而这两项要用 netlink 监听网络变化，
+                // 安卓禁止普通应用使用 netlink，内核会因此无法启动虚拟网卡
+                put(&mut tun, "auto-route", false.into());
+                put(&mut tun, "auto-detect-interface", false.into());
+            }
+            None => {
+                put(&mut tun, "auto-route", true.into());
+                put(&mut tun, "auto-detect-interface", true.into());
+            }
+        }
         put(
             &mut tun,
             "dns-hijack",
@@ -148,6 +163,25 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
         ensure_tun_dns(&mut out);
     }
     (out, report)
+}
+
+/// 安卓虚拟网卡的 MTU（与 mihomo 的默认值一致，VpnService 一侧必须设成同一个值）。
+pub const TUN_MTU: u32 = 9000;
+
+/// 内核使用的虚拟网卡 IPv4 地址：mihomo 取 `dns.fake-ip-range`（默认 198.18.0.1/16）的地址部分，
+/// 前缀固定为 /30（见 mihomo `config.parseTun`）。安卓的 VpnService 必须给网卡配同一个地址，
+/// DNS 服务器用下一个地址（会被 dns-hijack 劫持给内核）。返回 (网卡地址, DNS 地址)。
+pub fn tun_inet4(cfg: &Mapping) -> (std::net::Ipv4Addr, std::net::Ipv4Addr) {
+    let default = std::net::Ipv4Addr::new(198, 18, 0, 1);
+    let addr = cfg
+        .get("dns")
+        .and_then(|d| d.get("fake-ip-range"))
+        .and_then(Value::as_str)
+        .and_then(|r| r.split('/').next())
+        .and_then(|a| a.trim().parse().ok())
+        .unwrap_or(default);
+    let dns = std::net::Ipv4Addr::from(u32::from(addr).wrapping_add(1));
+    (addr, dns)
 }
 
 /// 虚拟网卡会劫持所有 DNS 查询（dns-hijack），内核的 DNS 模块必须开启，否则全部域名解析失败。
@@ -383,6 +417,7 @@ mod tests {
             controller: Controller::UnixSocket("/tmp/caral.sock".into()),
             secret: "s3cret".into(),
             tun: false,
+            tun_fd: None,
             ipv6: false,
             prepend_rules: vec![],
         }
@@ -453,8 +488,30 @@ rules: ['MATCH,G']
             },
         );
         assert_eq!(cfg["tun"]["enable"], true);
+        assert_eq!(cfg["tun"]["auto-route"], true);
+        assert!(cfg["tun"].get("file-descriptor").is_none());
         assert_eq!(cfg["dns"]["enable"], true);
         assert_eq!(cfg["dns"]["enhanced-mode"], "fake-ip");
+    }
+
+    #[test]
+    fn android_tun_uses_given_fd_without_routing() {
+        let p = parse(b"proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\n").unwrap();
+        let (cfg, _) = build_runtime_config(&p, &RuntimeOptions { tun: true, tun_fd: Some(42), ..opts() });
+        assert_eq!(cfg["tun"]["file-descriptor"], 42);
+        assert_eq!(cfg["tun"]["mtu"], TUN_MTU);
+        assert_eq!(cfg["tun"]["auto-route"], false);
+        assert_eq!(cfg["tun"]["auto-detect-interface"], false);
+        assert_eq!(cfg["dns"]["enable"], true);
+        let (addr, dns) = tun_inet4(&cfg);
+        assert_eq!((addr.to_string(), dns.to_string()), ("198.18.0.1".into(), "198.18.0.2".into()));
+    }
+
+    #[test]
+    fn tun_address_follows_fake_ip_range() {
+        let cfg: Mapping = serde_yaml_ng::from_str("dns: {enable: true, fake-ip-range: 28.0.0.1/8}").unwrap();
+        let (addr, dns) = tun_inet4(&cfg);
+        assert_eq!((addr.to_string(), dns.to_string()), ("28.0.0.1".into(), "28.0.0.2".into()));
     }
 
     #[test]

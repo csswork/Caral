@@ -60,6 +60,7 @@ fn opts(work: &Path) -> RuntimeOptions {
         controller: Controller::UnixSocket(work.join("ctl.sock")),
         secret: "test-secret".into(),
         tun: false,
+        tun_fd: None,
         ipv6: false,
         prepend_rules: vec![],
     }

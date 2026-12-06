@@ -7,14 +7,15 @@ use caral_core as core;
 
 uniffi::setup_scaffolding!();
 
-/// 界面按 `code` 显示当前语言的文案，`detail` 是文案里的可变部分，`message` 为中文兜底。
+/// 界面按 `code` 显示当前语言的文案，`detail` 是文案里的可变部分，`fallback` 为中文兜底。
+/// （不能叫 `message`：生成的 Kotlin 异常类会与 `Throwable.message` 冲突，无法编译。）
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CaralError {
-    #[error("{message}")]
+    #[error("{fallback}")]
     Failed {
         code: String,
         detail: String,
-        message: String,
+        fallback: String,
     },
 }
 
@@ -23,7 +24,7 @@ impl From<core::CoreError> for CaralError {
         CaralError::Failed {
             code: e.code().to_owned(),
             detail: e.detail(),
-            message: e.to_string(),
+            fallback: e.to_string(),
         }
     }
 }
@@ -49,6 +50,15 @@ pub enum HelperState {
     NotInstalled,
     NeedsUpdate,
     Ready,
+}
+
+/// 安卓 VpnService 建立虚拟网卡所需的参数（必须与内核配置一致）。
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TunParams {
+    pub address: String,
+    pub prefix: u8,
+    pub dns: String,
+    pub mtu: u32,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -785,6 +795,23 @@ impl CaralEngine {
         Ok(self.engine.connect()?)
     }
 
+    /// 安卓：建立虚拟网卡前调用，取得网卡地址、DNS 与 MTU。
+    pub fn tun_params(&self) -> R<TunParams> {
+        let (addr, dns, mtu) = self.engine.tun_params()?;
+        Ok(TunParams { address: addr.to_string(), prefix: 30, dns: dns.to_string(), mtu })
+    }
+
+    /// 安卓：用 VpnService 建好的虚拟网卡连接。`fd` 来自 `ParcelFileDescriptor.detachFd()`，所有权交给引擎。
+    pub fn connect_tun_fd(&self, fd: i32) -> R<()> {
+        #[cfg(unix)]
+        return Ok(self.engine.connect_tun_fd(fd)?);
+        #[cfg(not(unix))]
+        {
+            let _ = fd;
+            Err(core::CoreError::Unsupported.into())
+        }
+    }
+
     pub fn disconnect(&self) -> R<()> {
         Ok(self.engine.disconnect()?)
     }
@@ -1133,21 +1160,37 @@ impl CaralEngine {
     }
 
     /// 虚拟网卡特权助手状态。
+    /// 只有 macOS 有特权助手；其他平台的接口保持一致，返回未安装 / 不支持。
     pub fn helper_state(&self) -> HelperState {
-        match self.engine.helper_state() {
+        #[cfg(target_os = "macos")]
+        return match self.engine.helper_state() {
             core::helper::HelperState::NotInstalled => HelperState::NotInstalled,
             core::helper::HelperState::NeedsUpdate => HelperState::NeedsUpdate,
             core::helper::HelperState::Ready => HelperState::Ready,
-        }
+        };
+        #[cfg(not(target_os = "macos"))]
+        HelperState::NotInstalled
     }
 
     /// 安装/更新特权助手，会弹出系统管理员授权框；`prompt` 是框内说明（随界面语言）。
     pub fn install_helper(&self, prompt: String) -> R<()> {
-        Ok(self.engine.install_helper(&prompt)?)
+        #[cfg(target_os = "macos")]
+        return Ok(self.engine.install_helper(&prompt)?);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = prompt;
+            Err(core::CoreError::Unsupported.into())
+        }
     }
 
     pub fn uninstall_helper(&self, prompt: String) -> R<()> {
-        Ok(self.engine.uninstall_helper(&prompt)?)
+        #[cfg(target_os = "macos")]
+        return Ok(self.engine.uninstall_helper(&prompt)?);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = prompt;
+            Err(core::CoreError::Unsupported.into())
+        }
     }
 
     pub fn shutdown(&self) {

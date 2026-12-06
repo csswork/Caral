@@ -76,7 +76,7 @@ impl Engine {
         };
         // 构建客户端需要在异步运行时的上下文里（计时器等）
         let _rt = self.rt.enter();
-        let mut b = reqwest::Client::builder()
+        let mut b = caral_profile::fetch::client_builder()
             .timeout(timeout)
             .user_agent(concat!("Caral/", env!("CARGO_PKG_VERSION")));
         if !follow_redirects {
