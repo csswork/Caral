@@ -10,6 +10,7 @@ pub trait SecretStore: Send {
 
 const SERVICE: &str = "Caral 订阅链接";
 const AI_SERVICE: &str = "Caral AI 密钥";
+const LAN_SERVICE: &str = "Caral 局域网同步";
 
 /// 系统钥匙串，参数为钥匙串条目的服务名。
 #[cfg(target_os = "macos")]
@@ -58,6 +59,14 @@ impl SecretStore for Memory {
 pub fn system() -> Box<dyn SecretStore> {
     #[cfg(target_os = "macos")]
     return Box::new(Keychain(SERVICE));
+    #[cfg(not(target_os = "macos"))]
+    return Box::new(Memory::default());
+}
+
+/// 局域网同步的设备密钥与本地状态加密密钥。
+pub fn system_lan() -> Box<dyn SecretStore> {
+    #[cfg(target_os = "macos")]
+    return Box::new(Keychain(LAN_SERVICE));
     #[cfg(not(target_os = "macos"))]
     return Box::new(Memory::default());
 }

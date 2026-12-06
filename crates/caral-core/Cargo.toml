@@ -17,6 +17,11 @@ serde_yaml_ng = "0.10.0"
 sha2 = "0.11.3"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }
+snow = "0.10"
+spake2 = "0.4"
+mdns-sd = "0.22"
+chacha20poly1305 = "0.10"
+getrandom = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 caral-helper = { version = "0.1.0", path = "../caral-helper" }

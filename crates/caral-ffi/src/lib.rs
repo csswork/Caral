@@ -463,9 +463,71 @@ fn groups_out(gs: Vec<core::Group>) -> Vec<ProxyGroup> {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LanDeviceInfo {
+    pub id: String,
+    pub name: String,
+    /// 已配对（会自动同步）
+    pub paired: bool,
+    /// 当前在同一网络里
+    pub online: bool,
+    pub syncing: bool,
+    /// 最近一次成功同步（Unix 秒）
+    pub last_sync: Option<i64>,
+    /// 最近一次失败的错误码（界面查本地化文案）与详情
+    pub error_code: Option<String>,
+    pub error_detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LanSyncInfo {
+    pub enabled: bool,
+    pub device_id: String,
+    pub device_name: String,
+    pub share_ai_key: bool,
+    /// 正在等待其他设备输入的配对码
+    pub pairing_code: Option<String>,
+    pub pairing_secs_left: u32,
+    /// 上一次配对尝试失败（配对码已作废）
+    pub pairing_failed: bool,
+    /// 刚刚配对成功的设备名
+    pub just_paired: Option<String>,
+    /// 其他设备的改动应用到本机的次数，变化时界面应重新读取数据
+    pub generation: u64,
+    pub devices: Vec<LanDeviceInfo>,
+}
+
+fn lan_out(i: core::LanInfo) -> LanSyncInfo {
+    LanSyncInfo {
+        enabled: i.enabled,
+        device_id: i.device_id,
+        device_name: i.device_name,
+        share_ai_key: i.share_ai_key,
+        pairing_code: i.pairing_code,
+        pairing_secs_left: i.pairing_secs_left,
+        pairing_failed: i.pairing_failed,
+        just_paired: i.just_paired,
+        generation: i.generation,
+        devices: i
+            .devices
+            .into_iter()
+            .map(|d| LanDeviceInfo {
+                id: d.id,
+                name: d.name,
+                paired: d.paired,
+                online: d.online,
+                syncing: d.syncing,
+                last_sync: d.last_sync,
+                error_code: d.error_code,
+                error_detail: d.error_detail,
+            })
+            .collect(),
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct CaralEngine {
-    engine: core::Engine,
+    engine: Arc<core::Engine>,
 }
 
 #[uniffi::export]
@@ -473,7 +535,8 @@ impl CaralEngine {
     /// `data_dir`：nil 用默认位置；`resources_dir`：App 包内 Resources 目录（含 mihomo 与 geo 数据）。
     #[uniffi::constructor]
     pub fn new(data_dir: Option<String>, resources_dir: Option<String>) -> R<Arc<Self>> {
-        let engine = core::Engine::new(data_dir.map(Into::into), resources_dir.map(Into::into))?;
+        let engine = Arc::new(core::Engine::new(data_dir.map(Into::into), resources_dir.map(Into::into))?);
+        engine.lan_resume(); // 上次开着局域网同步就恢复
         Ok(Arc::new(Self { engine }))
     }
 
@@ -627,6 +690,45 @@ impl CaralEngine {
     /// 清空兜底域名记录（同时删除本地保存的文件）。
     pub fn clear_fallback_domains(&self) -> R<()> {
         Ok(self.engine.clear_fallback_domains()?)
+    }
+
+    // ---------- 局域网同步 ----------
+
+    pub fn lan_info(&self) -> LanSyncInfo {
+        lan_out(self.engine.lan_info())
+    }
+
+    /// 开启或关闭局域网同步。`device_name` 是其他设备看到的名字。
+    pub fn lan_set_enabled(&self, enabled: bool, device_name: String) -> R<LanSyncInfo> {
+        Ok(lan_out(self.engine.lan_set_enabled(enabled, &device_name)?))
+    }
+
+    /// 是否同步 AI 的 API Key（双方都打开才会传）。
+    pub fn lan_set_share_ai_key(&self, on: bool) -> R<()> {
+        Ok(self.engine.lan_set_share_ai_key(on)?)
+    }
+
+    /// 生成配对码，等待另一台设备输入（2 分钟内有效，只接受一次尝试）。
+    pub fn lan_begin_pairing(&self) -> R<String> {
+        Ok(self.engine.lan_begin_pairing()?)
+    }
+
+    pub fn lan_cancel_pairing(&self) {
+        self.engine.lan_cancel_pairing();
+    }
+
+    /// 输入对方显示的配对码完成配对，成功后立即同步一次。
+    pub fn lan_pair(&self, device_id: String, code: String) -> R<()> {
+        Ok(self.engine.lan_pair(&device_id, &code)?)
+    }
+
+    /// 立即同步：指定设备，或 nil 表示全部在线的已配对设备。
+    pub fn lan_sync(&self, device_id: Option<String>) -> R<()> {
+        Ok(self.engine.lan_sync(device_id.as_deref())?)
+    }
+
+    pub fn lan_unpair(&self, device_id: String) -> R<()> {
+        Ok(self.engine.lan_unpair(&device_id)?)
     }
 
     /// 批量判断一次最多发送的域名数。

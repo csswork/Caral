@@ -14,6 +14,8 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Caral 用局域网同步在同一网络中的设备之间直接、加密地同步规则和设置。</string>
+    <key>NSBonjourServices</key><array><string>_caral._tcp</string></array>
     <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 </dict>
 </plist>

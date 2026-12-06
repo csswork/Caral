@@ -13,12 +13,13 @@ mod mihomo;
 pub mod paths;
 mod secrets;
 pub mod store;
+pub mod sync;
 pub mod sysproxy;
 pub mod verge;
 
 pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
 pub use connections::{Conn, ConnState};
-pub use engine::{AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
+pub use engine::{LanDevice, LanInfo, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use store::ProfileMeta;
 pub use verge::VergeProfile;

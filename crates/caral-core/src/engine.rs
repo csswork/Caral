@@ -249,6 +249,8 @@ struct Inner {
     running: Option<Running>,
     /// AI 服务的 API Key（钥匙串里与订阅链接分开的条目）
     ai_secrets: Box<dyn secrets::SecretStore>,
+    /// 局域网同步的设备密钥与状态加密密钥
+    lan_secrets: Box<dyn secrets::SecretStore>,
 }
 
 pub struct Engine {
@@ -259,8 +261,16 @@ pub struct Engine {
     ai_cache: Mutex<ai::Cache>,
     /// 兜底域名的保存位置（数据目录下）
     fallback_path: PathBuf,
+    /// 局域网同步的运行状态
+    lan: Mutex<lan::Runtime>,
+    /// 同步会话互斥（对账、合并、应用一次只做一份）
+    lan_op: Mutex<()>,
     rt: tokio::runtime::Runtime,
 }
+
+#[path = "engine_lan.rs"]
+mod lan;
+pub use lan::{LanDevice, LanInfo};
 
 /// AI 判断结果的缓存文件（数据目录下）
 const AI_CACHE: &str = "ai-cache.json";
@@ -279,7 +289,7 @@ const HELPER_MARK: &str = "helper.on";
 impl Engine {
     /// `root`：数据目录（None 用系统默认位置）；`resources`：随 App 分发的 mihomo 与 geo 数据所在目录。
     pub fn new(root: Option<PathBuf>, resources: Option<PathBuf>) -> Result<Self> {
-        Self::with_secrets(root, resources, secrets::system(), secrets::system_ai())
+        Self::with_secrets(root, resources, secrets::system(), secrets::system_ai(), secrets::system_lan())
     }
 
     /// 测试用：订阅链接只存在内存里，不写入系统钥匙串。
@@ -290,6 +300,7 @@ impl Engine {
             resources,
             Box::new(secrets::Memory::default()),
             Box::new(secrets::Memory::default()),
+            Box::new(secrets::Memory::default()),
         )
     }
 
@@ -298,6 +309,7 @@ impl Engine {
         resources: Option<PathBuf>,
         secrets: Box<dyn secrets::SecretStore>,
         ai_secrets: Box<dyn secrets::SecretStore>,
+        lan_secrets: Box<dyn secrets::SecretStore>,
     ) -> Result<Self> {
         // 使用默认数据目录时，先把旧名称 MyClash 的数据搬过来
         let default_root = root.is_none();
@@ -339,6 +351,7 @@ impl Engine {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
 
+        let lan = lan::Runtime::load(&paths.root);
         let fallback_path = paths.root.join(FALLBACK_FILE);
         let mut conns = ConnStore::default();
         if let Some(list) = std::fs::read(&fallback_path)
@@ -361,11 +374,14 @@ impl Engine {
                 resources,
                 running: None,
                 ai_secrets,
+                lan_secrets,
             }),
             traffic: Arc::default(),
             conns: Arc::new(Mutex::new(conns)),
             ai_cache: Mutex::new(ai_cache),
             fallback_path,
+            lan: Mutex::new(lan),
+            lan_op: Mutex::new(()),
             rt,
         })
     }
@@ -1291,6 +1307,7 @@ impl Engine {
 
     /// 退出 App 前调用：断开并恢复系统代理。
     pub fn shutdown(&self) {
+        self.lan_stop();
         let mut g = self.lock();
         Self::teardown(&mut g);
         drop(g);

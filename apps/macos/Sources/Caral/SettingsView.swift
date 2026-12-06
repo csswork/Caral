@@ -66,6 +66,8 @@ struct SettingsView: View {
 
                 AiSettingsSection()
 
+                LanSyncSection()
+
                 // 高级
                 section(L("settings.advanced")) {
                     VStack(spacing: 0) {

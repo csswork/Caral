@@ -3,6 +3,7 @@ import CaralCore
 import Observation
 import ServiceManagement
 import SwiftUI
+import SystemConfiguration
 
 struct TrafficSample: Identifiable {
     let id: Int
@@ -69,6 +70,14 @@ final class AppModel {
     var batchSelected: Set<String> = []
     var installingHelper = false
     var updatingId: String?
+
+    /// 局域网同步
+    var lanInfo: LanSyncInfo?
+    /// 正在由本机发起配对或同步的设备
+    var lanBusy: Set<String> = []
+    private var lanGeneration: UInt64?
+    /// 开发截图时固定示例状态，不被后台刷新覆盖
+    var lanFrozen = false
     var message: String?
     var showHelperSheet = false
 
@@ -157,6 +166,7 @@ final class AppModel {
                     model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
+                    model.lanBusy = []
                     if error.coreError?.code == "cancelled" { return }
                     if error.coreError?.code == "helper_required" {
                         model.showHelperSheet = true
@@ -172,7 +182,9 @@ final class AppModel {
         guard !ticking else { return }
         ticking = true
         let wantConnections = tab == .connections
-        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil) }) { s, t, c in
+        // 局域网同步开着，或在设置页时，跟进同步状态（其他设备的改动会在这里被发现）
+        let wantLan = lanInfo?.enabled == true || tab == .settings
+        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil) }) { s, t, c, lan in
             let wasConnected = self.connected
             self.status = s
             self.traffic = t
@@ -182,6 +194,7 @@ final class AppModel {
             self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down)))
             if wasConnected != s.connected { self.refreshGroups() }
             if let c { self.connections = c }
+            if let lan { self.applyLan(lan) }
         }
     }
 
@@ -477,6 +490,63 @@ final class AppModel {
     // MARK: - AI 批量判断
 
     /// 读取落到兜底规则的域名，并带出已有缓存的判断结果。
+    // MARK: - 局域网同步
+
+    func refreshLan() {
+        perform({ $0.lanInfo() }) { self.applyLan($0) }
+    }
+
+    /// 其他设备的改动已应用到本机时，重新读取各页数据。
+    private func applyLan(_ info: LanSyncInfo) {
+        if lanFrozen { return }
+        if let g = lanGeneration, g != info.generation {
+            reloadAll()
+            refreshRules()
+            message = L("lan.applied")
+        }
+        lanGeneration = info.generation
+        lanInfo = info
+    }
+
+    func setLanEnabled(_ on: Bool) {
+        let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "Mac"
+        perform({ try $0.lanSetEnabled(enabled: on, deviceName: name) }) { self.applyLan($0) }
+    }
+
+    func setLanShareAiKey(_ on: Bool) {
+        perform({ try $0.lanSetShareAiKey(on: on) }) { self.refreshLan() }
+    }
+
+    func beginLanPairing() {
+        perform({ try $0.lanBeginPairing() }) { _ in self.refreshLan() }
+    }
+
+    func cancelLanPairing() {
+        perform({ $0.lanCancelPairing() }) { self.refreshLan() }
+    }
+
+    func pairLan(_ id: String, code: String) {
+        lanBusy.insert(id)
+        perform({ try $0.lanPair(deviceId: id, code: code) }) {
+            self.lanBusy.remove(id)
+            self.message = L("lan.paired_ok")
+            self.refreshLan()
+        }
+    }
+
+    func syncLan(_ id: String?) {
+        if let id { lanBusy.insert(id) }
+        perform({ try $0.lanSync(deviceId: id) }) {
+            if let id { self.lanBusy.remove(id) }
+            self.message = L("lan.synced")
+            self.refreshLan()
+        }
+    }
+
+    func unpairLan(_ id: String) {
+        perform({ try $0.lanUnpair(deviceId: id) }) { self.refreshLan() }
+    }
+
     func refreshFallbackDomains() {
         perform({ $0.fallbackDomains(limit: 100) }) { list in
             self.fallbackDomains = list

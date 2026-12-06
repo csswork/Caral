@@ -35,6 +35,7 @@ enum Snapshot {
             }
         }
         await captureAi(into: dir)
+        await captureLan(into: dir)
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
         model.tab = .home
@@ -108,6 +109,43 @@ enum Snapshot {
         await captureBatch(into: dir)
         model.aiVerdict = nil
         model.aiConfig = saved
+    }
+
+    /// 局域网同步区块：内存里的示例状态（配对码、已配对 / 不在线 / 出错 / 附近的设备），不启动服务、不写钥匙串。
+    private static func captureLan(into dir: String) async {
+        let model = AppModel.shared
+        let saved = model.lanInfo
+        model.lanFrozen = true
+        let now = Int64(Date().timeIntervalSince1970)
+        model.lanInfo = LanSyncInfo(
+            enabled: true, deviceId: "c4a4210f90739167", deviceName: "Haibo 的 MacBook Pro", shareAiKey: false,
+            pairingCode: "482913", pairingSecsLeft: 96, pairingFailed: false, justPaired: nil, generation: 0,
+            devices: [
+                LanDeviceInfo(id: "1f2e3d4c5b6a7980", name: "Studio iMac", paired: true, online: true, syncing: false, lastSync: now - 180, errorCode: nil, errorDetail: ""),
+                LanDeviceInfo(id: "aa11bb22cc33dd44", name: "Mac mini", paired: true, online: false, syncing: false, lastSync: now - 3 * 86400, errorCode: nil, errorDetail: ""),
+                LanDeviceInfo(id: "0badc0de0badc0de", name: "办公室 MacBook Air", paired: false, online: true, syncing: false, lastSync: nil, errorCode: "lan_bad_code", errorDetail: ""),
+                LanDeviceInfo(id: "9988776655443322", name: "家里的 MacBook Air", paired: false, online: true, syncing: false, lastSync: nil, errorCode: nil, errorDetail: ""),
+            ]
+        )
+        for (appearance, lang) in [(AppearancePref.light, "zh-Hans"), (.dark, "zh-Hans"), (.light, "en")] {
+            model.appearance = appearance
+            Localizer.shared.preference = lang
+            let host = NSHostingView(rootView: LanSyncSection()
+                .frame(width: 860)
+                .padding(Space.xxl)
+                .background(Theme.bg)
+                .environment(AppModel.shared)
+                .environment(Localizer.shared))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.appearance = appearance.nsAppearance
+            w.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .seconds(0.5))
+            write(host, to: url(dir, "\(appearance.rawValue)-\(lang)-lan"))
+        }
+        model.lanFrozen = false
+        model.lanInfo = saved
     }
 
     /// 兜底域名区块（在规则页首屏以下，单独渲染）：发送前确认、判断结果与勾选两种状态。结果为内存里的示例数据，不发请求。

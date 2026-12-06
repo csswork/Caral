@@ -50,6 +50,18 @@ pub enum CoreError {
     AiBadUrl,
     #[error("AI 服务请求失败：{0}")]
     Ai(String),
+    #[error("局域网同步未开启")]
+    LanDisabled,
+    #[error("找不到这台设备，请确认它在同一网络并已开启局域网同步")]
+    LanUnknownDevice,
+    #[error("无法连接到对方设备")]
+    LanOffline,
+    #[error("配对码不正确或已失效，请在对方设备上重新生成")]
+    LanBadCode,
+    #[error("对方设备的身份与配对时不一致，已拒绝同步")]
+    LanUntrusted,
+    #[error("同步失败：{0}")]
+    Lan(String),
 }
 
 impl CoreError {
@@ -88,6 +100,12 @@ impl CoreError {
             CoreError::AiNoKey => "ai_no_key",
             CoreError::AiBadUrl => "ai_bad_url",
             CoreError::Ai(_) => "ai_failed",
+            CoreError::LanDisabled => "lan_disabled",
+            CoreError::LanUnknownDevice => "lan_unknown_device",
+            CoreError::LanOffline => "lan_offline",
+            CoreError::LanBadCode => "lan_bad_code",
+            CoreError::LanUntrusted => "lan_untrusted",
+            CoreError::Lan(_) => "lan_failed",
         }
     }
 
@@ -110,7 +128,8 @@ impl CoreError {
             | CoreError::SysProxy(s)
             | CoreError::Secret(s)
             | CoreError::Helper(s)
-            | CoreError::Ai(s) => s.clone(),
+            | CoreError::Ai(s)
+            | CoreError::Lan(s) => s.clone(),
             _ => String::new(),
         }
     }
