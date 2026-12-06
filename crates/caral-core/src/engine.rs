@@ -619,6 +619,8 @@ impl Engine {
                 // SAFETY：引擎持有的虚拟网卡描述符，内核已结束，之后不再使用；关闭后网卡随之消失
                 unsafe { libc::close(fd) };
             }
+            #[cfg(not(unix))]
+            let _ = tun_fd;
         }
     }
 
@@ -681,7 +683,7 @@ impl Engine {
             },
             log_level: "warning",
             controller: if cfg!(windows) {
-                Ctl::NamedPipe(r"\\.\pipe\caral-core".into())
+                Ctl::NamedPipe(g.paths.socket().to_string_lossy().into_owned())
             } else {
                 Ctl::UnixSocket(g.paths.socket())
             },

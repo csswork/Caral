@@ -256,7 +256,8 @@ pub fn system_part(etc_hosts: &str) -> String {
 
 /// SwitchHosts（v4）的数据目录。
 pub fn switchhosts_dir() -> Option<std::path::PathBuf> {
-    let d = std::env::var_os("HOME").map(std::path::PathBuf::from)?.join(".SwitchHosts/data");
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    let d = home.map(std::path::PathBuf::from)?.join(".SwitchHosts").join("data");
     d.join("list/tree.json").is_file().then_some(d)
 }
 

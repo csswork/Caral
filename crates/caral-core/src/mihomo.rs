@@ -32,7 +32,11 @@ pub fn find(resources: Option<&Path>) -> Option<PathBuf> {
             "mihomo"
         }));
     }
-    c.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/mihomo/mihomo"));
+    c.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(if cfg!(windows) {
+        "../../vendor/mihomo/mihomo.exe"
+    } else {
+        "../../vendor/mihomo/mihomo"
+    }));
     c.into_iter().find(|p| usable(p))
 }
 
@@ -64,9 +68,22 @@ fn last_error(output: &str) -> String {
         .unwrap_or_else(|| "未知错误，详见内核日志".into())
 }
 
+/// 启动内核用的命令。Windows 上界面程序没有控制台，不加 CREATE_NO_WINDOW 会闪出一个黑窗口。
+fn command(bin: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new(bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
+}
+
 /// 用 `mihomo -t` 预检配置，失败时返回内核给出的错误原因。
 pub fn check(bin: &Path, paths: &Paths) -> Result<()> {
-    let out = Command::new(bin)
+    let out = command(bin)
         .arg("-t")
         .arg("-d")
         .arg(paths.run())
@@ -92,7 +109,16 @@ pub struct CoreProcess {
 /// App 被强制结束或崩溃时，内核进程会留下来继续占着端口。启动引擎和启动内核前都清理一次。
 /// 返回是否结束了残留进程。
 pub fn kill_stale(paths: &Paths) -> bool {
+    #[allow(unused_mut)]
     let mut killed = false;
+    #[cfg(windows)]
+    if let Some(pid) = std::fs::read_to_string(paths.pidfile())
+        .ok()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .filter(|&pid| pid > 4)
+    {
+        killed = win::kill_orphan_core(pid);
+    }
     #[cfg(unix)]
     if let Some(pid) = std::fs::read_to_string(paths.pidfile())
         .ok()
@@ -221,7 +247,7 @@ pub fn start(bin: &Path, paths: &Paths, secret: String, inherit_fd: Option<i32>)
     #[cfg(not(unix))]
     let _ = inherit_fd;
     let log = std::fs::File::create(paths.core_log())?;
-    let child = Command::new(bin)
+    let child = command(bin)
         .arg("-d")
         .arg(paths.run())
         .arg("-f")
@@ -232,6 +258,10 @@ pub fn start(bin: &Path, paths: &Paths, secret: String, inherit_fd: Option<i32>)
         .spawn()
         .map_err(|e| CoreError::CoreStart(e.to_string()))?;
     std::fs::write(paths.pidfile(), child.id().to_string())?;
+    // Windows 没有「父进程退出时结束子进程」的信号：把内核放进 App 持有的 Job 对象，
+    // App 崩溃或被强制结束时系统关闭 Job 句柄，内核随之结束，不会残留占着端口
+    #[cfg(windows)]
+    win::bind_to_app(&child);
 
     let mut core = CoreProcess {
         child,
@@ -272,6 +302,117 @@ impl Drop for CoreProcess {
         let _ = self.child.wait();
         let _ = std::fs::remove_file(&self.pidfile);
         let _ = std::fs::remove_file(&self.controller.socket);
+    }
+}
+
+/// Windows：Job 对象与残留内核清理。
+#[cfg(windows)]
+mod win {
+    use std::os::windows::io::AsRawHandle;
+    use std::ptr::null;
+    use std::sync::OnceLock;
+    use std::time::Duration;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    };
+
+    struct Job(HANDLE);
+    // SAFETY：Job 句柄只用于 AssignProcessToJobObject，可在线程间共享
+    unsafe impl Send for Job {}
+    unsafe impl Sync for Job {}
+
+    /// 整个 App 进程共用一个 Job，句柄故意不关闭：App 退出时由系统关闭并结束其中所有进程。
+    fn job() -> Option<HANDLE> {
+        static JOB: OnceLock<Option<Job>> = OnceLock::new();
+        JOB.get_or_init(|| {
+            // SAFETY：创建匿名 Job 并设置限制，结构体全零后只设置一个标志位
+            unsafe {
+                let h = CreateJobObjectW(null(), null());
+                if h.is_null() {
+                    return None;
+                }
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                if SetInformationJobObject(
+                    h,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const info).cast(),
+                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                ) == 0
+                {
+                    CloseHandle(h);
+                    return None;
+                }
+                Some(Job(h))
+            }
+        })
+        .as_ref()
+        .map(|j| j.0)
+    }
+
+    pub fn bind_to_app(child: &std::process::Child) {
+        if let Some(j) = job() {
+            // SAFETY：子进程句柄由 Child 持有，此时仍然有效
+            unsafe { AssignProcessToJobObject(j, child.as_raw_handle() as HANDLE) };
+        }
+    }
+
+    /// 返回 (可执行文件名, 父进程是否还在)；进程不存在时返回 None。
+    fn process_entry(pid: u32) -> Option<(String, bool)> {
+        // SAFETY：快照句柄用完即关；PROCESSENTRY32W 按要求设置 dwSize
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap == INVALID_HANDLE_VALUE {
+                return None;
+            }
+            let mut e: PROCESSENTRY32W = std::mem::zeroed();
+            e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+            let mut found = None;
+            let mut entries = Vec::new();
+            let mut ok = Process32FirstW(snap, &mut e) != 0;
+            while ok {
+                entries.push(e.th32ProcessID);
+                if e.th32ProcessID == pid {
+                    let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                    found = Some((String::from_utf16_lossy(&e.szExeFile[..len]), e.th32ParentProcessID));
+                }
+                ok = Process32NextW(snap, &mut e) != 0;
+            }
+            CloseHandle(snap);
+            let (name, ppid) = found?;
+            Some((name, entries.contains(&ppid)))
+        }
+    }
+
+    /// 结束上次留下的内核：必须确实是 mihomo，且启动它的 App 已经不在了
+    /// （同一数据目录开了两个 App 时不动另一个的内核）。
+    pub fn kill_orphan_core(pid: u32) -> bool {
+        let Some((name, parent_alive)) = process_entry(pid) else {
+            return false;
+        };
+        if !name.to_ascii_lowercase().starts_with("mihomo") || parent_alive {
+            return false;
+        }
+        // SAFETY：打开、结束、等待、关闭同一个进程句柄
+        unsafe {
+            let h = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, pid);
+            if h.is_null() {
+                return false;
+            }
+            let ok = TerminateProcess(h, 1) != 0;
+            WaitForSingleObject(h, Duration::from_secs(2).as_millis() as u32);
+            CloseHandle(h);
+            ok
+        }
     }
 }
 

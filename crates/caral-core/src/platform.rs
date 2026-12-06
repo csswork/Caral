@@ -2,7 +2,7 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlatformFeatures {
-    /// 设置系统代理（macOS）
+    /// 设置系统代理（macOS、Windows）
     pub system_proxy: bool,
     /// 由特权助手运行的虚拟网卡（macOS）
     pub helper: bool,
@@ -22,8 +22,9 @@ impl PlatformFeatures {
     pub const fn current() -> Self {
         let macos = cfg!(target_os = "macos");
         let android = cfg!(target_os = "android");
+        let windows = cfg!(windows);
         Self {
-            system_proxy: macos,
+            system_proxy: macos || windows,
             helper: macos,
             tun_fd: android,
             system_hosts: macos,

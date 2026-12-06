@@ -14,4 +14,4 @@ path = "src/bin/uniffi-bindgen.rs"
 [dependencies]
 caral-core = { version = "0.1.0", path = "../caral-core" }
 thiserror = "2.0.21"
-uniffi = { version = "0.33.0", features = ["cli"] }
+uniffi = { version = "=0.32.2", features = ["cli"] }

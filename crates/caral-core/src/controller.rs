@@ -1,4 +1,4 @@
-//! mihomo RESTful 控制接口客户端，走 Unix socket（不开 TCP 端口，其他网页和局域网设备无法访问）。
+//! mihomo RESTful 控制接口客户端，走 Unix socket / Windows 命名管道（不开 TCP 端口，其他网页和局域网设备无法访问）。
 //! 请求量很小，这里手写最小的 HTTP/1.1 客户端，避免引入完整的 HTTP 栈。
 
 use std::collections::HashMap;
@@ -15,6 +15,8 @@ use crate::error::{CoreError, Result};
 
 #[cfg(unix)]
 type Stream = std::os::unix::net::UnixStream;
+#[cfg(windows)]
+type Stream = crate::winpipe::PipeStream;
 
 #[derive(Debug, Clone)]
 pub struct Controller {
@@ -43,9 +45,9 @@ impl Controller {
             .map_err(err)?;
         Ok(s)
     }
-    #[cfg(not(unix))]
-    fn connect(&self, _timeout: Option<Duration>) -> Result<std::net::TcpStream> {
-        Err(CoreError::Unsupported) // Windows 命名管道在 M2 实现
+    #[cfg(windows)]
+    fn connect(&self, timeout: Option<Duration>) -> Result<Stream> {
+        Stream::connect(&self.socket, timeout, Some(Duration::from_secs(5))).map_err(err)
     }
 
     fn send(

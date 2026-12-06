@@ -1,0 +1,6 @@
+# C# 绑定（Windows 版，uniffi-bindgen-cs）的命名空间、原生库名与可见性；Swift / Kotlin 用默认值
+[bindings.csharp]
+namespace = "Caral.Ffi"
+cdylib_name = "caral_ffi"
+access_modifier = "public"
+global_methods_class_name = "CaralFfi"

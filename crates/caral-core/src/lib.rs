@@ -18,6 +18,8 @@ pub mod store;
 pub mod sync;
 pub mod sysproxy;
 pub mod verge;
+#[cfg(windows)]
+mod winpipe;
 
 pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
 pub use connections::{Conn, ConnState};

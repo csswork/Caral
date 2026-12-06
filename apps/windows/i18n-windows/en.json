@@ -1,0 +1,19 @@
+{
+  "ai.key_saved": "Saved in Credential Manager (leave empty to keep)",
+  "error.secret": "Credential Manager error: {0}",
+  "settings.launch_at_login_hint": "Runs quietly in the notification area after you sign in",
+  "settings.reveal": "Show in File Explorer",
+  "settings.language_hint": "Add more languages by placing language packs in %APPDATA%\\Caral\\i18n\\",
+  "subs.subtitle": "Works with Clash / Clash Meta links. Links are kept only in Windows Credential Manager.",
+  "take.tun_detail": "Not available on Windows yet; coming in a later version",
+  "take.system_detail": "Browsers and most apps just work. No admin rights needed.",
+  "welcome.p1_detail": "Stored in Windows Credential Manager, never written to logs",
+  "welcome.p2_detail": "Uses the system proxy, so browsers and most apps just work",
+  "welcome.p3_title": "One click from the taskbar",
+  "welcome.p3_detail": "Right-click the notification area icon to connect or switch modes",
+  "windows.tray_tooltip": "Caral · {0}",
+  "windows.close_to_tray": "Minimize to the notification area when closed",
+  "windows.close_to_tray_hint": "Keeps running in the background; reopen it from the notification area icon",
+  "windows.tun_unavailable": "TUN mode is not available on Windows yet",
+  "windows.still_running": "Caral is still running. Open it from the notification area icon."
+}

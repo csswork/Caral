@@ -1,6 +1,7 @@
-//! 订阅链接（含 token）与 AI 服务的 API Key 存放在系统钥匙串，不落盘明文。两者分属不同的钥匙串条目。
+//! 订阅链接（含 token）与 AI 服务的 API Key 存放在系统钥匙串（Windows 为凭据管理器），不落盘明文。
+//! 两者分属不同的钥匙串条目。
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use crate::error::CoreError;
 use crate::error::Result;
 
@@ -36,6 +37,94 @@ impl SecretStore for Keychain {
             Ok(()) => Ok(()),
             Err(e) if e.code() == -25300 => Ok(()),
             Err(e) => Err(CoreError::Secret(e.to_string())),
+        }
+    }
+}
+
+/// Windows 凭据管理器（控制面板 › 凭据管理器 › Windows 凭据），条目名为「服务名/键」。
+/// 只有当前用户能读取，系统用 DPAPI 加密保存。
+#[cfg(windows)]
+pub struct CredManager(&'static str);
+
+#[cfg(windows)]
+mod wincred {
+    use super::*;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
+    use windows_sys::Win32::Security::Credentials::{
+        CRED_MAX_CREDENTIAL_BLOB_SIZE, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW,
+        CredDeleteW, CredFree, CredReadW, CredWriteW,
+    };
+
+    fn target(service: &str, key: &str) -> Vec<u16> {
+        format!("{service}/{key}").encode_utf16().chain(Some(0)).collect()
+    }
+
+    fn os_err(code: u32) -> CoreError {
+        CoreError::Secret(std::io::Error::from_raw_os_error(code as i32).to_string())
+    }
+
+    impl SecretStore for CredManager {
+        fn set(&self, key: &str, value: &str) -> Result<()> {
+            if value.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
+                return Err(CoreError::Secret(format!(
+                    "内容过长（{} 字节），凭据管理器单条最多 {CRED_MAX_CREDENTIAL_BLOB_SIZE} 字节",
+                    value.len()
+                )));
+            }
+            let mut name = target(self.0, key);
+            let mut user: Vec<u16> = "Caral".encode_utf16().chain(Some(0)).collect();
+            let mut blob = value.as_bytes().to_vec();
+            // SAFETY：纯数据结构，全零合法；指针字段指向在调用期间有效的缓冲区
+            let ok = unsafe {
+                let mut c: CREDENTIALW = std::mem::zeroed();
+                c.Type = CRED_TYPE_GENERIC;
+                c.TargetName = name.as_mut_ptr();
+                c.UserName = user.as_mut_ptr();
+                c.CredentialBlobSize = blob.len() as u32;
+                c.CredentialBlob = blob.as_mut_ptr();
+                c.Persist = CRED_PERSIST_LOCAL_MACHINE;
+                CredWriteW(&c, 0)
+            };
+            if ok == 0 {
+                // SAFETY：读取本线程的错误码
+                return Err(os_err(unsafe { GetLastError() }));
+            }
+            Ok(())
+        }
+
+        fn get(&self, key: &str) -> Result<Option<String>> {
+            let name = target(self.0, key);
+            let mut p: *mut CREDENTIALW = null_mut();
+            // SAFETY：name 以 0 结尾；成功时 p 由系统分配，读完用 CredFree 释放
+            unsafe {
+                if CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut p) == 0 {
+                    let e = GetLastError();
+                    return if e == ERROR_NOT_FOUND { Ok(None) } else { Err(os_err(e)) };
+                }
+                let c = &*p;
+                let bytes = if c.CredentialBlob.is_null() {
+                    Vec::new()
+                } else {
+                    std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize).to_vec()
+                };
+                CredFree(p.cast());
+                Ok(String::from_utf8(bytes).ok())
+            }
+        }
+
+        fn delete(&self, key: &str) -> Result<()> {
+            let name = target(self.0, key);
+            // SAFETY：name 以 0 结尾
+            unsafe {
+                if CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) == 0 {
+                    let e = GetLastError();
+                    if e != ERROR_NOT_FOUND {
+                        return Err(os_err(e));
+                    }
+                }
+            }
+            Ok(())
         }
     }
 }
@@ -152,7 +241,9 @@ impl SecretStore for Memory {
 pub fn system() -> Box<dyn SecretStore> {
     #[cfg(target_os = "macos")]
     return Box::new(Keychain(SERVICE));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return Box::new(CredManager(SERVICE));
+    #[cfg(not(any(target_os = "macos", windows)))]
     return Box::new(Memory::default());
 }
 
@@ -160,7 +251,9 @@ pub fn system() -> Box<dyn SecretStore> {
 pub fn system_lan() -> Box<dyn SecretStore> {
     #[cfg(target_os = "macos")]
     return Box::new(Keychain(LAN_SERVICE));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return Box::new(CredManager(LAN_SERVICE));
+    #[cfg(not(any(target_os = "macos", windows)))]
     return Box::new(Memory::default());
 }
 
@@ -168,7 +261,9 @@ pub fn system_lan() -> Box<dyn SecretStore> {
 pub fn system_ai() -> Box<dyn SecretStore> {
     #[cfg(target_os = "macos")]
     return Box::new(Keychain(AI_SERVICE));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return Box::new(CredManager(AI_SERVICE));
+    #[cfg(not(any(target_os = "macos", windows)))]
     return Box::new(Memory::default());
 }
 

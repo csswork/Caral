@@ -17,7 +17,14 @@ fn legacy_core_running(old: &Path) -> bool {
         return false;
     };
     // SAFETY: 信号 0 只检查进程是否存在，不会发送任何信号
-    unsafe { libc::kill(pid, 0) == 0 }
+    #[cfg(unix)]
+    return unsafe { libc::kill(pid, 0) == 0 };
+    // 旧名称 MyClash 只发布过 macOS 版，其他平台不会有旧内核
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 /// 新目录不存在、旧目录存在时，整体改名为新目录。旧版本仍在运行则跳过，下次启动再试。

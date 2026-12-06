@@ -1,0 +1,12 @@
+<Project>
+  <!-- 三个工程共用：最新 C#、可空引用类型、警告即错误（生成的绑定除外） -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Authors>Caral</Authors>
+    <Product>Caral</Product>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

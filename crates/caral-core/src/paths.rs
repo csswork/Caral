@@ -46,7 +46,17 @@ impl Paths {
     pub fn config(&self) -> PathBuf {
         self.run().join("config.yaml")
     }
+    /// 内核控制接口：Unix 上是工作目录里的 socket 文件；
+    /// Windows 上是命名管道，名字由数据目录推出，不同用户、不同数据目录互不冲突。
     pub fn socket(&self) -> PathBuf {
+        #[cfg(windows)]
+        {
+            use sha2::Digest;
+            let h = sha2::Sha256::digest(self.root.to_string_lossy().to_lowercase().as_bytes());
+            let tag: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
+            PathBuf::from(format!(r"\\.\pipe\caral-core-{tag}"))
+        }
+        #[cfg(not(windows))]
         self.run().join("core.sock")
     }
     pub fn pidfile(&self) -> PathBuf {
@@ -101,23 +111,7 @@ pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
 /// 生成随机十六进制串（订阅 ID、控制接口密钥）。
 pub fn random_hex(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
-    #[cfg(unix)]
-    {
-        use std::io::Read;
-        std::fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut buf))
-            .expect("读取 /dev/urandom 失败");
-    }
-    #[cfg(not(unix))]
-    {
-        // Windows 版在 M2 换成 BCryptGenRandom
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        for (i, b) in buf.iter_mut().enumerate() {
-            *b = (seed >> ((i % 16) * 8)) as u8 ^ (i as u8).wrapping_mul(151);
-        }
-    }
+    // Unix 读 getrandom/urandom，Windows 用 ProcessPrng（BCrypt）
+    getrandom::fill(&mut buf).expect("系统随机数不可用");
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }

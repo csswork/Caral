@@ -1,0 +1,158 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Caral.Core;
+using Caral.Ffi;
+using Xunit;
+
+namespace Caral.Core.Tests;
+
+/// <summary>语言包：与 macOS / 安卓版相同的回退与单复数规则，Windows 改写覆盖共用文案。</summary>
+public class LocalizerTests
+{
+    private static Localizer Load(string pref = "zh-Hans") =>
+        Localizer.Load(
+            [Path.Combine(AppContext.BaseDirectory, "i18n"), Path.Combine(AppContext.BaseDirectory, "i18n-windows")],
+            pref,
+            CultureInfo.GetCultureInfo("en-US"));
+
+    [Fact]
+    public void FallsBackAndFormats()
+    {
+        var l = Load();
+        Assert.Equal("zh-Hans", l.Code);
+        Assert.Equal("161 个节点", l.Text("subs.nodes", 161));
+        Assert.Equal("no.such.key", l.Text("no.such.key"));
+        // Windows 改写覆盖了「钥匙串」
+        Assert.Contains("凭据管理器", l.Text("error.secret", "x"));
+        Assert.Contains(l.Languages, x => x.Code == "en");
+    }
+
+    [Fact]
+    public void FollowsSystemLanguage()
+    {
+        var l = Localizer.Load(
+            [Path.Combine(AppContext.BaseDirectory, "i18n")], Localizer.System, CultureInfo.GetCultureInfo("zh-CN"));
+        Assert.Equal("zh-Hans", l.Code);
+        l = Localizer.Load(
+            [Path.Combine(AppContext.BaseDirectory, "i18n")], Localizer.System, CultureInfo.GetCultureInfo("fr-FR"));
+        Assert.Equal("en", l.Code);
+    }
+
+    [Fact]
+    public void UsesSingularForm()
+    {
+        var l = Load("en");
+        var one = l.Text("subs.nodes", 1);
+        var many = l.Text("subs.nodes", 2);
+        Assert.NotEqual(one.Replace("1", ""), many.Replace("2", ""));
+    }
+}
+
+public class FmtTests
+{
+    [Fact]
+    public void FormatsNumbers()
+    {
+        Assert.Equal("512 B/s", Fmt.Speed(512));
+        Assert.Equal("2 KB/s", Fmt.Speed(2048));
+        Assert.Equal("1.5 MB/s", Fmt.Speed(1_572_864));
+        Assert.Equal("1.0 GB", Fmt.Bytes(1_073_741_824));
+        Assert.Equal("1m 5s", Fmt.ShortDuration(65));
+    }
+
+    [Fact]
+    public void InfersFlags()
+    {
+        Assert.Equal("🇭🇰", NodeFlag.Flag("香港 01"));
+        Assert.Equal("🇯🇵", NodeFlag.Flag("🇯🇵 Tokyo"));
+        Assert.Equal("🇬🇧", NodeFlag.Flag("UK-London"));
+        Assert.Equal("Tokyo", NodeFlag.DisplayName("🇯🇵 Tokyo"));
+        Assert.Null(NodeFlag.Flag("Auto"));
+    }
+
+    [Fact]
+    public void SyncsCollectionsInPlace()
+    {
+        var target = new ObservableCollection<(string, int)> { ("a", 1), ("b", 1), ("c", 1) };
+        var first = target[0];
+        CollectionSync.Sync(target, [("c", 2), ("a", 1), ("d", 1)], x => x.Item1);
+        Assert.Equal([("c", 2), ("a", 1), ("d", 1)], target);
+        Assert.Equal(first, target[1]);
+    }
+}
+
+/// <summary>经 C# 绑定调用真实的 Rust 核心（临时数据目录，不碰本机的订阅与系统代理）。</summary>
+public sealed class EngineTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("caral-test-").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public void ReportsPlatformFeatures()
+    {
+        var f = CaralFfi.PlatformFeatures();
+        Assert.True(f.LanSync);
+        Assert.False(f.TunFd);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(f.SystemProxy);
+            Assert.False(f.Helper);
+        }
+    }
+
+    [Fact]
+    public void EngineStartsEmptyAndKeepsSettings()
+    {
+        using var e = new CaralEngine(_dir, null);
+        Assert.False(e.Status().Connected);
+        Assert.Empty(e.Profiles());
+        var s = e.Settings();
+        Assert.False(e.UpdateSettings(17890, s.AllowLan, TakeOver.PortOnly, true));
+        Assert.Equal((ushort)17890, e.Settings().MixedPort);
+        Assert.Equal(TakeOver.PortOnly, e.Settings().TakeOver);
+    }
+
+    [Fact]
+    public void ErrorsCarryCodesForLocalization()
+    {
+        using var e = new CaralEngine(_dir, null);
+        var ex = Assert.Throws<CaralException.Failed>(() => e.UseProfile("missing"));
+        Assert.Equal("unknown_profile", ex.code);
+        Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
+        Assert.Equal("找不到这个订阅", AppModel.Describe(ex));
+        var bad = Assert.Throws<CaralException.Failed>(() => e.AddSubscription("http://example.com/sub", null));
+        Assert.Equal("sub_insecure", bad.code);
+    }
+
+    [Fact]
+    public void ParsesHostsAndBypassEntries()
+    {
+        var parsed = CaralFfi.HostsParse("# dev\n10.0.0.2 dev.test\n");
+        Assert.Contains(parsed.Rows, r => r.Hosts.Contains("dev.test"));
+        Assert.Equal("*.example.com", CaralFfi.CheckBypassEntry("*.example.com"));
+    }
+
+    [Fact]
+    public async Task ModelLoadsStateFromEngine()
+    {
+        Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
+        using var m = new AppModel(new CaralEngine(_dir, null), Prefs.Load(Path.Combine(_dir, "ui.json")));
+        await m.ReloadAll();
+        Assert.NotNull(m.Status);
+        Assert.False(m.HasProfiles);
+        Assert.Equal("未连接", m.StatusTitle);
+        await m.ToggleConnect(); // 没有订阅：连接失败，错误显示在提示条
+        Assert.Equal("还没有订阅，请先添加一个订阅链接", m.Message);
+        Assert.False(m.Busy);
+
+        m.AddSite("", "example.com");
+        Assert.Contains(m.Sites, s => s.Url == "https://example.com" && s.Name == "example.com");
+        m.RemoveSite("https://example.com");
+        Assert.True(File.Exists(Path.Combine(_dir, "ui.json")));
+        Assert.DoesNotContain(Prefs.Load(Path.Combine(_dir, "ui.json")).Sites!, s => s.Url == "https://example.com");
+    }
+}

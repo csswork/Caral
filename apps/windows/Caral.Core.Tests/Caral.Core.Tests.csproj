@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    逻辑层单元测试。直接加载本机构建的 Rust 核心（macOS: libcaral_ffi.dylib，Windows: caral_ffi.dll），
+    所以 C# 绑定与核心接口是否对得上，在 Mac 上就能验证。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RepoRoot>$(MSBuildThisFileDirectory)..\..\..\</RepoRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Caral.Core\Caral.Core.csproj" />
+  </ItemGroup>
+
+  <!-- 本机的 Rust 核心与语言包复制到测试输出目录 -->
+  <ItemGroup>
+    <None Include="$(RepoRoot)target\release\libcaral_ffi.dylib" Condition="Exists('$(RepoRoot)target\release\libcaral_ffi.dylib')" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(RepoRoot)target\release\libcaral_ffi.so" Condition="Exists('$(RepoRoot)target\release\libcaral_ffi.so')" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(RepoRoot)target\release\caral_ffi.dll" Condition="Exists('$(RepoRoot)target\release\caral_ffi.dll')" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(RepoRoot)apps\macos\Sources\Caral\i18n\*.json" Link="i18n\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\i18n-windows\*.json" Link="i18n-windows\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+{
+  "ai.key_saved": "已保存在凭据管理器（留空不修改）",
+  "error.secret": "凭据管理器操作失败：{0}",
+  "settings.launch_at_login_hint": "登录 Windows 后在通知区域安静运行",
+  "settings.reveal": "在资源管理器中显示",
+  "settings.language_hint": "可将语言包放入 %APPDATA%\\Caral\\i18n\\ 扩展更多语言",
+  "subs.subtitle": "兼容 Clash / Clash Meta 订阅；链接只保存在 Windows 凭据管理器",
+  "take.tun_detail": "Windows 版暂不支持，将在后续版本提供",
+  "take.system_detail": "浏览器和大多数应用自动生效，无需管理员权限",
+  "welcome.p1_detail": "保存在 Windows 凭据管理器，日志里不会出现",
+  "welcome.p2_detail": "使用系统代理，浏览器和大多数应用自动生效",
+  "welcome.p3_title": "任务栏一键开关",
+  "welcome.p3_detail": "右键通知区域的图标即可连接、切换模式",
+  "windows.tray_tooltip": "Caral · {0}",
+  "windows.close_to_tray": "关闭窗口时最小化到通知区域",
+  "windows.close_to_tray_hint": "关闭后在后台继续运行，从通知区域图标重新打开",
+  "windows.tun_unavailable": "Windows 版暂不支持虚拟网卡模式",
+  "windows.still_running": "Caral 仍在后台运行，可从通知区域图标打开"
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    界面逻辑层：UniFFI 生成的 C# 绑定 + 界面状态（AppModel）+ 多语言 + 格式化。
+    不依赖 WinUI，可以在 macOS / Linux 上编译并跑单元测试（加载本机的 libcaral_ffi）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Caral.Core</RootNamespace>
+  </PropertyGroup>
+
+  <!-- 绑定由 scripts/build-windows.sh 生成到 Ffi/CaralFfi.cs（不提交），生成时在文件头关闭编译警告 -->
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Caral.Core.Tests" />
+  </ItemGroup>
+</Project>

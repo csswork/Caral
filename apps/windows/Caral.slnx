@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Caral.Core.Tests/Caral.Core.Tests.csproj" />
+  <Project Path="Caral.Core/Caral.Core.csproj" />
+</Solution>

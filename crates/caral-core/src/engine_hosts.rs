@@ -12,7 +12,15 @@ use crate::paths::write_private;
 use crate::sysproxy;
 
 pub(super) const HOSTS_FILE: &str = "hosts.json";
-const ETC_HOSTS: &str = "/etc/hosts";
+#[cfg(not(windows))]
+fn etc_hosts() -> std::path::PathBuf {
+    "/etc/hosts".into()
+}
+#[cfg(windows)]
+fn etc_hosts() -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    std::path::PathBuf::from(root).join(r"System32\drivers\etc\hosts")
+}
 
 /// 守卫恢复系统代理与断开时关闭系统代理互斥
 pub(super) static GUARD_LOCK: Mutex<()> = Mutex::new(());
@@ -126,7 +134,7 @@ impl Engine {
     // ---------- hosts ----------
 
     pub fn hosts_state(&self) -> HostsState {
-        let etc = std::fs::read_to_string(ETC_HOSTS).unwrap_or_default();
+        let etc = std::fs::read_to_string(etc_hosts()).unwrap_or_default();
         let system = hosts::system_part(&etc);
         let g = self.lock();
         let block = g.hosts.block();
