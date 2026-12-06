@@ -40,6 +40,63 @@ impl SecretStore for Keychain {
     }
 }
 
+/// 在内存里缓存读到的凭据：同一条目在一次运行里只访问系统凭据库一次。
+///
+/// 局域网同步会定期导出本机数据，每次都要读所有订阅链接；不缓存时会反复访问钥匙串，
+/// 而 App 签名变化（比如重新构建）后每次访问都会弹出钥匙串授权框。
+pub struct Cached<S> {
+    inner: S,
+    cache: std::sync::Mutex<std::collections::HashMap<String, Option<String>>>,
+}
+
+impl<S: SecretStore> Cached<S> {
+    pub fn new(inner: S) -> Self {
+        Self { inner, cache: Default::default() }
+    }
+    fn cache(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, Option<String>>> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl<S: SecretStore> SecretStore for Cached<S> {
+    fn set(&self, key: &str, value: &str) -> Result<()> {
+        self.inner.set(key, value)?;
+        self.cache().insert(key.into(), Some(value.into()));
+        Ok(())
+    }
+    fn get(&self, key: &str) -> Result<Option<String>> {
+        if let Some(v) = self.cache().get(key) {
+            return Ok(v.clone());
+        }
+        // 读取失败（比如用户在授权框里点了拒绝）不缓存，下次还会再试
+        let v = self.inner.get(key)?;
+        self.cache().insert(key.into(), v.clone());
+        Ok(v)
+    }
+    fn delete(&self, key: &str) -> Result<()> {
+        self.inner.delete(key)?;
+        self.cache().insert(key.into(), None);
+        Ok(())
+    }
+}
+
+impl SecretStore for Box<dyn SecretStore> {
+    fn set(&self, key: &str, value: &str) -> Result<()> {
+        (**self).set(key, value)
+    }
+    fn get(&self, key: &str) -> Result<Option<String>> {
+        (**self).get(key)
+    }
+    fn delete(&self, key: &str) -> Result<()> {
+        (**self).delete(key)
+    }
+}
+
+/// 给凭据存储加上内存缓存。
+pub fn cached(inner: Box<dyn SecretStore>) -> Box<dyn SecretStore> {
+    Box::new(Cached::new(inner))
+}
+
 /// 由宿主平台提供的凭据库（如安卓的 Keystore），按「服务名 + 键」存取。
 /// 引擎把订阅链接、AI 密钥、局域网同步密钥分别放在不同的服务名下。
 pub trait SecretBackend: Send + Sync {
@@ -135,6 +192,41 @@ mod tests {
             self.0.lock().unwrap().remove(&(service.into(), key.into()));
             Ok(())
         }
+    }
+
+    /// 记录访问次数的存储。
+    #[derive(Default)]
+    struct Counting {
+        inner: Memory,
+        gets: std::sync::atomic::AtomicUsize,
+    }
+    impl SecretStore for Counting {
+        fn set(&self, key: &str, value: &str) -> Result<()> {
+            self.inner.set(key, value)
+        }
+        fn get(&self, key: &str) -> Result<Option<String>> {
+            self.gets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.inner.get(key)
+        }
+        fn delete(&self, key: &str) -> Result<()> {
+            self.inner.delete(key)
+        }
+    }
+
+    #[test]
+    fn cache_reads_each_entry_once() {
+        let c = Cached::new(Counting::default());
+        c.inner.inner.set("a", "1").unwrap(); // 启动前已存在于系统凭据库
+        for _ in 0..5 {
+            assert_eq!(c.get("a").unwrap().as_deref(), Some("1"));
+            assert_eq!(c.get("missing").unwrap(), None);
+        }
+        assert_eq!(c.inner.gets.load(std::sync::atomic::Ordering::Relaxed), 2);
+        c.set("a", "2").unwrap();
+        assert_eq!(c.get("a").unwrap().as_deref(), Some("2"));
+        c.delete("a").unwrap();
+        assert_eq!(c.get("a").unwrap(), None);
+        assert_eq!(c.inner.gets.load(std::sync::atomic::Ordering::Relaxed), 2);
     }
 
     #[test]

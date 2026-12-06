@@ -369,6 +369,8 @@ impl Engine {
         ai_secrets: Box<dyn secrets::SecretStore>,
         lan_secrets: Box<dyn secrets::SecretStore>,
     ) -> Result<Self> {
+        let (secrets, ai_secrets, lan_secrets) =
+            (secrets::cached(secrets), secrets::cached(ai_secrets), secrets::cached(lan_secrets));
         // 使用默认数据目录时，先把旧名称 MyClash 的数据搬过来
         let default_root = root.is_none();
         let paths = Paths::new(root.unwrap_or_else(Paths::default_root));

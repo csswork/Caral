@@ -56,8 +56,20 @@ cp "$APP_DIR/Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp target/release/caral-helper "$APP/Contents/Resources/caral-helper"
 cp "$ROOT/vendor/mihomo/mihomo" "$APP/Contents/Resources/mihomo"
 cp "$APP_DIR/Info.plist" "$APP/Contents/Info.plist"
-# 本地开发用临时签名；发布版需换成 Developer ID 签名并公证
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+# 签名身份：环境变量 CARAL_SIGN_IDENTITY > 钥匙串里的「Caral Local Signing」（本机自签名证书，不受系统信任也能用）> 临时签名。
+# 临时签名每次构建都不同，钥匙串会把新构建当成另一个 App，读取订阅链接时反复弹授权框；
+# 用固定的证书签名后，「始终允许」一次即可长期有效。发布版需换成 Developer ID 签名并公证。
+IDENTITY="${CARAL_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ] && security find-identity -p codesigning 2>/dev/null | grep -q '"Caral Local Signing"'; then
+  IDENTITY="Caral Local Signing"
+fi
+if [ -n "$IDENTITY" ]; then
+  codesign --force --deep --sign "$IDENTITY" "$APP" >/dev/null 2>&1
+  echo "签名：$IDENTITY"
+else
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+  echo "签名：临时签名（每次构建都会变化，钥匙串会重新询问授权）"
+fi
 du -sh "$APP" | awk '{print "完成：" $2 "（" $1 "）"}'
 
 if [ "${1:-}" = "--run" ]; then open "$APP"; fi
