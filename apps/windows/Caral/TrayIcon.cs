@@ -9,7 +9,7 @@ namespace Caral;
 /// <summary>
 /// 通知区域图标：左键打开主窗口，右键菜单里连接/断开、切换模式、退出（对应 macOS 版的菜单栏）。
 /// </summary>
-public sealed class TrayIcon : IDisposable
+public sealed partial class TrayIcon : IDisposable
 {
     private readonly AppModel _model;
     private readonly Action _show;
@@ -43,23 +43,26 @@ public sealed class TrayIcon : IDisposable
     {
         _icon.ToolTipText = L.T("windows.tray_tooltip", _model.StatusTitle);
         var menu = new MenuFlyout();
-        var toggle = new MenuFlyoutItem { Text = L.T(_model.Connected ? "home.tap_disconnect" : "home.tap_connect"), IsEnabled = !_model.Busy && _model.HasProfiles };
-        toggle.Click += (_, _) => _ = _model.ToggleConnect();
-        menu.Items.Add(toggle);
+        // 通知区域菜单是系统原生菜单（PopupMenu 模式），点击通过 Command 回调
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = L.T(_model.Connected ? "home.tap_disconnect" : "home.tap_connect"),
+            IsEnabled = !_model.Busy && _model.HasProfiles,
+            Command = new Command(() => _ = _model.ToggleConnect()),
+        });
         menu.Items.Add(new MenuFlyoutSeparator());
         foreach (var (mode, key) in new[] { (ProxyMode.Rule, "mode.rule"), (ProxyMode.Global, "mode.global"), (ProxyMode.Direct, "mode.direct") })
         {
-            var item = new ToggleMenuFlyoutItem { Text = L.T(key), IsChecked = _model.Mode == mode };
-            item.Click += (_, _) => _ = _model.SetMode(mode);
-            menu.Items.Add(item);
+            menu.Items.Add(new ToggleMenuFlyoutItem
+            {
+                Text = L.T(key),
+                IsChecked = _model.Mode == mode,
+                Command = new Command(() => _ = _model.SetMode(mode)),
+            });
         }
         menu.Items.Add(new MenuFlyoutSeparator());
-        var open = new MenuFlyoutItem { Text = L.T("menu.open_main") };
-        open.Click += (_, _) => _show();
-        menu.Items.Add(open);
-        var quit = new MenuFlyoutItem { Text = L.T("menu.quit") };
-        quit.Click += (_, _) => _quit();
-        menu.Items.Add(quit);
+        menu.Items.Add(new MenuFlyoutItem { Text = L.T("menu.open_main"), Command = new Command(_show) });
+        menu.Items.Add(new MenuFlyoutItem { Text = L.T("menu.quit"), Command = new Command(_quit) });
         _icon.ContextFlyout = menu;
     }
 
@@ -70,7 +73,8 @@ public sealed class TrayIcon : IDisposable
         _icon.Dispose();
     }
 
-    private sealed class Command(Action run) : System.Windows.Input.ICommand
+    // 实现了 WinRT 接口的类必须是 partial（CsWinRT 要为它生成互操作代码）
+    private sealed partial class Command(Action run) : System.Windows.Input.ICommand
     {
         public event EventHandler? CanExecuteChanged { add { } remove { } }
         public bool CanExecute(object? parameter) => true;

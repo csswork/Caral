@@ -20,7 +20,7 @@ public sealed partial class SettingsPage : CaralPage
         foreach (var lang in Localizer.Shared.Languages)
             LanguageBox.Items.Add(new ComboBoxItem { Content = lang.Name, Tag = lang.Code });
         LanguageBox.SelectedItem = LanguageBox.Items.OfType<ComboBoxItem>()
-            .FirstOrDefault(i => (string)i.Tag == Localizer.Shared.Preference) ?? LanguageBox.Items[0];
+            .FirstOrDefault(i => i.Tag as string == Localizer.Shared.Preference) ?? LanguageBox.Items[0];
         AppearanceBox.SelectedIndex = (int)Model.Prefs.Appearance;
         LaunchSwitch.IsOn = Startup.Enabled;
         TraySwitch.IsOn = Model.Prefs.CloseToTray;

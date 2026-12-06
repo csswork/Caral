@@ -11,6 +11,9 @@ namespace Caral;
 
 public sealed partial class MainWindow : Window
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
     private static AppModel Model => App.Model;
     private bool _syncingNav;
 
@@ -20,7 +23,9 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Caral.ico"));
-        var scale = (Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
+        // AppWindow 的尺寸是物理像素：按窗口所在显示器的缩放比例换算
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        if (scale <= 0) scale = 1;
         AppWindow.Resize(new SizeInt32((int)(1120 * scale), (int)(780 * scale)));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
@@ -66,7 +71,8 @@ public sealed partial class MainWindow : Window
                 break;
             case nameof(AppModel.Profiles):
                 // 没有订阅时显示欢迎页；添加第一个订阅后回到首页
-                if (ContentFrame.Content is WelcomePage == Model.HasProfiles) Navigate(Model.Tab);
+                var onWelcome = ContentFrame.Content is WelcomePage;
+                if (onWelcome == Model.HasProfiles) Navigate(Model.Tab);
                 break;
         }
     }
@@ -122,7 +128,7 @@ public sealed partial class MainWindow : Window
         _syncingNav = true;
         Nav.SelectedItem = Nav.MenuItems.Concat(Nav.FooterMenuItems)
             .OfType<NavigationViewItem>()
-            .FirstOrDefault(i => (Tab)i.Tag == tab);
+            .FirstOrDefault(i => i.Tag is Tab t && t == tab);
         _syncingNav = false;
         if (force || ContentFrame.Content?.GetType() != page)
             ContentFrame.Navigate(page, null, new EntranceNavigationTransitionInfo());

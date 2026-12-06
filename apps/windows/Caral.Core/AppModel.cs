@@ -184,8 +184,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public async Task Start()
     {
         await ReloadAll();
-        if (Settings?.AutoConnect == true && HasProfiles && !Connected) await ToggleConnect();
+        await AutoConnect();
     }
+
+    /// <summary>设置了「启动后自动连接」且已有订阅时连接（状态需已读取）。</summary>
+    public Task AutoConnect() =>
+        Settings?.AutoConnect == true && HasProfiles && !Connected ? ToggleConnect() : Task.CompletedTask;
 
     /// <summary>每秒刷新状态与速率（在界面线程调用，计时回调也回到界面线程）。</summary>
     public void StartTicking()

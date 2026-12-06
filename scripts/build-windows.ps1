@@ -1,0 +1,72 @@
+# 在 Windows 上编译并打包 Caral（WinUI 3 界面）。
+#
+# 推荐流程：在 macOS 上先运行 scripts/build-windows.sh（交叉编译 caral_ffi.dll、生成 C# 绑定、下载内核与 geo 数据），
+# 再在 Windows（或共享了这个仓库目录的虚拟机）里运行本脚本：
+#
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1            # 本机架构，输出 build\windows\publish\<rid>\
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Arch x64  # 指定架构（x64 | arm64）
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run       # 编译后直接启动
+#
+# 需要：.NET 10 SDK（winget install Microsoft.DotNet.SDK.10）。
+# 不在 Mac 上准备原生文件时，可加 -BuildRust 在 Windows 上直接编译 Rust 核心
+# （另需 Rust 与 Visual Studio 生成工具的「使用 C++ 的桌面开发」，以及 cargo install uniffi-bindgen-cs）。
+param(
+    [ValidateSet("x64", "arm64", "")]
+    [string]$Arch = "",
+    [switch]$BuildRust,
+    [switch]$Run
+)
+$ErrorActionPreference = "Stop"
+
+$Root = Resolve-Path (Join-Path $PSScriptRoot "..")
+$Win = Join-Path $Root "apps\windows"
+$Out = Join-Path $Root "build\windows"
+
+if ($Arch -eq "") {
+    $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+}
+$Rid = "win-$Arch"
+$Platform = if ($Arch -eq "arm64") { "ARM64" } else { "x64" }
+$Native = Join-Path $Out $Rid
+
+if ($BuildRust) {
+    Write-Host "==> 编译 Rust 核心与 C# 绑定"
+    $Target = if ($Arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+    Push-Location $Root
+    cargo build --release -p caral-ffi --lib --target $Target
+    if ($LASTEXITCODE -ne 0) { throw "Rust 编译失败" }
+    New-Item -ItemType Directory -Force -Path $Native, (Join-Path $Win "Caral.Core\Ffi"), (Join-Path $Root "build\uniffi-cs") | Out-Null
+    Copy-Item "target\$Target\release\caral_ffi.dll" $Native -Force
+    uniffi-bindgen-cs --library "target\$Target\release\caral_ffi.dll" -c crates\caral-ffi\uniffi.toml --no-format -o build\uniffi-cs
+    if ($LASTEXITCODE -ne 0) { throw "生成 C# 绑定失败" }
+    $gen = Get-Content -Raw "build\uniffi-cs\caral_ffi.cs"
+    Set-Content -Path (Join-Path $Win "Caral.Core\Ffi\CaralFfi.cs") -Value ("#pragma warning disable`r`n" + $gen) -Encoding utf8
+    Pop-Location
+}
+
+foreach ($f in @("caral_ffi.dll", "mihomo.exe", "geosite.dat", "Country.mmdb")) {
+    if (-not (Test-Path (Join-Path $Native $f))) {
+        throw "缺少 $Native\$f。请先在 macOS 上运行 scripts/build-windows.sh（mihomo 与 geo 数据也由它下载并校验）。"
+    }
+}
+if (-not (Test-Path (Join-Path $Win "Caral.Core\Ffi\CaralFfi.cs"))) {
+    throw "缺少 C# 绑定 apps\windows\Caral.Core\Ffi\CaralFfi.cs：请先运行 scripts/build-windows.sh，或加 -BuildRust"
+}
+
+Write-Host "==> 单元测试（逻辑层 + C# 绑定，加载本机的 caral_ffi.dll）"
+Copy-Item (Join-Path $Native "caral_ffi.dll") (Join-Path $Root "target\release\caral_ffi.dll") -Force -ErrorAction SilentlyContinue
+dotnet test --project (Join-Path $Win "Caral.Core.Tests") -c Release -a $Arch
+if ($LASTEXITCODE -ne 0) { throw "单元测试失败" }
+
+Write-Host "==> 编译并发布 WinUI 界面（$Rid）"
+$Publish = Join-Path $Out "publish\$Rid"
+dotnet publish (Join-Path $Win "Caral\Caral.csproj") -c Release -r $Rid -p:Platform=$Platform -o $Publish
+if ($LASTEXITCODE -ne 0) { throw "界面编译失败" }
+
+Write-Host ""
+Write-Host "完成：$Publish\Caral.exe"
+Write-Host "调试时可用独立数据目录：`$env:CARAL_DATA_DIR = `"$env:TEMP\caral-dev`"; & `"$Publish\Caral.exe`""
+
+if ($Run) {
+    Start-Process (Join-Path $Publish "Caral.exe")
+}

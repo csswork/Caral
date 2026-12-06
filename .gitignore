@@ -19,3 +19,7 @@
 /apps/android/app/src/main/assets/geo
 /apps/android/app/src/main/assets/i18n
 /apps/android/app/src/main/res/drawable-nodpi/brand_logo.png
+# Windows：构建产物与由脚本生成的 C# 绑定
+/apps/windows/**/bin
+/apps/windows/**/obj
+/apps/windows/Caral.Core/Ffi

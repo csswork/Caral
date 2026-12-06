@@ -30,7 +30,7 @@ public partial class App : Application
         };
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         _ui = DispatcherQueue.GetForCurrentThread();
 
@@ -44,6 +44,8 @@ public partial class App : Application
             prefs.Language);
 
         Model = AppModel.Create(string.IsNullOrEmpty(dataDir) ? null : dataDir, baseDir, prefs);
+        // 先读出订阅等状态再建窗口：已有订阅时不会先闪一下欢迎页
+        await Model.ReloadAll();
 
         _window = new MainWindow();
         _tray = new TrayIcon(Model, ShowMainWindow, Quit);
@@ -52,7 +54,7 @@ public partial class App : Application
         if (!_args.Contains(Startup.HiddenArg)) _window.Activate();
 
         Model.StartTicking();
-        _ = Model.Start();
+        _ = Model.AutoConnect();
     }
 
     public void ShowMainWindow()

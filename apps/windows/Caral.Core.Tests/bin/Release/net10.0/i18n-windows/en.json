@@ -15,5 +15,6 @@
   "windows.close_to_tray": "Minimize to the notification area when closed",
   "windows.close_to_tray_hint": "Keeps running in the background; reopen it from the notification area icon",
   "windows.tun_unavailable": "TUN mode is not available on Windows yet",
-  "windows.still_running": "Caral is still running. Open it from the notification area icon."
+  "windows.still_running": "Caral is still running. Open it from the notification area icon.",
+  "welcome.lan_hint_desktop": "Already using Caral on a Mac? Pair with it in Settings → LAN sync and your subscriptions and rules will sync over."
 }
