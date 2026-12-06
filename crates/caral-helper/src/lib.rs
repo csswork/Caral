@@ -30,6 +30,12 @@ pub enum Request {
         config: String,
     },
     Stop,
+    /// 内核运行中替换配置（改规则、切订阅等），不重启内核、不重建虚拟网卡。
+    /// 助手做与 Start 相同的强制约束并以 root 预检，通过后经内核私有 socket 热重载；
+    /// 预检或重载失败时内核继续按原配置运行。
+    Reload {
+        config: String,
+    },
     Status,
     /// 写入 /etc/hosts 中由 Caral 管理的一段（其余内容原样保留）。助手逐行校验格式，
     /// 写入后刷新系统 DNS 缓存。`remove_switchhosts`：同时移除 SwitchHosts 写入的那一段（接管后避免重复）。
@@ -275,6 +281,11 @@ mod tests {
         })
         .unwrap();
         assert_eq!(j, r#"{"op":"start","config":"a: 1"}"#);
+        let j = serde_json::to_string(&Request::Reload {
+            config: "a: 1".into(),
+        })
+        .unwrap();
+        assert_eq!(j, r#"{"op":"reload","config":"a: 1"}"#);
         let r: Response = serde_json::from_str(r#"{"ok":true,"version":"0.1.0"}"#).unwrap();
         assert_eq!(r.version.as_deref(), Some("0.1.0"));
     }

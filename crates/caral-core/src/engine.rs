@@ -67,8 +67,10 @@ pub struct Settings {
     pub take: Take,
     pub auto_connect: bool,
     pub test_url: String,
-    /// 分组 → 选中的节点（未连接时也能选，连接后自动应用）
+    /// 当前订阅的 分组 → 选中的节点（未连接时也能选，连接后自动应用）
     pub selections: HashMap<String, String>,
+    /// 其他订阅各自的节点选择（订阅 ID → 分组 → 节点），切回该订阅时恢复
+    pub saved_selections: HashMap<String, HashMap<String, String>>,
     /// 用户自定义规则，对所有订阅生效，插在订阅规则之前
     pub custom_rules: Vec<CustomRule>,
     /// AI 判断（默认关闭；API Key 存钥匙串，不在这里）
@@ -94,6 +96,7 @@ impl Default for Settings {
             auto_connect: false,
             test_url: "https://www.gstatic.com/generate_204".into(),
             selections: HashMap::new(),
+            saved_selections: HashMap::new(),
             custom_rules: Vec::new(),
             ai: ai::AiSettings::default(),
             proxy_bypass: Vec::new(),
@@ -467,13 +470,18 @@ impl Engine {
         }
         let take = g.settings.take;
         let port = g.settings.mixed_port;
-        TcpListener::bind(("127.0.0.1", port)).map_err(|_| CoreError::PortInUse(port))?;
+        if port_busy(port, take == Take::Tun) {
+            return Err(CoreError::PortInUse(port));
+        }
 
         let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
         let secret = random_hex(16);
         Self::write_config(&g, &secret)?;
         mihomo::ensure_geo(&g.paths.run(), g.resources.as_deref());
-        mihomo::check(&bin, &g.paths)?;
+        // 虚拟网卡模式由助手对约束后的配置以 root 预检，这里不再重复
+        if take != Take::Tun {
+            mihomo::check(&bin, &g.paths)?;
+        }
 
         let core = match take {
             #[cfg(target_os = "macos")]
@@ -583,8 +591,8 @@ impl Engine {
     }
 
     /// 当前订阅或设置变化后，在不断开的情况下热重载。
-    /// 虚拟网卡模式下内核由助手以 root 运行，不允许直接重载配置，改为经助手重新启动。
-    /// 返回 true 表示需要调用方在释放锁之后重新连接。
+    /// 虚拟网卡模式下内核由助手以 root 运行，App 不能直接重载配置，改为请助手约束、预检后热重载。
+    /// 返回 true 表示需要调用方在释放锁之后重新连接（助手版本不支持热重载时）。
     #[must_use = "返回 true 时需要重新连接"]
     fn reload_if_running(g: &mut Inner) -> Result<bool> {
         let Some((secret, is_helper)) = g
@@ -594,15 +602,22 @@ impl Engine {
         else {
             return Ok(false);
         };
-        if is_helper {
+        #[cfg(target_os = "macos")]
+        if is_helper && helper::state() != helper::HelperState::Ready {
             Self::teardown(g);
             return Ok(true);
         }
         Self::write_config(g, &secret)?;
-        let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
-        mihomo::check(&bin, &g.paths)?;
         let r = g.running.as_ref().unwrap();
-        r.core.controller().reload(&g.paths.config())?;
+        match &r.core {
+            #[cfg(target_os = "macos")]
+            CoreHandle::Helper(h) => h.reload(std::fs::read_to_string(g.paths.config())?)?,
+            CoreHandle::Local(_) => {
+                let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
+                mihomo::check(&bin, &g.paths)?;
+                r.core.controller().reload(&g.paths.config())?;
+            }
+        }
         for (group, node) in &g.settings.selections {
             let _ = r.core.controller().select(group, node);
         }
@@ -1204,7 +1219,8 @@ impl Engine {
         let prev = g.store.current_id().map(str::to_owned);
         g.store.set_current(id)?;
         if prev.as_deref() != Some(id) {
-            g.settings.selections.clear(); // 不同订阅的分组名不通用
+            // 不同订阅的分组名不通用：各订阅分别记住自己的选择
+            Self::switch_selections(&mut g.settings, prev.as_deref(), Some(id));
             Self::save_settings(&g)?;
         }
         let reconnect = Self::reload_if_running(&mut g)?;
@@ -1299,10 +1315,32 @@ impl Engine {
 
     pub fn remove_subscription(&self, id: &str) -> Result<()> {
         let mut g = self.lock();
-        if g.store.current_id() == Some(id) && g.running.is_some() {
+        let was_current = g.store.current_id() == Some(id);
+        if was_current && g.running.is_some() {
             Self::teardown(&mut g);
         }
-        g.store.remove(id)
+        g.store.remove(id)?;
+        g.settings.saved_selections.remove(id);
+        if was_current {
+            // 删掉的是当前订阅：它的选择不再需要，换上新的当前订阅自己的选择
+            g.settings.selections.clear();
+            let next = g.store.current_id().map(str::to_owned);
+            Self::switch_selections(&mut g.settings, None, next.as_deref());
+        }
+        Self::save_settings(&g)
+    }
+
+    /// 切换当前订阅时：把 `from` 的节点选择存起来，换上 `to` 之前记住的选择（没有则为空）。
+    fn switch_selections(s: &mut Settings, from: Option<&str>, to: Option<&str>) {
+        let current = std::mem::take(&mut s.selections);
+        if let Some(from) = from
+            && !current.is_empty()
+        {
+            s.saved_selections.insert(from.to_owned(), current);
+        }
+        if let Some(to) = to {
+            s.selections = s.saved_selections.remove(to).unwrap_or_default();
+        }
     }
 
     /// 本机 Clash Verge 中可导入的订阅数量（用于界面提示）。
@@ -1390,6 +1428,22 @@ impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+/// 本地端口是否已被占用。
+/// 虚拟网卡模式下内核由助手以 root 运行。上次 root 内核留下的连接（TIME_WAIT、FIN_WAIT_2 等）还没消失时，
+/// macOS 为防止端口劫持，不允许普通用户绑定这个端口（root 内核可以），这会误判为占用、要等一两分钟才恢复。
+/// 所以这种情况下以「是否有人在监听」为准。
+fn port_busy(port: u16, root_core: bool) -> bool {
+    if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        return false;
+    }
+    !root_core
+        || std::net::TcpStream::connect_timeout(
+            &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            Duration::from_millis(500),
+        )
+        .is_ok()
 }
 
 /// 兜底域名有变化时写盘。在持有记录锁的情况下写，避免多个线程同时写同一个文件。
@@ -1680,6 +1734,82 @@ mod tests {
         assert_eq!(engine.ai_cached_many(&qs, "zh-Hans").len(), 3);
         assert!(engine.ai_judge_batch(&qs, "zh-Hans").unwrap().is_empty());
         assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    /// 选过的节点在退出、重开后保留（未连接时显示、重新连接后恢复到内核），退出后可以立即重新连接。
+    #[test]
+    fn selection_survives_restart() {
+        if mihomo::find(None).is_none() {
+            eprintln!("缺少 vendor/mihomo，跳过");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let sub = "proxies:\n  - {name: 香港 01, type: socks5, server: 127.0.0.1, port: 1}\n  - {name: 日本 01, type: socks5, server: 127.0.0.1, port: 2}\nproxy-groups:\n  - {name: 🚀 节点选择, type: select, proxies: [香港 01, 日本 01]}\n  - {name: 🐟 漏网之鱼, type: select, proxies: [🚀 节点选择, DIRECT]}\nrules: ['MATCH,🐟 漏网之鱼']\n";
+        let now = |e: &Engine| -> Vec<(String, String)> { e.groups().unwrap().into_iter().map(|g| (g.name, g.now)).collect() };
+        let want = vec![("🚀 节点选择".to_owned(), "日本 01".to_owned()), ("🐟 漏网之鱼".to_owned(), "DIRECT".to_owned())];
+        {
+            let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+            engine.update_settings(17897, false, Take::PortOnly, false).unwrap();
+            {
+                let mut g = engine.lock();
+                let m = g.store.add(sub.as_bytes(), Incoming { name: "t".into(), ..Default::default() }).unwrap();
+                g.store.set_current(&m.id).unwrap();
+            }
+            engine.connect().unwrap();
+            engine.select("🚀 节点选择", "日本 01").unwrap();
+            engine.select("🐟 漏网之鱼", "DIRECT").unwrap();
+            assert_eq!(now(&engine), want);
+            // 退出时还有客户端经代理端口保持着连接
+            let _held: Vec<_> = (0..3).map(|_| std::net::TcpStream::connect(("127.0.0.1", 17897)).unwrap()).collect();
+            engine.shutdown();
+        }
+        let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        assert_eq!(now(&engine), want);
+        engine.connect().unwrap();
+        assert_eq!(now(&engine), want);
+    }
+
+    /// 每个订阅分别记住节点选择：切走再切回来恢复，重启后仍在，删除订阅时一并清理。
+    #[test]
+    fn selections_are_remembered_per_subscription() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = |n: &str| format!("proxies:\n  - {{name: {n}1, type: socks5, server: 127.0.0.1, port: 1}}\n  - {{name: {n}2, type: socks5, server: 127.0.0.1, port: 2}}\nproxy-groups:\n  - {{name: 节点选择, type: select, proxies: [{n}1, {n}2]}}\nrules: ['MATCH,节点选择']\n");
+        let now = |e: &Engine| e.groups().unwrap()[0].now.clone();
+        let (a, b) = {
+            let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+            let (a, b) = {
+                let mut g = engine.lock();
+                let a = g.store.add(sub("a").as_bytes(), Incoming { name: "A".into(), ..Default::default() }).unwrap().id;
+                let b = g.store.add(sub("b").as_bytes(), Incoming { name: "B".into(), ..Default::default() }).unwrap().id;
+                (a, b)
+            };
+            engine.use_profile(&a).unwrap();
+            engine.select("节点选择", "a2").unwrap();
+            engine.use_profile(&b).unwrap();
+            assert_eq!(now(&engine), "b1", "另一个订阅不沿用同名分组的选择");
+            engine.select("节点选择", "b2").unwrap();
+            engine.use_profile(&a).unwrap();
+            assert_eq!(now(&engine), "a2", "切回来恢复");
+            (a, b)
+        };
+        let engine = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        assert_eq!(now(&engine), "a2", "重启后保留");
+        engine.use_profile(&b).unwrap();
+        assert_eq!(now(&engine), "b2");
+        engine.use_profile(&a).unwrap();
+        engine.remove_subscription(&a).unwrap();
+        assert_eq!(engine.lock().store.current_id(), Some(b.as_str()));
+        assert_eq!(now(&engine), "b2", "删除当前订阅后换上新的当前订阅的选择");
+        assert!(engine.lock().settings.saved_selections.is_empty());
+    }
+
+    #[test]
+    fn port_busy_only_when_someone_listens() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        assert!(port_busy(port, false) && port_busy(port, true));
+        drop(l);
+        assert!(!port_busy(port, false) && !port_busy(port, true));
     }
 
     #[test]

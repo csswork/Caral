@@ -149,6 +149,41 @@ fn start_proxy_allowlist_stop() {
 }
 
 #[test]
+fn reloads_without_restarting_core() {
+    let uid = unsafe { libc::getuid() };
+    let Some(h) = spawn(uid) else { return };
+    let ctl = Client::new(h.dir.path().join("ctl.sock"));
+    let api = h.dir.path().join("api.sock");
+    let t = Duration::from_secs(15);
+
+    // 内核没运行时不能热重载
+    assert!(!ctl.call(&Request::Reload { config: CONFIG.into() }, t).unwrap().ok);
+
+    assert!(ctl.call(&Request::Start { config: CONFIG.into() }, t).unwrap().ok);
+    let pid = |p: &Path| std::fs::metadata(p).map(|m| std::os::unix::fs::MetadataExt::ino(&m)).ok();
+    let sock_before = pid(&h.dir.path().join("run/core.sock"));
+
+    let next = CONFIG.replace("name: G", "name: H").replace("MATCH,G", "MATCH,H");
+    let r = ctl.call(&Request::Reload { config: next }, t).unwrap();
+    assert!(r.ok, "热重载失败：{:?}", r.error);
+    // 同一个内核进程（socket 没有被重建），新配置已生效
+    assert_eq!(pid(&h.dir.path().join("run/core.sock")), sock_before);
+    let (code, body) = http(&api, "GET", "/proxies", "");
+    assert_eq!(code, 200, "{body}");
+    assert!(body.contains("\"H\"") && !body.contains("\"G\""), "{body}");
+    let written = std::fs::read_to_string(h.dir.path().join("run/config.yaml")).unwrap();
+    assert!(!written.contains("0.0.0.0:19090"), "热重载同样要经过强制约束");
+    assert!(!h.dir.path().join("run/config.next.yaml").exists());
+
+    // 预检不通过：拒绝，内核继续按原配置运行
+    let bad = CONFIG.replace("MATCH,G", "MATCH,Nope");
+    let r = ctl.call(&Request::Reload { config: bad }, t).unwrap();
+    assert!(!r.ok && r.error.is_some());
+    assert_eq!(ctl.call(&Request::Status, t).unwrap().running, Some(true));
+    assert!(http(&api, "GET", "/proxies", "").1.contains("\"H\""));
+}
+
+#[test]
 fn writes_only_the_managed_hosts_block() {
     let uid = unsafe { libc::getuid() };
     let Some(h) = spawn(uid) else { return };

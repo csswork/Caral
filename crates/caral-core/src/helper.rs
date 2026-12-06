@@ -190,6 +190,20 @@ impl HelperCore {
         })
     }
 
+    /// 运行中替换配置：助手约束并预检后热重载，不重启内核、不重建虚拟网卡。
+    /// 失败时内核继续按原配置运行。
+    pub fn reload(&self, config_yaml: String) -> Result<()> {
+        let r = self
+            .client
+            .call(&Request::Reload { config: config_yaml }, Duration::from_secs(90))
+            .map_err(|e| CoreError::Helper(e.to_string()))?;
+        if r.ok {
+            Ok(())
+        } else {
+            Err(CoreError::InvalidProfile(r.error.unwrap_or_default()))
+        }
+    }
+
     pub fn is_alive(&self) -> bool {
         self.client
             .call(&Request::Status, Duration::from_secs(2))

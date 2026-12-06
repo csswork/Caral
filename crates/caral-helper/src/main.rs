@@ -129,32 +129,36 @@ fn last_error(log: &str) -> String {
         .unwrap_or_else(|| "内核启动失败".into())
 }
 
-fn start(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
+/// 对 App 给的配置做强制约束，写入运行目录下的 `name`（权限 0600）并以 root 预检。
+/// 返回写入的路径和配置里的控制接口密钥。
+fn prepare(opts: &Opts, config: &str, name: &str) -> Result<(PathBuf, String), String> {
     let mut doc: Mapping =
         serde_yaml_ng::from_str(config).map_err(|e| format!("配置格式错误：{e}"))?;
-    let socket = opts.core_socket();
-    caral_profile::sanitize::harden_for_root(&mut doc, &socket.to_string_lossy())?;
+    caral_profile::sanitize::harden_for_root(&mut doc, &opts.core_socket().to_string_lossy())?;
     if !opts.tun {
         doc.insert(
             "tun".into(),
             serde_yaml_ng::from_str("{enable: false}").unwrap(),
         );
     }
+    let secret = doc
+        .get("secret")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_owned();
     let yaml = serde_yaml_ng::to_string(&doc).map_err(|e| e.to_string())?;
 
     let run = opts.run_dir();
     std::fs::create_dir_all(&run).map_err(|e| e.to_string())?;
-    let cfg = run.join("config.yaml");
+    let cfg = run.join(name);
+    let _ = std::fs::remove_file(&cfg); // 不沿用已存在文件的权限
     std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&cfg)
         .and_then(|mut f| f.write_all(yaml.as_bytes()))
         .map_err(|e| e.to_string())?;
-
-    core.stop(opts);
 
     let check = Command::new(&opts.mihomo)
         .args(["-t", "-d"])
@@ -165,8 +169,57 @@ fn start(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
         .map_err(|e| format!("无法运行内核：{e}"))?;
     let out = String::from_utf8_lossy(&check.stdout);
     if !out.contains("test is successful") {
+        let _ = std::fs::remove_file(&cfg);
         return Err(last_error(&out));
     }
+    Ok((cfg, secret))
+}
+
+/// 运行中替换配置：约束并预检新配置，通过后换下 config.yaml，经内核私有 socket 热重载。
+/// 任一步失败都不影响正在运行的内核。
+fn reload(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
+    if !core.running() {
+        return Err("内核未运行".into());
+    }
+    let (next, secret) = prepare(opts, config, "config.next.yaml")?;
+    let cfg = opts.run_dir().join("config.yaml");
+    std::fs::rename(&next, &cfg).map_err(|e| e.to_string())?;
+
+    let body = serde_json::json!({ "path": cfg.to_string_lossy() }).to_string();
+    let mut s = UnixStream::connect(opts.core_socket()).map_err(|_| "内核未运行".to_owned())?;
+    // 重载要重新解析规则、初始化规则集，规则多时可能需要几秒
+    let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
+    write!(
+        s,
+        "PUT /configs?force=true HTTP/1.1\r\nHost: mihomo\r\nAuthorization: Bearer {secret}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .map_err(|e| e.to_string())?;
+    let mut resp = String::new();
+    let _ = s.read_to_string(&mut resp);
+    let status: u16 = resp
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    if (200..300).contains(&status) {
+        return Ok(());
+    }
+    let msg = resp
+        .split("\r\n\r\n")
+        .nth(1)
+        .and_then(|b| serde_json::from_str::<serde_json::Value>(b.trim()).ok())
+        .and_then(|v| v["message"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| format!("内核重载配置失败（{status}）"));
+    Err(msg)
+}
+
+fn start(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
+    let socket = opts.core_socket();
+    let run = opts.run_dir();
+    let (cfg, _) = prepare(opts, config, "config.yaml")?;
+    core.stop(opts);
 
     let log = std::fs::File::create(run.join("core.log")).map_err(|e| e.to_string())?;
     let child = Command::new(&opts.mihomo)
@@ -234,6 +287,10 @@ fn handle_control(mut s: UnixStream, core: &Mutex<Core>, opts: &Opts) {
             Response::ok()
         }
         Ok(Request::Start { config }) => match start(&mut core.lock().unwrap(), opts, &config) {
+            Ok(()) => Response::ok(),
+            Err(e) => Response::err(e),
+        },
+        Ok(Request::Reload { config }) => match reload(&mut core.lock().unwrap(), opts, &config) {
             Ok(()) => Response::ok(),
             Err(e) => Response::err(e),
         },
