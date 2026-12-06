@@ -1,0 +1,1 @@
+/Users/haibo/dev/Caral/apps/windows/Caral/obj/Debug/net10.0-windows10.0.26100.0/win-x64/Caral.csproj.AssemblyReference.cache

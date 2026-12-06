@@ -15,5 +15,6 @@
   "windows.close_to_tray": "关闭窗口时最小化到通知区域",
   "windows.close_to_tray_hint": "关闭后在后台继续运行，从通知区域图标重新打开",
   "windows.tun_unavailable": "Windows 版暂不支持虚拟网卡模式",
-  "windows.still_running": "Caral 仍在后台运行，可从通知区域图标打开"
+  "windows.still_running": "Caral 仍在后台运行，可从通知区域图标打开",
+  "welcome.lan_hint_desktop": "已经在 Mac 上用 Caral？在「设置 → 局域网同步」里与它配对，订阅和规则会自动同步过来。"
 }

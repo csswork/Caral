@@ -1,0 +1,13 @@
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/bin/Debug/net10.0/Caral.Core.deps.json
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/bin/Debug/net10.0/Caral.Core.dll
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/bin/Debug/net10.0/Caral.Core.pdb
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.csproj.AssemblyReference.cache
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.GeneratedMSBuildEditorConfig.editorconfig
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.AssemblyInfoInputs.cache
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.AssemblyInfo.cs
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.csproj.CoreCompileInputs.cache
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.sourcelink.json
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.dll
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/refint/Caral.Core.dll
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/Caral.Core.pdb
+/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Debug/net10.0/ref/Caral.Core.dll

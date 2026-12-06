@@ -1,4 +1,7 @@
 <Solution>
   <Project Path="Caral.Core.Tests/Caral.Core.Tests.csproj" />
   <Project Path="Caral.Core/Caral.Core.csproj" />
+  <Project Path="Caral/Caral.csproj">
+    <Platform Project="x64" />
+  </Project>
 </Solution>
