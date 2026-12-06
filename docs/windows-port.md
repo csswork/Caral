@@ -1,0 +1,142 @@
+# Caral Windows 移植方案
+
+> 状态：M0（平台层）、M1（逻辑层）已完成并在 macOS 上验证；M2（WinUI 3 界面）代码已写完，**尚未在 Windows 上编译运行过**。
+> 2026-12-06，基于 mihomo v1.19.34、Windows App SDK 2.7.0、.NET 10。
+
+## 1. 目标与范围
+
+- **目标**：与 macOS 版一致的核心体验：导入 Clash / Clash Meta 订阅、选节点、规则/全局/直连、系统代理、测速、连接记录、自定义规则、规则测试、局域网同步。
+- **原则**：沿用「Rust 核心 + 原生界面」。界面用 **WinUI 3（C#，Windows App SDK）**，通过 UniFFI 生成的 C# 绑定调用 `caral-ffi`；内核仍用 **mihomo 官方稳定版**并校验 SHA-256。
+- **最低系统**：Windows 10 2004（19041）；首发 x64 与 ARM64（Windows on ARM 原生）。
+- **运行方式**：非打包（unpackaged）、自带 Windows App SDK 运行时，解压即用；普通用户权限，不需要管理员。
+
+### 不在首版范围
+
+| 功能 | 原因 | 处理 |
+|---|---|---|
+| 虚拟网卡 `Take::Tun` | wintun 需要管理员权限；要做成 Windows 服务形式的特权助手（对应 macOS 的 `caral-helper`） | 设置页里显示为「暂不支持」，留到 M3 |
+| 写系统 hosts | `C:\Windows\System32\drivers\etc\hosts` 需要管理员，同样依赖特权助手 | `system_hosts = false`，hosts 页不出现 |
+| AI 判断、hosts 方案界面、兜底域名批量判断 | 首版先做核心路径 | 核心已支持，界面后补 |
+| 拨号 / VPN 连接（RAS）的代理设置 | WinINet 每个拨号连接有独立设置 | 首版只设置「局域网设置」，覆盖绝大多数用户 |
+
+## 2. 架构
+
+```text
+┌──────────────────────────── Caral.exe（普通用户权限） ────────────────────────────┐
+│ WinUI 3 界面（apps/windows/Caral）                                                 │
+│   └► Caral.Core（AppModel，net10.0，不依赖 WinUI，可在 Mac 上测试）                 │
+│        └► UniFFI C# 绑定 ──P/Invoke──► caral_ffi.dll（Rust：Engine）               │
+│                                          ├ 凭据：Windows 凭据管理器（DPAPI）         │
+│                                          ├ 系统代理：WinINet 局域网设置              │
+│                                          └ 启动子进程 ──► mihomo.exe（Job 对象内）   │
+│                                                ├ 控制接口：命名管道 \\.\pipe\caral-core-<hash> │
+│                                                └ mixed-port 127.0.0.1:7890          │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## 3. Rust 核心的 Windows 平台层（M0，已完成）
+
+| 模块 | macOS | Windows |
+|---|---|---|
+| 控制接口 `controller` | Unix socket | 命名管道 `external-controller-pipe`。新增 `winpipe.rs`：重叠 I/O 实现带超时的读写（流式订阅靠读超时检查停止标志）；连接时 `SECURITY_IDENTIFICATION`，对端不能冒用我们的权限 |
+| 管道名 `Paths::socket` | `run/core.sock` | `\\.\pipe\caral-core-<数据目录 SHA-256 前 8 字节>`：不同用户、不同数据目录互不冲突 |
+| 凭据 `secrets` | 钥匙串 | 凭据管理器（`CredWriteW` 等），条目名「服务名/键」，单条上限 2560 字节（超出时报错而不是截断） |
+| 系统代理 `sysproxy` | `networksetup` | WinINet `INTERNET_PER_CONN_*`，设置后广播 `SETTINGS_CHANGED`/`REFRESH`；保留用户原有的「自动检测」「PAC」标志；排除列表把 CIDR 展开成 WinINet 认识的通配符（`172.16.0.0/12` → `172.16.*…172.31.*`），末尾加 `<local>` |
+| 内核进程 `mihomo` | 进程组 + 孤儿检测 | `CREATE_NO_WINDOW`（不闪黑窗口）；放进 App 持有的 **Job 对象**（`KILL_ON_JOB_CLOSE`），App 崩溃或被结束时内核随之结束；启动前按 pidfile 清理残留：必须是 `mihomo*.exe` 且父进程已不存在 |
+| 随机数 `random_hex` | `/dev/urandom` | 统一改用 `getrandom`（Windows 走 `ProcessPrng`），去掉了原来不安全的时间种子占位实现 |
+| hosts / SwitchHosts 路径 | `/etc/hosts`、`~/.SwitchHosts` | `%SystemRoot%\System32\drivers\etc\hosts`（只读）、`%USERPROFILE%\.SwitchHosts` |
+| `PlatformFeatures` | — | `system_proxy = true`，`helper/tun_fd/system_hosts = false` |
+
+验证：`cargo xwin clippy` 在 `x86_64-pc-windows-msvc` 与 `aarch64-pc-windows-msvc` 上零警告；macOS 上 `cargo test` 全部通过（新增 WinINet 排除列表转换、代理设置解析的单元测试）。
+
+## 4. C# 绑定与逻辑层（M1，已完成）
+
+- **UniFFI 降到 0.32.2**：C# 生成器 [uniffi-bindgen-cs](https://github.com/NordSecurity/uniffi-bindgen-cs) 最新版 v0.12.1 只支持到 0.32.2。Swift / Kotlin 绑定不受影响（macOS 版已用 0.32.2 重新构建）。等生成器支持新版本再一起升级。
+- 生成配置在 `crates/caral-ffi/uniffi.toml`：命名空间 `Caral.Ffi`、公开可见、全局函数在 `CaralFfi` 类。
+- **`Caral.Core`**（`apps/windows/Caral.Core`，net10.0）：`AppModel`（对应 macOS / 安卓的 AppModel，CommunityToolkit.Mvvm）、`Localizer`（与另外两端同一套语言包和回退规则）、`Fmt`、`NodeFlag`。界面绑定的「行」（`NodeRow`、`ProfileRow`、`ConnRow`…）在这里把显示文字算好，XAML 只绑定字符串和布尔值。
+- **`Caral.Core.Tests`**：xunit v3，直接加载本机构建的 Rust 核心——在 Mac 上就能验证 C# 绑定与核心接口对得上：引擎启动、设置读写、错误码 → 本地化文案、hosts 解析、AppModel 状态流转等 11 个测试。
+
+## 5. WinUI 3 界面（M2，代码已完成，待 Windows 上验证）
+
+`apps/windows/Caral`：
+
+| 页面 | 内容 |
+|---|---|
+| 首页 | 连接开关、状态与运行时间、三种模式、速率与流量、两分钟速率曲线、当前节点与订阅、网站测试、出口 IP |
+| 节点 | 分组列表、节点卡片（国旗、协议、延迟着色）、搜索、按延迟排序、全部/单个测速 |
+| 订阅 | 粘贴链接添加、使用、立即更新、重命名、删除、Clash Verge 一键导入 |
+| 规则 | 规则测试（命中规则、线路、建连耗时，一键加规则）、自定义规则增删与启停、规则列表搜索 |
+| 连接记录 | 活动/已结束/失败筛选、搜索、断开、复制域名、为此添加规则；原地刷新不跳回顶部 |
+| 设置 | 语言、外观、开机自启（HKCU Run 键，带 `--hidden` 只进通知区域）、关闭到通知区域、自动连接、接管方式、端口、局域网、局域网同步（配对/同步/取消配对）、内核版本、数据目录 |
+| 欢迎页 | 没有订阅时显示；提示可与 Mac 版局域网配对同步订阅 |
+
+其他：Mica 背景、自绘标题栏；**单实例**（`AppInstance.FindOrRegisterForKey`，再次启动会唤起已运行的窗口）；**通知区域图标**（H.NotifyIcon，左键打开、右键连接/模式/退出）；关闭窗口默认缩到通知区域，「退出」才断开并恢复系统代理。
+
+图标由 macOS 版已有的品牌标志 `Brand/logo.png` 转换而来（`scripts/icon/make-windows-icon.py`，只换格式不改设计）。
+
+## 6. 构建
+
+### 6.1 在 Mac 上（Rust、绑定、内核、逻辑层测试）
+
+一次性安装：
+
+```bash
+brew install llvm lld cmake ninja nasm
+rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+cargo install --locked cargo-xwin
+cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.1+v0.32.2
+curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0   # 装到 ~/.dotnet
+```
+
+然后：
+
+```bash
+scripts/build-windows.sh          # x64 + ARM64；也可只传 x64 或 arm64
+```
+
+产物：`build/windows/win-<arch>/`（`caral_ffi.dll`、`mihomo.exe`、`geosite.dat`、`Country.mmdb`）、`build/windows/i18n/`、`apps/windows/Caral.Core/Ffi/CaralFfi.cs`。脚本最后在 Mac 上编译逻辑层并跑单元测试。
+
+`cargo-xwin` 首次运行会下载微软 CRT 与 Windows SDK 头文件/库（需接受其许可协议，缓存在 `~/Library/Caches/cargo-xwin`）。
+
+### 6.2 在 Windows 上（WinUI 界面）
+
+XAML 编译器只能在 Windows 上运行（在 Mac 上尝试过：.NET 10 的 MSBuild 会把 XAML 编译任务放到进程外而崩溃，退回旧版 MSBuild 后又缺 Windows 桌面程序集），所以界面工程必须在 Windows 上编译。推荐在这台 Mac 上用 UTM / Parallels 装 Windows 11 ARM 虚拟机，共享仓库目录：
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
+```
+
+输出 `build\windows\publish\win-<arch>\Caral.exe`。调试时用独立数据目录：`$env:CARAL_DATA_DIR = "$env:TEMP\caral-dev"`。
+
+也可以完全在 Windows 上构建：加 `-BuildRust`（需 Rust、VS 生成工具 C++ 工作负载、`uniffi-bindgen-cs`），mihomo 与 geo 数据仍需先用 Mac 上的脚本下载校验（或手动放进 `build\windows\win-<arch>\`）。
+
+## 7. 里程碑
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M0 | Rust 平台层：命名管道、WinINet、凭据管理器、Job 对象；交叉编译 | ✅ 2026-12-06 |
+| M1 | C# 绑定、`Caral.Core` 逻辑层与单元测试 | ✅ 2026-12-06 |
+| M2 | WinUI 3 界面、通知区域、单实例、开机自启 | 🟡 代码完成，待 Windows 上首次编译与联调 |
+| M3 | 虚拟网卡：Windows 服务形式的特权助手（复用 `caral-helper` 协议，命名管道 + 只接受本机当前用户），wintun | ⬜ |
+| M4 | 打包与更新：MSIX 或安装程序、代码签名、自动更新 | ⬜ |
+| M5 | 补齐界面：AI 判断、hosts 方案（依赖 M3）、兜底域名、代理排除列表 | ⬜ |
+
+## 8. 待 Windows 上验证的点
+
+- WinUI 工程首次编译：XAML 与 x:Bind 的编译错误只能在 Windows 上发现（界面工程暂时关闭了「警告即错误」）。
+- H.NotifyIcon 在非打包应用里用 `ms-appx:///Assets/Caral.ico` 加载图标。
+- 命名管道连接 mihomo 控制接口的实际表现（并发请求时 `ERROR_PIPE_BUSY` 的重试、流式接口的读超时）。
+- WinINet 设置后 Edge / Chrome 是否立即生效；断开后是否正确恢复原有的「自动检测」设置。
+- Job 对象：在任务管理器里结束 Caral 后 mihomo.exe 是否随之退出。
+- 凭据管理器条目在「控制面板 › 凭据管理器 › Windows 凭据」中显示为 `Caral 订阅链接/<id>` 等。
+- 与 Mac 版的局域网同步（mDNS 发现、配对、同步订阅）。
+
+## 9. 风险
+
+| 风险 | 应对 |
+|---|---|
+| uniffi-bindgen-cs 跟进 UniFFI 新版本较慢 | 锁定 0.32.2；升级时三端绑定一起重新生成 |
+| 命名管道被同机其他用户抢先创建（管道名可推算） | 只会导致连接失败；请求带随机 secret，内核不认就不响应。M3 可改为随机管道名并校验 `GetNamedPipeServerProcessId` |
+| 杀毒软件误报 mihomo.exe | 使用官方发布版并校验哈希；M4 做代码签名 |
+| Windows App SDK 2.x 与 H.NotifyIcon 的兼容性 | H.NotifyIcon 2.4.1 依赖 WASDK ≥ 1.6；如有问题可改为自己 P/Invoke `Shell_NotifyIconW` |

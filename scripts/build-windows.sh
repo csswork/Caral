@@ -61,10 +61,14 @@ cp "$WIN/i18n-windows/"*.json "$OUT/i18n-windows/"
 python3 "$ROOT/scripts/icon/make-windows-icon.py" "$ROOT/apps/macos/Sources/Caral/Brand/logo.png" "$WIN/Caral/Assets"
 
 echo "==> 5/5 编译逻辑层并运行单元测试（在本机加载 libcaral_ffi.dylib）"
-dotnet build "$WIN/Caral.Core.Tests" -c Release -v quiet -nologo
-if [ "${CARAL_SKIP_TESTS:-}" != "1" ]; then
-  dotnet test "$WIN/Caral.Core.Tests" -c Release --no-build -v quiet -nologo
-fi
+# 在 apps/windows 下运行：那里的 global.json 指定了 SDK 版本与测试运行器
+(
+  cd "$WIN"
+  dotnet build Caral.Core.Tests -c Release -v quiet -nologo
+  if [ "${CARAL_SKIP_TESTS:-}" != "1" ]; then
+    dotnet test --project Caral.Core.Tests -c Release --no-build
+  fi
+)
 
 echo
 echo "完成。原生文件在 $OUT/win-<架构>/。"

@@ -54,14 +54,22 @@ if (-not (Test-Path (Join-Path $Win "Caral.Core\Ffi\CaralFfi.cs"))) {
 }
 
 Write-Host "==> 单元测试（逻辑层 + C# 绑定，加载本机的 caral_ffi.dll）"
-Copy-Item (Join-Path $Native "caral_ffi.dll") (Join-Path $Root "target\release\caral_ffi.dll") -Force -ErrorAction SilentlyContinue
-dotnet test --project (Join-Path $Win "Caral.Core.Tests") -c Release -a $Arch
-if ($LASTEXITCODE -ne 0) { throw "单元测试失败" }
+New-Item -ItemType Directory -Force -Path (Join-Path $Root "target\release") | Out-Null
+Copy-Item (Join-Path $Native "caral_ffi.dll") (Join-Path $Root "target\release\caral_ffi.dll") -Force
+# 在 apps\windows 下运行：那里的 global.json 指定了 SDK 版本与测试运行器
+Push-Location $Win
+try {
+    dotnet test --project Caral.Core.Tests -c Release -a $Arch
+    if ($LASTEXITCODE -ne 0) { throw "单元测试失败" }
 
-Write-Host "==> 编译并发布 WinUI 界面（$Rid）"
-$Publish = Join-Path $Out "publish\$Rid"
-dotnet publish (Join-Path $Win "Caral\Caral.csproj") -c Release -r $Rid -p:Platform=$Platform -o $Publish
-if ($LASTEXITCODE -ne 0) { throw "界面编译失败" }
+    Write-Host "==> 编译并发布 WinUI 界面（$Rid）"
+    $Publish = Join-Path $Out "publish\$Rid"
+    dotnet publish Caral\Caral.csproj -c Release -r $Rid -p:Platform=$Platform -o $Publish
+    if ($LASTEXITCODE -ne 0) { throw "界面编译失败" }
+}
+finally {
+    Pop-Location
+}
 
 Write-Host ""
 Write-Host "完成：$Publish\Caral.exe"

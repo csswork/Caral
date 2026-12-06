@@ -2,7 +2,7 @@
 
 > 名字取自狞猫（Caracal）。
 
-轻量、安全、跨平台的代理客户端，兼容 Clash / Clash Meta 订阅。界面原生（macOS SwiftUI，Windows WinUI 规划中），核心用 Rust，内核为 mihomo 官方稳定版。
+轻量、安全、跨平台的代理客户端，兼容 Clash / Clash Meta 订阅。界面原生（macOS SwiftUI，Windows WinUI 3，安卓 Jetpack Compose），核心用 Rust，内核为 mihomo 官方稳定版。
 
 ## 目录
 
@@ -13,6 +13,7 @@
 | `crates/caral-ffi` | UniFFI 导出给原生界面（错误以"错误码 + 参数"返回，便于多语言） |
 | `crates/caral-helper` | 虚拟网卡特权助手：以 root 运行内核，只转发白名单内的控制请求 |
 | `apps/macos` | SwiftUI 主窗口 + 菜单栏；亮/暗/跟随系统；语言包在 `Sources/Caral/i18n/*.json` |
+| `apps/windows` | WinUI 3 界面（`Caral`）+ 不依赖 WinUI 的逻辑层（`Caral.Core`，可在 Mac 上测试）；方案与进度见 `docs/windows-port.md` |
 | `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`icon/make-icon.swift`（由 `apps/macos/Assets/AppIcon-source.png` 生成 App 图标、App 内标志与菜单栏图标） |
 
 ## 开发
@@ -32,6 +33,17 @@ scripts/build-macos.sh --run     # 构建并打开 build/Caral.app
 ```bash
 open -n --env CARAL_DATA_DIR=/tmp/caral-dev build/Caral.app
 ```
+
+## Windows 版
+
+Rust 核心、C# 绑定和逻辑层在 Mac 上交叉编译并测试，WinUI 界面在 Windows（可以是虚拟机）里编译：
+
+```bash
+scripts/build-windows.sh                                              # Mac：caral_ffi.dll（x64/ARM64）、C# 绑定、内核、单元测试
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run # Windows：编译并启动
+```
+
+工具链安装与细节见 `docs/windows-port.md` §6。
 
 ## 多语言
 
