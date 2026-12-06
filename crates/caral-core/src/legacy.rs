@@ -5,6 +5,7 @@ use std::path::Path;
 /// 旧的数据目录名（与新目录同级）。
 pub const LEGACY_DIR_NAME: &str = "MyClash";
 /// 旧的钥匙串服务名。
+#[cfg(target_os = "macos")]
 pub const LEGACY_KEYCHAIN_SERVICE: &str = "MyClash 订阅链接";
 
 /// 旧版本的内核是否还在运行（还在用旧目录）。

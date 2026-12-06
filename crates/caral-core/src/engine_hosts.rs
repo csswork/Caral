@@ -235,7 +235,7 @@ impl Engine {
         crate::helper::write_hosts(&block, remove_sh)?;
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (&block, remove_sh);
+            let _ = (&block, remove_sh, &before);
             return Err(CoreError::Unsupported);
         }
         #[allow(unreachable_code)]

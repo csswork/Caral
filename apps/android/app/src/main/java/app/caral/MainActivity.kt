@@ -129,6 +129,29 @@ private fun PrototypeScreen() {
             }
         }
         item {
+            // M1 自检：凭据是否经 Keystore 持久化（重启 App 后设备 ID 不变、AI Key 仍在）
+            var secrets by remember { mutableStateOf("") }
+            fun readSecrets() {
+                val lan = engine.lanInfo()
+                secrets = "设备 ID：${lan.deviceId.ifEmpty { "（未生成）" }} · AI Key：${if (engine.aiConfig().hasKey) "已保存" else "无"}"
+            }
+            LaunchedEffect(Unit) { withContext(Dispatchers.IO) { readSecrets() } }
+            Text("凭据自检", style = MaterialTheme.typography.titleMedium)
+            Text(secrets, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !busy, onClick = {
+                    run {
+                        withContext(Dispatchers.IO) {
+                            engine.lanSetEnabled(true, "Caral 模拟器")
+                            val c = engine.aiConfig()
+                            engine.setAiConfig(c.enabled, c.provider, c.baseUrl, c.model, "m1-placeholder-key")
+                            readSecrets()
+                        }
+                    }
+                }) { Text("写入测试凭据") }
+            }
+        }
+        item {
             Text("订阅", style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(url, { url = it }, Modifier.weight(1f), singleLine = true, label = { Text("订阅链接") })

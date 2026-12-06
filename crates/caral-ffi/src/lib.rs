@@ -29,7 +29,69 @@ impl From<core::CoreError> for CaralError {
     }
 }
 
+/// 回调到界面层（Kotlin / Swift）时出现意外错误。
+impl From<uniffi::UnexpectedUniFFICallbackError> for CaralError {
+    fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        CaralError::Failed { code: "secret".into(), detail: e.reason.clone(), fallback: e.reason }
+    }
+}
+
 type R<T> = Result<T, CaralError>;
+
+/// 平台凭据库，由界面层实现（安卓：Android Keystore 加密后存在应用私有存储里）。
+/// 订阅链接、AI 密钥、局域网同步密钥按 `service` 区分。
+#[uniffi::export(with_foreign)]
+pub trait SecretBackend: Send + Sync {
+    fn set(&self, service: String, key: String, value: String) -> R<()>;
+    fn get(&self, service: String, key: String) -> R<Option<String>>;
+    fn delete(&self, service: String, key: String) -> R<()>;
+}
+
+/// 把界面层的实现接到核心的凭据接口上。
+struct ForeignSecrets(Arc<dyn SecretBackend>);
+
+fn secret_err(e: CaralError) -> core::CoreError {
+    let CaralError::Failed { fallback, .. } = e;
+    core::CoreError::Secret(fallback)
+}
+
+impl core::SecretBackend for ForeignSecrets {
+    fn set(&self, service: &str, key: &str, value: &str) -> core::Result<()> {
+        self.0.set(service.into(), key.into(), value.into()).map_err(secret_err)
+    }
+    fn get(&self, service: &str, key: &str) -> core::Result<Option<String>> {
+        self.0.get(service.into(), key.into()).map_err(secret_err)
+    }
+    fn delete(&self, service: &str, key: &str) -> core::Result<()> {
+        self.0.delete(service.into(), key.into()).map_err(secret_err)
+    }
+}
+
+/// 当前平台支持哪些功能，界面按它决定显示哪些入口。
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PlatformFeatures {
+    pub system_proxy: bool,
+    pub helper: bool,
+    pub tun_fd: bool,
+    pub system_hosts: bool,
+    pub verge_import: bool,
+    pub switchhosts_import: bool,
+    pub lan_sync: bool,
+}
+
+#[uniffi::export]
+pub fn platform_features() -> PlatformFeatures {
+    let f = core::PlatformFeatures::current();
+    PlatformFeatures {
+        system_proxy: f.system_proxy,
+        helper: f.helper,
+        tun_fd: f.tun_fd,
+        system_hosts: f.system_hosts,
+        verge_import: f.verge_import,
+        switchhosts_import: f.switchhosts_import,
+        lan_sync: f.lan_sync,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ProxyMode {
@@ -729,6 +791,19 @@ impl CaralEngine {
     pub fn new(data_dir: Option<String>, resources_dir: Option<String>) -> R<Arc<Self>> {
         let engine = Arc::new(core::Engine::new(data_dir.map(Into::into), resources_dir.map(Into::into))?);
         engine.lan_resume(); // 上次开着局域网同步就恢复
+        Ok(Arc::new(Self { engine }))
+    }
+
+    /// 凭据由界面层提供的平台凭据库保存（安卓必须用这个）。`data_dir` 必填：安卓为 `Context.filesDir`。
+    #[uniffi::constructor]
+    pub fn with_secret_backend(
+        data_dir: String,
+        resources_dir: Option<String>,
+        secrets: Arc<dyn SecretBackend>,
+    ) -> R<Arc<Self>> {
+        let backend: Arc<dyn core::SecretBackend> = Arc::new(ForeignSecrets(secrets));
+        let engine = Arc::new(core::Engine::with_backend(data_dir.into(), resources_dir.map(Into::into), backend)?);
+        engine.lan_resume();
         Ok(Arc::new(Self { engine }))
     }
 
