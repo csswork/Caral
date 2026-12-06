@@ -84,7 +84,7 @@ public sealed partial class RulesPage : CaralPage
         var lines = new List<string>();
         var rule = p.RulePayload.Length > 0 ? $"{p.Rule}({p.RulePayload})" : p.Rule;
         lines.Add($"{L.T("probe.rule")}: {(p.Matched ? rule : L.T("probe.no_log"))}");
-        if (p.Chain.Length > 0) lines.Add($"{L.T("probe.route")}: {string.Join(" → ", p.Chain.Reverse())}");
+        if (p.Chain.Length > 0) lines.Add($"{L.T("probe.route")}: {string.Join(" → ", Enumerable.Reverse(p.Chain))}");
         lines.Add(p.Ok ? L.T("probe.ok", p.LatencyMs ?? 0) : L.T("probe.failed", p.Error ?? ""));
         return string.Join("\n", lines);
     }

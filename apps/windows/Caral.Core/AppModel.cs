@@ -549,7 +549,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     {
         var title = c.Port is "" or "80" or "443" ? c.Host : $"{c.Host}:{c.Port}";
         var rule = c.RulePayload.Length > 0 ? $"{c.Rule}({c.RulePayload})" : c.Rule;
-        var route = c.Chain.Length > 0 ? $"{rule} → {string.Join(" → ", c.Chain.Reverse())}" : rule;
+        var route = c.Chain.Length > 0 ? $"{rule} → {string.Join(" → ", Enumerable.Reverse(c.Chain))}" : rule;
         if (c.Error is { Length: > 0 } err) route = $"{route} · {err}";
         var secs = (c.End ?? Fmt.Now()) - c.Start;
         return new ConnRow(c, title, route, $"↑{Fmt.Bytes(c.Upload)} ↓{Fmt.Bytes(c.Download)}", Fmt.ShortDuration(Math.Max(0, secs)), c.State);

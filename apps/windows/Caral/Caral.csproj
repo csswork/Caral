@@ -53,8 +53,6 @@
     <Content Include="..\i18n-windows\*.json" Link="i18n-windows\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <Import Project="MacBuild.targets" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
-
   <Target Name="CaralCheckNative" BeforeTargets="Build">
     <Error Condition="!Exists('$(CaralNative)caral_ffi.dll')" Text="缺少 $(CaralNative)caral_ffi.dll：请先在 macOS 上运行 scripts/build-windows.sh（或在 Windows 上运行 scripts/build-windows.ps1 -BuildRust）" />
   </Target>
