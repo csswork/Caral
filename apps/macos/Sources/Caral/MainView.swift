@@ -55,8 +55,8 @@ private struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.l) {
-                LogoMark(size: ControlHeight.small)
-                Text("Caral").font(.system(size: FontSize.callout, weight: .semibold)).tracking(ui(-0.2))
+                LogoMark(size: ui(34))
+                Text("Caral").font(.system(size: ui(19), weight: .semibold)).tracking(ui(-0.2))
             }
             .padding(.horizontal, Space.m)
             .padding(.top, Space.xxl)

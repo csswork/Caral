@@ -54,61 +54,85 @@ struct HomeView: View {
 
 // MARK: - 主控
 
-/// 主控区：连接按钮 | 当前节点与代理地址 | 代理模式、接管方式。说明文字收进悬停提示，保持一行高度。
+/// 主控区：连接按钮 | 当前节点与代理地址 | 代理模式、接管方式。说明文字收进悬停提示。
+/// 宽度够时三栏并排；放不下（窗口窄或界面放大）时，模式与接管方式换到第二行，保证节点名完整显示。
 private struct ControlCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Card(padding: Space.xl) {
-            HStack(spacing: Space.xxl) {
-                PowerButton(diameter: ui(104), showsLabel: false)
-
-                VStack(alignment: .leading, spacing: Space.m) {
-                    Text(L("home.current_node")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
-                    Button { model.tab = .nodes } label: { NodeLine() }
-                        .buttonStyle(.plain)
-                        .pointer()
-                        .help(L("home.open_nodes"))
-                    HStack(spacing: Space.s) {
-                        Icon(.hash, size: IconSize.s).foregroundStyle(Theme.text3)
-                        Text("127.0.0.1:\(String(model.settings?.mixedPort ?? 7890))")
-                            .font(.system(size: FontSize.footnote, design: .monospaced))
-                            .foregroundStyle(Theme.text2)
-                            .textSelection(.enabled)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.xxl) {
+                    PowerButton(diameter: ui(104), showsLabel: false)
+                    nodeColumn
+                    controls
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.l) {
-                    GridRow {
-                        Text(L("home.mode")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
-                        Segmented(
-                            items: [
-                                .init(value: ProxyMode.rule, title: L("mode.rule"), icon: .split),
-                                .init(value: .global, title: L("mode.global"), icon: .globe),
-                                .init(value: .direct, title: L("mode.direct"), icon: .arrowRight),
-                            ],
-                            selection: model.mode,
-                            compact: true
-                        ) { model.setMode($0) }
-                        .help(modeHint)
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    HStack(spacing: Space.xxl) {
+                        PowerButton(diameter: ui(104), showsLabel: false)
+                        nodeColumn
                     }
-                    GridRow {
-                        Text(L("home.takeover")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
-                        Segmented(
-                            items: [
-                                .init(value: TakeOver.systemProxy, title: L("take.system"), icon: .monitor),
-                                .init(value: .tun, title: L("take.tun"), icon: .route),
-                            ],
-                            selection: model.takeOver == .portOnly ? nil : model.takeOver,
-                            compact: true
-                        ) { model.setTakeOver($0) }
-                        .help(takeHint)
-                    }
+                    controls
                 }
-                .fixedSize()
             }
         }
+    }
+
+    /// 当前节点：小标题、节点名（独占一行，过长时换行而不是截断）、延迟 / 分组 / 代理地址。
+    private var nodeColumn: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text(L("home.current_node")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
+            Button { model.tab = .nodes } label: { NodeLine() }
+                .buttonStyle(.plain)
+                .pointer()
+                .help(L("home.open_nodes"))
+            if model.mainGroup != nil {
+                HStack(spacing: Space.s) {
+                    if model.mainGroup?.now != nil { DelayBadge(ms: model.currentNode?.delayMs) }
+                    if let g = model.mainGroup { Tag(text: g.name) }
+                }
+            }
+            HStack(spacing: Space.s) {
+                Icon(.hash, size: IconSize.s).foregroundStyle(Theme.text3)
+                Text("127.0.0.1:\(String(model.settings?.mixedPort ?? 7890))")
+                    .font(.system(size: FontSize.footnote, design: .monospaced))
+                    .foregroundStyle(Theme.text2)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var controls: some View {
+        Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.l) {
+            GridRow {
+                Text(L("home.mode")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
+                Segmented(
+                    items: [
+                        .init(value: ProxyMode.rule, title: L("mode.rule"), icon: .split),
+                        .init(value: .global, title: L("mode.global"), icon: .globe),
+                        .init(value: .direct, title: L("mode.direct"), icon: .arrowRight),
+                    ],
+                    selection: model.mode,
+                    compact: true
+                ) { model.setMode($0) }
+                .help(modeHint)
+            }
+            GridRow {
+                Text(L("home.takeover")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
+                Segmented(
+                    items: [
+                        .init(value: TakeOver.systemProxy, title: L("take.system"), icon: .monitor),
+                        .init(value: .tun, title: L("take.tun"), icon: .route),
+                    ],
+                    selection: model.takeOver == .portOnly ? nil : model.takeOver,
+                    compact: true
+                ) { model.setTakeOver($0) }
+                .help(takeHint)
+            }
+        }
+        .fixedSize()
     }
 
     private var modeHint: String {
@@ -128,21 +152,21 @@ private struct ControlCard: View {
     }
 }
 
-/// 当前节点：国旗 + 名称 + 延迟 + 所在分组。
+/// 当前节点名：国旗 + 名称 + 箭头。名称不截断，过长时最多换成两行。
 private struct NodeLine: View {
     @Environment(AppModel.self) private var model
     @State private var hovering = false
 
     var body: some View {
         let name = model.mainGroup?.now
-        HStack(spacing: Space.m) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
             if let n = name, let f = NodeFlag.flag(for: n) { Text(f).font(.system(size: FontSize.title3)) }
             Text(name.map(NodeFlag.displayName) ?? "—")
                 .font(.system(size: FontSize.title3, weight: .semibold))
                 .tracking(ui(-0.2))
-                .lineLimit(1)
-            if name != nil { DelayBadge(ms: model.currentNode?.delayMs) }
-            if let g = model.mainGroup { Tag(text: g.name) }
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
             Icon(.chevronRight, size: IconSize.s).foregroundStyle(hovering ? Theme.text : Theme.text3)
         }
         .contentShape(Rectangle())

@@ -110,8 +110,8 @@ enum Theme {
 @Observable
 final class UIScale {
     static let shared = UIScale()
-    /// 可选档位
-    static let steps: [CGFloat] = [0.85, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4]
+    /// 可调范围：滑块无级调节（精确到 1%），快捷键以 10% 为一格
+    static let range: ClosedRange<CGFloat> = 0.85 ... 1.4
     private static let key = "ui.scale"
 
     var factor: CGFloat {
@@ -120,16 +120,22 @@ final class UIScale {
 
     private init() {
         let saved = CGFloat(UserDefaults.standard.double(forKey: Self.key))
-        factor = Self.steps.contains(saved) ? saved : 1
+        factor = saved > 0 ? Self.clamp(saved) : 1
     }
 
-    var canGrow: Bool { factor < Self.steps.last! }
-    var canShrink: Bool { factor > Self.steps.first! }
+    var canGrow: Bool { factor < Self.range.upperBound }
+    var canShrink: Bool { factor > Self.range.lowerBound }
 
-    /// 切到相邻档位：+1 放大，−1 缩小
+    /// 限制在范围内，并对齐到 1%，避免浮点误差
+    static func clamp(_ v: CGFloat) -> CGFloat {
+        (min(max(v, range.lowerBound), range.upperBound) * 100).rounded() / 100
+    }
+
+    /// 快捷键：跳到上 / 下一个 10% 整数档（如 85% → 90% → 100%）
     func step(_ delta: Int) {
-        let i = Self.steps.firstIndex(of: factor) ?? Self.steps.firstIndex(of: 1)!
-        factor = Self.steps[min(max(i + delta, 0), Self.steps.count - 1)]
+        let tenth = factor * 10
+        let next = delta > 0 ? ((tenth + 0.001).rounded(.down) + 1) / 10 : ((tenth - 0.001).rounded(.up) - 1) / 10
+        factor = Self.clamp(next)
     }
 
     func reset() { factor = 1 }

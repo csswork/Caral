@@ -35,10 +35,7 @@ struct SettingsView: View {
 
             // 界面大小
             section(L("settings.ui_scale")) {
-                Segmented(
-                    items: UIScale.steps.map { .init(value: $0, title: "\(Int(($0 * 100).rounded()))%") },
-                    selection: UIScale.shared.factor
-                ) { f in withAnimation(.easeOut(duration: 0.2)) { UIScale.shared.factor = f } }
+                UIScaleSlider()
                 Text(L("settings.ui_scale_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
             }
 
@@ -258,5 +255,35 @@ private struct HelperStatusRow: View {
         case .needsUpdate: L("helper.state_update")
         case .notInstalled: L("helper.state_missing")
         }
+    }
+}
+
+/// 界面大小滑块：拖动时只更新百分比，松手才应用（应用时整个界面会重建、窗口跟着缩放，拖动中途应用会让滑块跑出鼠标下方）。
+private struct UIScaleSlider: View {
+    @State private var draft = UIScale.shared.factor
+
+    var body: some View {
+        HStack(spacing: Space.l) {
+            Text("A").font(.system(size: FontSize.footnote, weight: .semibold)).foregroundStyle(Theme.text3)
+            Slider(value: $draft, in: UIScale.range) { editing in
+                if !editing { apply(draft) }
+            }
+            .tint(Theme.accent)
+            .frame(maxWidth: ui(360))
+            Text("A").font(.system(size: FontSize.title3, weight: .semibold)).foregroundStyle(Theme.text3)
+            Text("\(Int((draft * 100).rounded()))%")
+                .font(.system(size: FontSize.body, weight: .semibold).monospacedDigit())
+                .frame(width: ui(48), alignment: .trailing)
+            if UIScale.shared.factor != 1 {
+                Button(L("settings.ui_scale_reset")) { apply(1) }
+                    .buttonStyle(LinkButtonStyle())
+            }
+        }
+    }
+
+    private func apply(_ v: CGFloat) {
+        let f = UIScale.clamp(v)
+        draft = f
+        if f != UIScale.shared.factor { UIScale.shared.factor = f }
     }
 }

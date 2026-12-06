@@ -419,10 +419,8 @@ struct SectionLabel: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: FontSize.caption, weight: .semibold))
-            .tracking(ui(0.8))
-            .foregroundStyle(Theme.text3)
-            .textCase(.uppercase)
+            .font(.system(size: FontSize.body, weight: .semibold))
+            .foregroundStyle(Theme.text2)
     }
 }
 

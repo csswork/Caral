@@ -439,6 +439,7 @@
   "settings.title": "设置",
   "settings.ui_scale": "界面大小",
   "settings.ui_scale_hint": "文字、图标与所有控件等比放大或缩小。也可以用 ⌘= 放大、⌘− 缩小、⌘0 恢复。",
+  "settings.ui_scale_reset": "恢复 100%",
   "sidebar.used": "已用流量",
   "status.connected": "已连接",
   "status.disconnected": "未连接",

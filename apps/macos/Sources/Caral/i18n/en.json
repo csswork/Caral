@@ -443,6 +443,7 @@
   "settings.title": "Settings",
   "settings.ui_scale": "Interface size",
   "settings.ui_scale_hint": "Scales text, icons and every control together. You can also use ⌘= to enlarge, ⌘− to shrink and ⌘0 to reset.",
+  "settings.ui_scale_reset": "Reset to 100%",
   "sidebar.used": "Data used",
   "status.connected": "Connected",
   "status.disconnected": "Not connected",
