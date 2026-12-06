@@ -365,8 +365,11 @@ final class AppModel {
         perform({ try $0.select(group: group, node: node) }) { _ in self.refreshGroups() }
     }
 
-    func testCurrentGroup() {
-        guard let g = currentGroup, !testing else { return }
+    func testCurrentGroup() { testGroup(currentGroup) }
+
+    /// 测试某个策略组内所有节点的延迟（菜单栏面板测的是主策略组）。
+    func testGroup(_ group: ProxyGroup?) {
+        guard let g = group, !testing else { return }
         guard connected else {
             message = L("nodes.connect_first")
             return

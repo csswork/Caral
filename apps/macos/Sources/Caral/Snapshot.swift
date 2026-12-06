@@ -12,6 +12,13 @@ enum Snapshot {
         let savedAppearance = model.appearance
         let savedLanguage = i18n.preference
         try? await Task.sleep(for: .seconds(3))
+        if ProcessInfo.processInfo.environment["CARAL_SNAPSHOT_ONLY"] == "menubar" {
+            await menuOnly(into: dir)
+            model.appearance = savedAppearance
+            i18n.preference = savedLanguage
+            NSApp.terminate(nil)
+            return
+        }
         model.tab = .nodes
         model.testCurrentGroup()
         try? await Task.sleep(for: .seconds(7))
@@ -260,9 +267,24 @@ enum Snapshot {
         write(view, to: url)
     }
 
+    /// 只截菜单栏面板（CARAL_SNAPSHOT_ONLY=menubar）：四种外观 × 语言，外加底部图标的悬停提示。
+    private static func menuOnly(into dir: String) async {
+        let combos: [(AppearancePref, String)] = [(.dark, "zh-Hans"), (.light, "zh-Hans"), (.light, "en"), (.dark, "en")]
+        for (appearance, lang) in combos {
+            AppModel.shared.appearance = appearance
+            Localizer.shared.preference = lang
+            try? await Task.sleep(for: .seconds(0.8))
+            captureMenu(to: url(dir, "\(appearance.rawValue)-\(lang)-menubar"), appearance: appearance)
+            for (key, name) in [("menu.open_main", "tip-open"), ("menu.copy_terminal", "tip-copy"), ("menu.quit", "tip-quit")] {
+                captureMenu(to: url(dir, "\(appearance.rawValue)-\(lang)-menubar-\(name)"), appearance: appearance, tip: L(key))
+            }
+        }
+    }
+
     /// 菜单栏面板在点开前不存在，这里放进一个离屏窗口渲染。
-    private static func captureMenu(to url: URL, appearance: AppearancePref) {
+    private static func captureMenu(to url: URL, appearance: AppearancePref, tip: String? = nil) {
         let host = NSHostingView(rootView: MenuBarView()
+            .environment(\.menuTipPreview, tip)
             .environment(AppModel.shared)
             .environment(Localizer.shared))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
