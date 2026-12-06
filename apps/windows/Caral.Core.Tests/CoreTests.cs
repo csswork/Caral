@@ -145,6 +145,13 @@ public sealed class EngineTests : IDisposable
         Assert.NotNull(m.Status);
         Assert.False(m.HasProfiles);
         Assert.Equal("未连接", m.StatusTitle);
+        // 本机可能正开着 Caral（占着默认端口），换一个空闲端口
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        var port = (ushort)((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        await m.SaveSettings(port, false, TakeOver.PortOnly, false);
+        Assert.Equal(port, m.Settings!.MixedPort);
         await m.ToggleConnect(); // 没有订阅：连接失败，错误显示在提示条
         Assert.Equal("还没有订阅，请先添加一个订阅链接", m.Message);
         Assert.False(m.Busy);

@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "dgSpecHash": "RA5h2LblSpQ=",
+  "success": true,
+  "projectFilePath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj",
+  "expectedPackageFiles": [
+    "/Users/haibo/.nuget/packages/communitytoolkit.mvvm/8.4.2/communitytoolkit.mvvm.8.4.2.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.applicationinsights/2.23.0/microsoft.applicationinsights.2.23.0.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.bcl.asyncinterfaces/6.0.0/microsoft.bcl.asyncinterfaces.6.0.0.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.testing.extensions.telemetry/2.5.3/microsoft.testing.extensions.telemetry.2.5.3.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.testing.extensions.trxreport.abstractions/2.5.3/microsoft.testing.extensions.trxreport.abstractions.2.5.3.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.testing.platform/2.5.3/microsoft.testing.platform.2.5.3.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.testing.platform.msbuild/2.5.3/microsoft.testing.platform.msbuild.2.5.3.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/microsoft.win32.registry/5.0.0/microsoft.win32.registry.5.0.0.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/system.security.accesscontrol/6.0.1/system.security.accesscontrol.6.0.1.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.analyzers/2.4.0/xunit.analyzers.2.4.0.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3/4.0.4/xunit.v3.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.assert/4.0.4/xunit.v3.assert.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.common/4.0.4/xunit.v3.common.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.core.mtp-v2/4.0.4/xunit.v3.core.mtp-v2.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.extensibility.core/4.0.4/xunit.v3.extensibility.core.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.mtp-v2/4.0.4/xunit.v3.mtp-v2.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.runner.common/4.0.4/xunit.v3.runner.common.4.0.4.nupkg.sha512",
+    "/Users/haibo/.nuget/packages/xunit.v3.runner.inproc.console/4.0.4/xunit.v3.runner.inproc.console.4.0.4.nupkg.sha512"
+  ],
+  "logs": []
+}

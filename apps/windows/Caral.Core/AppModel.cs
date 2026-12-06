@@ -24,6 +24,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private ulong? _lanGeneration;
 
     public PlatformFeatures Features { get; } = CaralFfi.PlatformFeatures();
+
+    /// <summary>界面「数据目录」显示与打开用；与核心的默认目录规则一致。</summary>
+    public static string DefaultDataDir() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Caral");
     public Prefs Prefs => _prefs;
     public bool HasEngine => _engine is not null;
 
@@ -43,9 +47,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     /// 创建引擎。<paramref name="dataDir"/> 为空时用默认目录（%APPDATA%\Caral）；
     /// <paramref name="resourcesDir"/> 是放 mihomo.exe 与 geo 数据的目录（程序所在目录）。
     /// </summary>
-    public static AppModel Create(string? dataDir, string? resourcesDir, string prefsPath)
+    public static AppModel Create(string? dataDir, string? resourcesDir, Prefs prefs)
     {
-        var prefs = Prefs.Load(prefsPath);
         try
         {
             return new AppModel(new CaralEngine(dataDir, resourcesDir), prefs);
@@ -585,7 +588,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         TestSites.Add(site);
         _prefs.Save();
         RefreshSiteRows();
-        _ = TestSite(site);
+        _ = TestOneSite(site);
     }
 
     public void RemoveSite(string url)
@@ -596,7 +599,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         RefreshSiteRows();
     }
 
-    public async Task TestSite(TestSite site)
+    public async Task TestOneSite(TestSite site)
     {
         if (_engine is not { } engine) return;
         _siteResults[site.Url] = (L.T("nodes.testing"), Quality.None, true);
@@ -613,7 +616,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         RefreshSiteRows();
     }
 
-    public Task TestAllSites() => Task.WhenAll(TestSites.ToList().Select(TestSite));
+    public Task TestAllSites() => Task.WhenAll(TestSites.ToList().Select(TestOneSite));
 
     public async Task RefreshIp()
     {
