@@ -61,10 +61,10 @@ private struct ControlCard: View {
     var body: some View {
         Card(padding: Space.xl) {
             HStack(spacing: Space.xxl) {
-                PowerButton(diameter: 104, showsLabel: false)
+                PowerButton(diameter: ui(104), showsLabel: false)
 
                 VStack(alignment: .leading, spacing: Space.m) {
-                    Text(L("home.current_node")).font(Theme.label).tracking(0.6).foregroundStyle(Theme.text3)
+                    Text(L("home.current_node")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
                     Button { model.tab = .nodes } label: { NodeLine() }
                         .buttonStyle(.plain)
                         .pointer()
@@ -81,7 +81,7 @@ private struct ControlCard: View {
 
                 Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.l) {
                     GridRow {
-                        Text(L("home.mode")).font(Theme.label).tracking(0.6).foregroundStyle(Theme.text3)
+                        Text(L("home.mode")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
                         Segmented(
                             items: [
                                 .init(value: ProxyMode.rule, title: L("mode.rule"), icon: .split),
@@ -94,7 +94,7 @@ private struct ControlCard: View {
                         .help(modeHint)
                     }
                     GridRow {
-                        Text(L("home.takeover")).font(Theme.label).tracking(0.6).foregroundStyle(Theme.text3)
+                        Text(L("home.takeover")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
                         Segmented(
                             items: [
                                 .init(value: TakeOver.systemProxy, title: L("take.system"), icon: .monitor),
@@ -139,7 +139,7 @@ private struct NodeLine: View {
             if let n = name, let f = NodeFlag.flag(for: n) { Text(f).font(.system(size: FontSize.title3)) }
             Text(name.map(NodeFlag.displayName) ?? "—")
                 .font(.system(size: FontSize.title3, weight: .semibold))
-                .tracking(-0.2)
+                .tracking(ui(-0.2))
                 .lineLimit(1)
             if name != nil { DelayBadge(ms: model.currentNode?.delayMs) }
             if let g = model.mainGroup { Tag(text: g.name) }
@@ -153,7 +153,7 @@ private struct NodeLine: View {
 /// 大号连接按钮：未连接为墨色圆盘，连接后变为薰衣草紫实心并带呼吸光环。
 struct PowerButton: View {
     @Environment(AppModel.self) private var model
-    var diameter: CGFloat = 168
+    var diameter: CGFloat = ui(168)
     /// 圆盘内是否显示「点击连接」等文字（小尺寸时只留图标）
     var showsLabel = true
     @State private var hovering = false
@@ -161,13 +161,13 @@ struct PowerButton: View {
 
     var body: some View {
         let on = model.connected
-        let ring = diameter >= 140 ? Space.l : Space.m
+        let ring = diameter >= ui(140) ? Space.l : Space.m
         Button { model.toggleConnect() } label: {
             ZStack {
                 Circle().strokeBorder(on ? Theme.accentLine : Theme.stroke, lineWidth: 1)
                 if on {
                     Circle()
-                        .stroke(Theme.accent.opacity(0.45), lineWidth: 1.5)
+                        .stroke(Theme.accent.opacity(0.45), lineWidth: ui(1.5))
                         .padding(ring)
                         .scaleEffect(pulse ? 1.16 : 1)
                         .opacity(pulse ? 0 : 1)
@@ -179,12 +179,12 @@ struct PowerButton: View {
                         : AnyShapeStyle(Theme.inset))
                     .overlay(Circle().strokeBorder(on ? Color.white.opacity(0.35) : Theme.strokeStrong, lineWidth: 1))
                     .padding(ring)
-                    .shadow(color: on ? Theme.accent.opacity(0.4) : .clear, radius: hovering ? 20 : 14, y: 4)
+                    .shadow(color: on ? Theme.accent.opacity(0.4) : .clear, radius: hovering ? 20 : 14, y: ui(4))
                 VStack(spacing: Space.m) {
                     if model.busy {
-                        ProgressView().controlSize(diameter >= 140 ? .regular : .small).tint(on ? Theme.onAccent : Theme.text2)
+                        ProgressView().controlSize(diameter >= ui(140) ? .regular : .small).tint(on ? Theme.onAccent : Theme.text2)
                     } else {
-                        Icon(.power, size: diameter >= 140 ? IconSize.hero : IconSize.xl + 4, weight: IconWeight.bold)
+                        Icon(.power, size: diameter >= ui(140) ? IconSize.hero : IconSize.xl + ui(4), weight: IconWeight.bold)
                             .foregroundStyle(on ? Theme.onAccent : Theme.text2)
                     }
                     if showsLabel {
@@ -232,7 +232,7 @@ private struct TrafficCard: View {
                     Tag(text: L("home.traffic_range", trafficHistorySeconds / 60))
                 }
                 TrafficChart(samples: model.history, active: on)
-                    .frame(height: 132)
+                    .frame(height: ui(132))
 
                 Grid(horizontalSpacing: Space.m, verticalSpacing: Space.m) {
                     GridRow {
@@ -257,7 +257,7 @@ private struct Legend: View {
 
     var body: some View {
         HStack(spacing: Space.xs) {
-            RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 10, height: 3)
+            RoundedRectangle(cornerRadius: ui(1.5)).fill(color).frame(width: ui(10), height: ui(3))
             Text(text).font(.system(size: FontSize.caption, weight: .medium)).foregroundStyle(Theme.text2)
         }
         .padding(.trailing, Space.s)
@@ -278,18 +278,18 @@ private struct TrafficChart: View {
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("t", s.time), y: .value("v", s.down), series: .value("k", "down"))
                     .foregroundStyle(active ? Theme.accent : Theme.strokeStrong)
-                    .lineStyle(StrokeStyle(lineWidth: 1.6))
+                    .lineStyle(StrokeStyle(lineWidth: ui(1.6)))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("t", s.time), y: .value("v", s.up), series: .value("k", "up"))
                     .foregroundStyle(active ? Theme.amberFill : Theme.strokeStrong)
-                    .lineStyle(StrokeStyle(lineWidth: 1.4))
+                    .lineStyle(StrokeStyle(lineWidth: ui(1.4)))
                     .interpolationMethod(.monotone)
             }
         }
         .chartYScale(domain: 0 ... peak)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3])).foregroundStyle(Theme.stroke)
+                AxisGridLine(stroke: StrokeStyle(lineWidth: ui(0.5), dash: [3, 3])).foregroundStyle(Theme.stroke)
                 AxisValueLabel {
                     if let d = v.as(Double.self) {
                         Text(d <= 0 ? "0" : Fmt.speed(UInt64(d)))
@@ -301,7 +301,7 @@ private struct TrafficChart: View {
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: .minute)) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3])).foregroundStyle(Theme.stroke)
+                AxisGridLine(stroke: StrokeStyle(lineWidth: ui(0.5), dash: [3, 3])).foregroundStyle(Theme.stroke)
                 AxisValueLabel(format: .dateTime.hour().minute())
                     .font(.system(size: FontSize.caption).monospacedDigit())
                     .foregroundStyle(Theme.text3)
@@ -323,13 +323,13 @@ private struct StatTile: View {
         HStack(spacing: Space.l) {
             Icon(icon, size: IconSize.m)
                 .foregroundStyle(tint)
-                .frame(width: 32, height: 32)
+                .frame(width: ui(32), height: ui(32))
                 .background(soft, in: Circle())
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(label).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
                 HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                     Text(parts.0)
-                        .font(.system(size: FontSize.callout + 3, weight: .semibold).monospacedDigit())
+                        .font(.system(size: FontSize.callout + ui(3), weight: .semibold).monospacedDigit())
                         .contentTransition(.numericText())
                     if !parts.1.isEmpty {
                         Text(parts.1).font(.system(size: FontSize.footnote, weight: .medium)).foregroundStyle(Theme.text3)
@@ -354,18 +354,18 @@ private struct SiteTestCard: View {
     @State private var newName = ""
     @State private var newURL = ""
 
-    private let columns = [GridItem(.adaptive(minimum: 116), spacing: Space.m)]
+    private let columns = [GridItem(.adaptive(minimum: ui(116)), spacing: Space.m)]
 
     var body: some View {
         Card(padding: Space.xl) {
             VStack(alignment: .leading, spacing: Space.l) {
                 CardHeader(icon: .bolt, title: L("home.site_test")) {
                     Button { model.testAllSites() } label: { Icon(.refresh, size: IconSize.m) }
-                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag + ui(4)))
                         .help(L("home.site_test_all"))
                         .accessibilityLabel(L("home.site_test_all"))
                     Button { adding.toggle() } label: { Icon(.plus, size: IconSize.m) }
-                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag + ui(4)))
                         .help(L("home.site_add"))
                         .accessibilityLabel(L("home.site_add"))
                         .popover(isPresented: $adding, arrowEdge: .bottom) { addForm }
@@ -401,7 +401,7 @@ private struct SiteTestCard: View {
             }
         }
         .padding(Space.l)
-        .frame(width: 280)
+        .frame(width: ui(280))
     }
 
     private func add() {
@@ -472,15 +472,15 @@ private struct SiteLogo: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 22, height: 22)
-                    .frame(width: 32, height: 32)
+                    .frame(width: ui(22), height: ui(22))
+                    .frame(width: ui(32), height: ui(32))
                     .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
             } else {
                 Text(String(site.name.prefix(1)).uppercased())
                     .font(.system(size: FontSize.callout, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.accentText)
-                    .frame(width: 32, height: 32)
+                    .frame(width: ui(32), height: ui(32))
                     .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
         }
@@ -505,15 +505,15 @@ private struct IpInfoCard: View {
                         ProgressView().controlSize(.small)
                     } else {
                         Button { model.refreshIpInfo() } label: { Icon(.refresh, size: IconSize.m) }
-                            .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                            .buttonStyle(IconButtonStyle(size: ControlHeight.tag + ui(4)))
                             .help(L("home.ip_refresh"))
                             .accessibilityLabel(L("home.ip_refresh"))
                     }
                 }
                 if let i = model.ipInfo {
                     HStack(spacing: Space.m) {
-                        if let f = NodeFlag.flag(countryCode: i.countryCode) { Text(f).font(.system(size: 22)) }
-                        Text(i.country.isEmpty ? "—" : i.country).font(.system(size: FontSize.callout + 1, weight: .semibold)).lineLimit(1)
+                        if let f = NodeFlag.flag(countryCode: i.countryCode) { Text(f).font(.system(size: ui(22))) }
+                        Text(i.country.isEmpty ? "—" : i.country).font(.system(size: FontSize.callout + ui(1), weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                         Text(revealed ? i.ip : String(repeating: "•", count: 10))
                             .font(.system(size: FontSize.body, design: .monospaced))
@@ -521,7 +521,7 @@ private struct IpInfoCard: View {
                             .textSelection(.enabled)
                             .lineLimit(1)
                         Button { revealed.toggle() } label: { Icon(revealed ? .eyeOff : .eye, size: IconSize.m) }
-                            .buttonStyle(IconButtonStyle(size: ControlHeight.tag + 4))
+                            .buttonStyle(IconButtonStyle(size: ControlHeight.tag + ui(4)))
                             .help(revealed ? L("home.ip_hide") : L("home.ip_show"))
                             .accessibilityLabel(revealed ? L("home.ip_hide") : L("home.ip_show"))
                     }

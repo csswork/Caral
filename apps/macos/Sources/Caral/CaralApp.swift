@@ -49,7 +49,22 @@ struct CaralApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unifiedCompact)
-        .defaultSize(width: 1080, height: 740)
+        .defaultSize(width: ui(1080), height: ui(740))
+        .commands {
+            // 显示菜单：全局界面大小
+            CommandGroup(before: .toolbar) {
+                Button(L("view.zoom_in")) { UIScale.shared.step(1) }
+                    .keyboardShortcut("=", modifiers: .command)
+                    .disabled(!UIScale.shared.canGrow)
+                Button(L("view.zoom_out")) { UIScale.shared.step(-1) }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(!UIScale.shared.canShrink)
+                Button(L("view.zoom_reset")) { UIScale.shared.reset() }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(UIScale.shared.factor == 1)
+                Divider()
+            }
+        }
 
         MenuBarExtra {
             MenuBarView()

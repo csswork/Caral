@@ -24,7 +24,7 @@ struct CustomRulesSection: View {
                         editing = Draft(index: nil, rule: CustomRuleItem(kind: .domainSuffix, value: "", target: .proxy, enabled: true))
                     }
                 } label: {
-                    IconLabel(icon: .plus, text: L("custom.add"), size: 13)
+                    IconLabel(icon: .plus, text: L("custom.add"), size: ui(13))
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(editing != nil || model.profiles.isEmpty)
@@ -193,7 +193,7 @@ private struct CustomRuleRow: View {
                 .padding(.horizontal, Space.m)
                 .frame(height: ControlHeight.tag)
                 .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
-                .frame(width: 96, alignment: .leading)
+                .frame(width: ui(96), alignment: .leading)
             Text(rule.value)
                 .font(.system(size: FontSize.body, weight: .medium))
                 .foregroundStyle(Theme.text)
@@ -211,7 +211,7 @@ private struct CustomRuleRow: View {
                     .frame(height: ControlHeight.tag)
                     .background(bg, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
             }
-            .frame(width: 190, alignment: .leading)
+            .frame(width: ui(190), alignment: .leading)
             Menu {
                 Button(L("custom.edit"), action: onEdit)
                 Button(L("custom.move_up")) { onMove(-1) }.disabled(!canMoveUp)
@@ -262,7 +262,7 @@ struct CustomRuleEditor: View {
                 selection: draft.rule.kind,
                 compact: true
             ) { k in draft.rule.kind = k; error = nil }
-            .frame(width: 620)
+            .frame(width: ui(620))
 
             FieldBox(height: ControlHeight.regular) {
                 TextField(CustomRuleText.placeholder(draft.rule.kind), text: $draft.rule.value)
@@ -289,7 +289,7 @@ struct CustomRuleEditor: View {
                     case .group: draft.rule.target = .group(name: groupNames.first ?? "")
                     }
                 }
-                .frame(width: 300)
+                .frame(width: ui(300))
 
                 if case let .group(name) = draft.rule.target {
                     Menu {

@@ -33,6 +33,15 @@ struct SettingsView: View {
                 Text(L("settings.language_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
             }
 
+            // 界面大小
+            section(L("settings.ui_scale")) {
+                Segmented(
+                    items: UIScale.steps.map { .init(value: $0, title: "\(Int(($0 * 100).rounded()))%") },
+                    selection: UIScale.shared.factor
+                ) { f in withAnimation(.easeOut(duration: 0.2)) { UIScale.shared.factor = f } }
+                Text(L("settings.ui_scale_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+            }
+
             if let s = model.settings {
                 // 接管方式
                 section(L("settings.takeover")) {
@@ -79,7 +88,7 @@ struct SettingsView: View {
                                     .font(.system(size: FontSize.body, design: .monospaced))
                                     .onSubmit { if let p = UInt16(portText), p > 1024 { save(s, port: p) } }
                             }
-                            .frame(width: 110)
+                            .frame(width: ui(110))
                         }
                         RowDivider()
                         row(icon: .chip, title: L("settings.core"), hint: L("settings.core_hint")) {
@@ -144,7 +153,7 @@ private struct AppearanceTile: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: Space.l) {
                 preview
-                    .frame(height: 64)
+                    .frame(height: ui(64))
                     .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
                 HStack {
@@ -154,7 +163,7 @@ private struct AppearanceTile: View {
                 }
             }
         }
-        .buttonStyle(CardButtonStyle(selected: selected, radius: 16, padding: 12))
+        .buttonStyle(CardButtonStyle(selected: selected, radius: ui(16), padding: ui(12)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -182,9 +191,9 @@ private struct AppearanceTile: View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: NSColor(hex: bg))
             VStack(alignment: .leading, spacing: Space.xs) {
-                RoundedRectangle(cornerRadius: 3).fill(Theme.brand).frame(width: 18, height: 6)
-                RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: NSColor(hex: card))).frame(height: 18)
-                RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: NSColor(hex: line))).frame(width: 40, height: 4)
+                RoundedRectangle(cornerRadius: ui(3)).fill(Theme.brand).frame(width: ui(18), height: ui(6))
+                RoundedRectangle(cornerRadius: ui(4)).fill(Color(nsColor: NSColor(hex: card))).frame(height: ui(18))
+                RoundedRectangle(cornerRadius: ui(2)).fill(Color(nsColor: NSColor(hex: line))).frame(width: ui(40), height: ui(4))
             }
             .padding(Space.l)
         }
@@ -213,7 +222,7 @@ private struct TakeCard: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .buttonStyle(CardButtonStyle(selected: selected, radius: 16, padding: 16))
+        .buttonStyle(CardButtonStyle(selected: selected, radius: ui(16), padding: ui(16)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -119,8 +119,8 @@ private struct PairingCodeBox: View {
     var body: some View {
         HStack(spacing: Space.xl) {
             Text(spaced)
-                .font(.system(size: 28, weight: .semibold, design: .monospaced))
-                .tracking(2)
+                .font(.system(size: ui(28), weight: .semibold, design: .monospaced))
+                .tracking(ui(2))
                 .foregroundStyle(Theme.accentText)
                 .textSelection(.enabled)
             VStack(alignment: .leading, spacing: Space.xxs) {
@@ -156,7 +156,7 @@ private struct DeviceRow: View {
             HStack(spacing: Space.l) {
                 Circle()
                     .fill(d.online ? Theme.mint : Theme.text3.opacity(0.5))
-                    .frame(width: 8, height: 8)
+                    .frame(width: ui(8), height: ui(8))
                     .frame(width: ControlHeight.regular)
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     HStack(spacing: Space.m) {
@@ -192,7 +192,7 @@ private struct DeviceRow: View {
                             .font(.system(size: FontSize.body, design: .monospaced))
                             .onSubmit(submit)
                     }
-                    .frame(width: 120)
+                    .frame(width: ui(120))
                     Spacer()
                     Button(L("common.cancel")) { entering = false }.buttonStyle(SecondaryButtonStyle())
                     Button(L("lan.pair")) { submit() }

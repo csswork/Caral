@@ -12,6 +12,13 @@ enum Snapshot {
         let savedAppearance = model.appearance
         let savedLanguage = i18n.preference
         try? await Task.sleep(for: .seconds(3))
+        if ProcessInfo.processInfo.environment["CARAL_SNAPSHOT_ONLY"] == "scale" {
+            await scales(into: dir)
+            model.appearance = savedAppearance
+            i18n.preference = savedLanguage
+            NSApp.terminate(nil)
+            return
+        }
         if ProcessInfo.processInfo.environment["CARAL_SNAPSHOT_ONLY"] == "menubar" {
             await menuOnly(into: dir)
             model.appearance = savedAppearance
@@ -265,6 +272,25 @@ enum Snapshot {
               let view = window.contentView
         else { return }
         write(view, to: url)
+    }
+
+    /// 界面大小（CARAL_SNAPSHOT_ONLY=scale）：浅色中文下，各档位的首页、设置页与菜单栏面板；截完恢复原比例。
+    private static func scales(into dir: String) async {
+        let saved = UIScale.shared.factor
+        AppModel.shared.appearance = .light
+        Localizer.shared.preference = "zh-Hans"
+        for f in [CGFloat(0.85), 1.0, 1.3] {
+            UIScale.shared.factor = f
+            let tag = "scale-\(Int(f * 100))"
+            for (tab, name) in [(AppModel.Tab.home, "home"), (.settings, "settings")] {
+                AppModel.shared.tab = tab
+                try? await Task.sleep(for: .seconds(1.2))
+                captureMain(to: url(dir, "\(tag)-\(name)"))
+            }
+            captureMenu(to: url(dir, "\(tag)-menubar"), appearance: .light)
+        }
+        UIScale.shared.factor = saved
+        AppModel.shared.tab = .home
     }
 
     /// 只截菜单栏面板（CARAL_SNAPSHOT_ONLY=menubar）：四种外观 × 语言，外加底部图标的悬停提示。

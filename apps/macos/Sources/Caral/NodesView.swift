@@ -69,7 +69,7 @@ struct NodesView: View {
                 } else if nodes.isEmpty {
                     Card { EmptyState(icon: .search, text: L("nodes.no_match")) }
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: gridSize), spacing: Space.l)], spacing: Space.l) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: ui(gridSize)), spacing: Space.l)], spacing: Space.l) {
                         ForEach(nodes, id: \.name) { n in
                             NodeCard(node: n, selected: n.name == g.now, size: gridSize) {
                                 model.select(group: g.name, node: n.name)
@@ -98,7 +98,7 @@ struct NodesView: View {
                 selection: sortByDelay,
                 compact: true
             ) { sortByDelay = $0 }
-            .frame(width: 190)
+            .frame(width: ui(190))
 
             if layout == .grid {
                 HStack(spacing: Space.s) {
@@ -106,7 +106,7 @@ struct NodesView: View {
                     Slider(value: $gridSize, in: 130 ... 340, step: 30)
                         .controlSize(.small)
                         .tint(Theme.accent)
-                        .frame(width: 88)
+                        .frame(width: ui(88))
                         .accessibilityLabel(L("nodes.card_size"))
                     Icon(.grid, size: IconSize.m).foregroundStyle(Theme.text3)
                 }
@@ -125,7 +125,7 @@ struct NodesView: View {
                 selection: layout,
                 compact: true
             ) { l in withAnimation(.easeOut(duration: 0.18)) { layout = l } }
-            .frame(width: 92)
+            .frame(width: ui(92))
             .help(L("nodes.layout"))
         }
     }
@@ -152,10 +152,10 @@ struct NodesView: View {
 
 /// 列宽：表头与行共用。
 private enum Col {
-    static let kind: CGFloat = 96
-    static let delay: CGFloat = 132
-    static let test: CGFloat = 26
-    static let mark: CGFloat = 28
+    static var kind: CGFloat { ui(96) }
+    static var delay: CGFloat { ui(132) }
+    static var test: CGFloat { ui(26) }
+    static var mark: CGFloat { ui(28) }
 }
 
 private struct TableHeader: View {
@@ -170,9 +170,9 @@ private struct TableHeader: View {
             Color.clear.frame(width: Col.mark)
         }
         .font(.system(size: FontSize.caption, weight: .semibold))
-        .tracking(0.8)
+        .tracking(ui(0.8))
         .foregroundStyle(Theme.text3)
-        .padding(.leading, Space.s + Space.l + 3 + Space.l) // 与行内指示条后的内容对齐：外边距 + 内边距 + 指示条宽 3 + 间距
+        .padding(.leading, Space.s + Space.l + ui(3) + Space.l) // 与行内指示条后的内容对齐：外边距 + 内边距 + 指示条宽 3 + 间距
         .padding(.trailing, Space.xl)
         .frame(height: RowHeight.compact)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
@@ -211,7 +211,7 @@ private struct GroupChip: View {
 /// 国旗：识别不出国家时用地球图标占位，保持对齐。
 private struct FlagView: View {
     let name: String
-    var size: CGFloat = 16
+    var size: CGFloat = ui(16)
 
     var body: some View {
         Group {
@@ -230,7 +230,7 @@ private struct FlagView: View {
 private struct TestButton: View {
     @Environment(AppModel.self) private var model
     let node: String
-    var size: CGFloat = 26
+    var size: CGFloat = ui(26)
 
     var body: some View {
         let busy = model.testingNodes.contains(node) || model.testing
@@ -260,7 +260,7 @@ private struct NodeRow: View {
             HStack(spacing: Space.l) {
                 Capsule()
                     .fill(selected ? Theme.accent : Theme.delayFill(node.delayMs).opacity(node.delayMs == nil ? 0.6 : 1))
-                    .frame(width: 3, height: 16)
+                    .frame(width: ui(3), height: ui(16))
                 HStack(spacing: Space.m) {
                     FlagView(name: node.name)
                     Text(NodeFlag.displayName(node.name))
@@ -275,11 +275,11 @@ private struct NodeRow: View {
                     .lineLimit(1)
                     .frame(width: Col.kind, alignment: .leading)
                 HStack(spacing: Space.l) {
-                    DelayBar(ms: node.delayMs, width: 48)
+                    DelayBar(ms: node.delayMs, width: ui(48))
                     Text(Fmt.delay(node.delayMs))
                         .font(.system(size: FontSize.footnote, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Theme.delayColor(node.delayMs))
-                        .frame(width: 62, alignment: .trailing)
+                        .frame(width: ui(62), alignment: .trailing)
                 }
                 .frame(width: Col.delay, alignment: .trailing)
                 TestButton(node: node.name)
@@ -318,9 +318,9 @@ private struct NodeCard: View {
         let k = 0.9 + (min(max(size, 130), 340) - 130) / 210 * 0.45
         let compact = size < 175
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10 * k) {
+            VStack(alignment: .leading, spacing: ui(10 * k)) {
                 HStack(alignment: .top) {
-                    FlagView(name: node.name, size: 20 * k)
+                    FlagView(name: node.name, size: ui(20 * k))
                     Spacer()
                     SelectionMark(selected: selected)
                 }
@@ -329,16 +329,16 @@ private struct NodeCard: View {
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 34 * k, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: ui(34 * k), alignment: .topLeading)
                 HStack(spacing: Space.s) {
                     if !compact { Tag(text: Fmt.nodeKind(node.kind)) }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: ui(4))
                     DelayBadge(ms: node.delayMs)
-                    TestButton(node: node.name, size: 24)
+                    TestButton(node: node.name, size: ui(24))
                 }
             }
         }
-        .buttonStyle(CardButtonStyle(selected: selected, radius: 14, padding: 14))
+        .buttonStyle(CardButtonStyle(selected: selected, radius: ui(14), padding: ui(14)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

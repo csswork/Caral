@@ -32,7 +32,7 @@ struct AiSettingsSection: View {
                             provider = p
                             if p == "deepseek" { baseUrl = Self.deepseek.url; aiModel = Self.deepseek.model }
                         }
-                        .frame(width: 220)
+                        .frame(width: ui(220))
                     }
                     RowDivider(inset: Space.xl)
                     row(L("ai.base_url")) {
@@ -90,7 +90,7 @@ struct AiSettingsSection: View {
 
     private func row(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(spacing: Space.l) {
-            Text(title).font(.system(size: FontSize.body, weight: .medium)).frame(width: 96, alignment: .leading)
+            Text(title).font(.system(size: FontSize.body, weight: .medium)).frame(width: ui(96), alignment: .leading)
             trailing()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

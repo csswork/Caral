@@ -23,7 +23,7 @@ struct ConnectionsView: View {
                     Button {
                         model.closeAllConnections()
                     } label: {
-                        IconLabel(icon: .close, text: L("conns.close_all"), size: 13)
+                        IconLabel(icon: .close, text: L("conns.close_all"), size: ui(13))
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(active == 0)
@@ -50,7 +50,7 @@ struct ConnectionsView: View {
                     selection: filter,
                     compact: true
                 ) { filter = $0 }
-                .frame(width: 300)
+                .frame(width: ui(300))
             }
 
             table
@@ -107,10 +107,10 @@ struct ConnectionsView: View {
 
 private enum ConnCol {
     /// 规则与线路合为一列（两行），给目标列留出空间
-    static let route: CGFloat = 250
-    static let traffic: CGFloat = 118
-    static let time: CGFloat = 60
-    static let actions: CGFloat = 58
+    static var route: CGFloat { ui(250) }
+    static var traffic: CGFloat { ui(118) }
+    static var time: CGFloat { ui(60) }
+    static var actions: CGFloat { ui(58) }
 }
 
 private struct ConnHeader: View {
@@ -123,9 +123,9 @@ private struct ConnHeader: View {
             Color.clear.frame(width: ConnCol.actions)
         }
         .font(.system(size: FontSize.caption, weight: .semibold))
-        .tracking(0.8)
+        .tracking(ui(0.8))
         .foregroundStyle(Theme.text3)
-        .padding(.leading, Space.s + Space.l + 3 + Space.l) // 与行内状态条后的内容对齐：外边距 + 内边距 + 状态条宽 3 + 间距
+        .padding(.leading, Space.s + Space.l + ui(3) + Space.l) // 与行内状态条后的内容对齐：外边距 + 内边距 + 状态条宽 3 + 间距
         .padding(.trailing, Space.xl)
         .frame(height: RowHeight.compact)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
@@ -141,7 +141,7 @@ private struct ConnRow: View {
     var body: some View {
         let c = conn
         HStack(spacing: Space.l) {
-            Capsule().fill(stateColor).frame(width: 3, height: 26)
+            Capsule().fill(stateColor).frame(width: ui(3), height: ui(26))
 
             HStack(spacing: Space.l) {
                 // 目标：主机 + 进程 / 协议，失败时第二行为原因

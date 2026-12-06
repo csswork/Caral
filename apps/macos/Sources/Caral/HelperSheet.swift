@@ -44,13 +44,13 @@ struct HelperSheet: View {
             }
         }
         .padding(Space.xxl)
-        .frame(width: 480)
+        .frame(width: ui(480))
         .background(Theme.bg)
     }
 
     private func point(_ icon: IconName, _ text: String) -> some View {
         HStack(alignment: .top, spacing: Space.l) {
-            Icon(icon, size: IconSize.l).foregroundStyle(Theme.accentText).frame(width: 18)
+            Icon(icon, size: IconSize.l).foregroundStyle(Theme.accentText).frame(width: ui(18))
             Text(text).font(.system(size: FontSize.body)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
         }
     }

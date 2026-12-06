@@ -15,7 +15,7 @@ struct MainView: View {
                 } else {
                     ScrollView {
                         content
-                            .frame(maxWidth: 960, alignment: .leading)
+                            .frame(maxWidth: ui(960), alignment: .leading)
                             .padding(.horizontal, Space.xxxl)
                             .padding(.top, Space.l)
                             .padding(.bottom, Space.huge)
@@ -28,10 +28,12 @@ struct MainView: View {
             .background(Theme.bg)
         }
         .foregroundStyle(Theme.text)
+        .background(TitlebarBehavior())
         .overlay(alignment: .bottom) { MessageBanner() }
         .sheet(isPresented: $model.showHelperSheet) { HelperSheet() }
-        .frame(minWidth: 900, minHeight: 620)
-        .id(i18n.code) // 切换语言时整体刷新
+        .frame(minWidth: ui(900), minHeight: ui(620))
+        .id("\(i18n.code)-\(UIScale.shared.factor)") // 切换语言或界面大小时整体刷新
+        .onChange(of: UIScale.shared.factor) { old, new in MainWindow.rescale(from: old, to: new) }
     }
 
     @ViewBuilder private var content: some View {
@@ -54,7 +56,7 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.l) {
                 LogoMark(size: ControlHeight.small)
-                Text("Caral").font(.system(size: FontSize.callout, weight: .semibold)).tracking(-0.2)
+                Text("Caral").font(.system(size: FontSize.callout, weight: .semibold)).tracking(ui(-0.2))
             }
             .padding(.horizontal, Space.m)
             .padding(.top, Space.xxl)
@@ -74,7 +76,7 @@ private struct Sidebar: View {
         }
         .padding(.horizontal, Space.l)
         .padding(.bottom, Space.l)
-        .frame(width: 228)
+        .frame(width: ui(228))
         .background(Theme.sidebar.ignoresSafeArea())
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1).ignoresSafeArea() }
     }
@@ -85,7 +87,7 @@ private struct Sidebar: View {
 /// 四边内边距统一 14，状态点与箭头共用一列 14pt 宽的前导列，保证左侧对齐。
 private struct SidebarStatus: View {
     @Environment(AppModel.self) private var model
-    private let lead: CGFloat = 14
+    private var lead: CGFloat { ui(14) }
 
     var body: some View {
         let on = model.connected
@@ -96,7 +98,7 @@ private struct SidebarStatus: View {
                 Text(on ? L("status.connected") : L("status.disconnected"))
                     .font(.system(size: FontSize.footnote, weight: .semibold))
                     .foregroundStyle(on ? Theme.text : Theme.text2)
-                Spacer(minLength: 4)
+                Spacer(minLength: ui(4))
                 Tag(text: modeName)
             }
 
@@ -107,7 +109,7 @@ private struct SidebarStatus: View {
 
             if on {
                 Sparkline(values: model.history.suffix(60).map(\.down), color: Theme.accent)
-                    .frame(height: 22)
+                    .frame(height: ui(22))
                     .transition(.opacity)
             }
 
@@ -147,7 +149,7 @@ private struct SidebarStatus: View {
         HStack(spacing: Space.m) {
             Icon(icon, size: IconSize.s, weight: IconWeight.bold).foregroundStyle(tint).frame(width: lead)
             Text(label).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
-            Spacer(minLength: 4)
+            Spacer(minLength: ui(4))
             Text(v).font(Theme.mono).foregroundStyle(Theme.text).contentTransition(.numericText())
         }
     }
@@ -180,12 +182,9 @@ private struct NavItem: View {
             .padding(.horizontal, Space.l)
             .frame(height: RowHeight.compact)
             .foregroundStyle(on ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
-            .background(
-                on ? Theme.inverse : (hovering ? Theme.inset : .clear),
-                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-            )
+            .hoverFill(hovering, selected: on)
             .contentShape(Rectangle())
-            .animation(.easeOut(duration: 0.14), value: hovering)
+            .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -212,7 +211,7 @@ private struct MessageBanner: View {
             .padding(.vertical, Space.m)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.stroke))
-            .shadow(color: Theme.shadow, radius: 18, y: 6)
+            .shadow(color: Theme.shadow, radius: ui(18), y: ui(6))
             .padding(.bottom, Space.xxl)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: m) {

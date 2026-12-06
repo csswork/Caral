@@ -9,7 +9,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: Space.xxxl) {
             LogoMark(size: Space.huge)
             VStack(alignment: .leading, spacing: Space.l) {
-                Text(L("welcome.title")).font(Theme.title(FontSize.hero)).tracking(-0.6)
+                Text(L("welcome.title")).font(Theme.title(FontSize.hero)).tracking(ui(-0.6))
                 Text(L("welcome.subtitle")).font(.system(size: FontSize.callout)).foregroundStyle(Theme.text2)
             }
 
@@ -29,13 +29,13 @@ struct WelcomeView: View {
             }
             .fixedSize(horizontal: false, vertical: true) // 三张卡片等高
         }
-        .frame(maxWidth: 720, alignment: .leading)
+        .frame(maxWidth: ui(720), alignment: .leading)
         .padding(Space.huge)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func promise(_ icon: IconName, _ title: String, _ detail: String) -> some View {
-        Card(padding: 18) {
+        Card(padding: ui(18)) {
             VStack(alignment: .leading, spacing: Space.l) {
                 IconTile(icon: icon, tint: Theme.accentText, background: Theme.accentSoft)
                 Text(title).font(.system(size: FontSize.body, weight: .semibold))

@@ -158,7 +158,7 @@ private struct Chip: View {
         }
         .padding(.leading, Space.m)
         .padding(.trailing, Space.s)
-        .frame(height: ControlHeight.tag + 2)
+        .frame(height: ControlHeight.tag + ui(2))
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
         .onHover { hovering = $0 }
     }
@@ -166,7 +166,7 @@ private struct Chip: View {
 
 /// 自动换行的横向排列
 struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
+    var spacing: CGFloat = ui(6)
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity

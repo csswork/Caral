@@ -49,7 +49,7 @@ struct RulesView: View {
                     selection: policy,
                     compact: true
                 ) { policy = $0 }
-                .frame(width: 280)
+                .frame(width: ui(280))
             }
 
             rulesTable
@@ -72,13 +72,13 @@ struct RulesView: View {
                 Button {
                     model.updateRuleProviders(model.ruleProviders.map(\.name))
                 } label: {
-                    IconLabel(icon: .refresh, text: L("rules.update_all"), size: 13)
+                    IconLabel(icon: .refresh, text: L("rules.update_all"), size: ui(13))
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(!model.connected || !model.updatingProviders.isEmpty)
                 .help(model.connected ? "" : L("rules.connect_to_update"))
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: Space.l)], spacing: Space.l) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: ui(230)), spacing: Space.l)], spacing: Space.l) {
                 ForEach(model.ruleProviders, id: \.name) { p in
                     ProviderCard(provider: p)
                 }
@@ -148,9 +148,9 @@ enum RuleStyle {
 }
 
 private enum RuleCol {
-    static let index: CGFloat = 44
-    static let kind: CGFloat = 132
-    static let proxy: CGFloat = 170
+    static var index: CGFloat { ui(44) }
+    static var kind: CGFloat { ui(132) }
+    static var proxy: CGFloat { ui(170) }
 }
 
 private struct RuleHeader: View {
@@ -164,7 +164,7 @@ private struct RuleHeader: View {
             Text(L("rules.col_proxy")).frame(width: RuleCol.proxy, alignment: .leading)
         }
         .font(.system(size: FontSize.caption, weight: .semibold))
-        .tracking(0.8)
+        .tracking(ui(0.8))
         .foregroundStyle(Theme.text3)
         .padding(.horizontal, Space.xl)
         .frame(height: RowHeight.compact)
@@ -226,12 +226,12 @@ private struct ProviderCard: View {
     var body: some View {
         let p = provider
         let updating = model.updatingProviders.contains(p.name)
-        Card(padding: 14) {
+        Card(padding: ui(14)) {
             VStack(alignment: .leading, spacing: Space.l) {
                 HStack(spacing: Space.m) {
                     Icon(.layers, size: IconSize.m).foregroundStyle(Theme.accentText)
                     Text(p.name).font(.system(size: FontSize.body, weight: .semibold)).lineLimit(1)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: ui(4))
                     if p.vehicle == "http" {
                         Button { model.updateRuleProviders([p.name]) } label: {
                             if updating { ProgressView().controlSize(.mini) } else { Icon(.refresh, size: IconSize.s) }
@@ -245,7 +245,7 @@ private struct ProviderCard: View {
                 HStack(spacing: Space.s) {
                     if !p.behavior.isEmpty { Tag(text: p.behavior) }
                     if !p.vehicle.isEmpty { Tag(text: p.vehicle) }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: ui(4))
                     if let c = p.count { Text(L("rules.count", c)).font(.system(size: FontSize.footnote, weight: .medium).monospacedDigit()).foregroundStyle(Theme.text) }
                 }
                 MetaLine(items: [p.updatedAt.map { L("subs.updated", Fmt.relative($0)) } ?? L("rules.not_loaded")])

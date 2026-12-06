@@ -100,10 +100,10 @@ struct FallbackSection: View {
 }
 
 private enum BatchCol {
-    static let check: CGFloat = IconSize.l
-    static let count: CGFloat = 44
-    static let route: CGFloat = 64
-    static let verdict: CGFloat = 300
+    static var check: CGFloat { IconSize.l }
+    static var count: CGFloat { ui(44) }
+    static var route: CGFloat { ui(64) }
+    static var verdict: CGFloat { ui(300) }
 }
 
 private struct BatchHeader: View {
@@ -116,7 +116,7 @@ private struct BatchHeader: View {
             Text(L("batch.col_ai")).frame(width: BatchCol.verdict, alignment: .leading)
         }
         .font(.system(size: FontSize.caption, weight: .semibold))
-        .tracking(0.8)
+        .tracking(ui(0.8))
         .foregroundStyle(Theme.text3)
         .padding(.horizontal, Space.xl)
         .frame(height: RowHeight.compact)
@@ -245,7 +245,7 @@ private struct BatchConfirmBox: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.l)
             }
-            .frame(maxHeight: 200)
+            .frame(maxHeight: ui(200))
             .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             HStack(spacing: Space.m) {
                 Text(L("batch.confirm_note")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)

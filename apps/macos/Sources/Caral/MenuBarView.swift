@@ -16,9 +16,10 @@ struct MenuBarView: View {
             footer
         }
         .padding(Space.l)
-        .frame(width: 340)
+        .frame(width: ui(340))
         .background(Theme.bg)
         .foregroundStyle(Theme.text)
+        .id(UIScale.shared.factor) // 界面大小变化时整体刷新
     }
 
     // MARK: - 状态卡
@@ -29,7 +30,7 @@ struct MenuBarView: View {
                 LogoMark(size: ControlHeight.regular)
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     HStack(spacing: Space.s) {
-                        StatusDot(on: model.connected, size: 6)
+                        StatusDot(on: model.connected, size: ui(6))
                         Text(model.connected ? L("status.connected") : L("status.disconnected"))
                             .font(.system(size: FontSize.callout, weight: .semibold))
                     }
@@ -118,7 +119,7 @@ struct MenuBarView: View {
             HStack(spacing: Space.s) {
                 Text(L("menu.quick_nodes", g.name))
                     .font(.system(size: FontSize.caption, weight: .semibold))
-                    .tracking(0.6)
+                    .tracking(ui(0.6))
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
                 Spacer(minLength: Space.m)
@@ -209,7 +210,7 @@ private struct MenuNodeRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
-                Capsule().fill(selected ? Theme.accent : Theme.delayFill(node.delayMs)).frame(width: 3, height: 14)
+                Capsule().fill(selected ? Theme.accent : Theme.delayFill(node.delayMs)).frame(width: ui(3), height: ui(14))
                 Text(node.name)
                     .font(.system(size: FontSize.body, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Theme.text : (hovering ? Theme.text : Theme.text2))
@@ -224,7 +225,7 @@ private struct MenuNodeRow: View {
             }
             .padding(.horizontal, Space.m)
             .frame(height: ControlHeight.regular)
-            .background(selected ? Theme.accentSoft : (hovering ? Theme.inset : .clear), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .hoverFill(hovering, selected: selected, selection: Theme.accentSoft)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -304,7 +305,7 @@ private struct TipBubble: View {
         .padding(.horizontal, Space.m)
         .frame(height: Self.height)
         .background(Theme.inverse, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
-        .shadow(color: Theme.shadow, radius: 6, y: 2)
+        .shadow(color: Theme.shadow, radius: ui(6), y: ui(2))
     }
 }
 

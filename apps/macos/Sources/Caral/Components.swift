@@ -22,6 +22,22 @@ private struct PointerModifier: ViewModifier {
     }
 }
 
+// MARK: - 悬停底色
+
+extension View {
+    /// 悬停 / 选中底色。两种颜色各占一层、只改透明度：直接在 `.clear` 和颜色之间插值时，
+    /// 中途会混入透明黑，出现「先变暗再变亮」的两段感。
+    func hoverFill(_ hovering: Bool, selected: Bool = false, hover: Color = Theme.inset, selection: Color = Theme.inverse, radius: CGFloat = Radius.control) -> some View {
+        background {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            ZStack {
+                shape.fill(hover).opacity(hovering && !selected ? 1 : 0)
+                shape.fill(selection).opacity(selected ? 1 : 0)
+            }
+        }
+    }
+}
+
 // MARK: - 品牌
 
 /// 品牌图片（由 scripts/icon/make-icon.swift 从图标原稿生成，放在 Sources/Caral/Brand/）。
@@ -42,7 +58,7 @@ enum Brand {
 
 /// 品牌标识：与 App 图标相同的紫色圆角方块 + 狞猫侧脸。
 struct LogoMark: View {
-    var size: CGFloat = 28
+    var size: CGFloat = ui(28)
 
     var body: some View {
         Group {
@@ -60,7 +76,7 @@ struct LogoMark: View {
 /// 菜单栏图标（模板图，自动适配菜单栏深浅色）：已连接为实心剪影，未连接为半透明。
 enum MenuBarIcon {
     static func image(connected: Bool) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
+        let size = NSSize(width: ui(18), height: ui(18))
         let img = NSImage(size: size, flipped: false) { r in
             Brand.menubar?.draw(in: r, from: .zero, operation: .sourceOver, fraction: connected ? 1 : 0.55)
             return true
@@ -75,7 +91,7 @@ enum MenuBarIcon {
 
 /// 静态卡片：比背景略亮的表面 + 细描边，不靠阴影分层。
 struct Card<Content: View>: View {
-    var padding: CGFloat = 20
+    var padding: CGFloat = ui(20)
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -91,7 +107,7 @@ struct Card<Content: View>: View {
 struct CardButtonStyle: ButtonStyle {
     var selected = false
     var radius: CGFloat = Radius.card
-    var padding: CGFloat = 20
+    var padding: CGFloat = ui(20)
 
     func makeBody(configuration: Configuration) -> some View {
         CardButtonBody(configuration: configuration, selected: selected, radius: radius, padding: padding)
@@ -133,10 +149,10 @@ struct CardHeader<Trailing: View>: View {
             Icon(icon, size: IconSize.m).foregroundStyle(tint)
             Text(title)
                 .font(Theme.label)
-                .tracking(0.6)
+                .tracking(ui(0.6))
                 .foregroundStyle(Theme.text2)
                 .lineLimit(1)
-            Spacer(minLength: 8)
+            Spacer(minLength: ui(8))
             trailing
         }
         .frame(height: ControlHeight.tag)
@@ -258,7 +274,7 @@ struct IconButtonStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(hovering ? Theme.text : Theme.text2)
                 .frame(width: size, height: size)
-                .background(hovering ? Theme.inset : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .hoverFill(hovering)
                 .scaleEffect(configuration.isPressed ? 0.92 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
@@ -295,7 +311,7 @@ struct IconLabel: View {
     let icon: IconName
     let text: String
     var size: CGFloat = IconSize.m
-    var spacing: CGFloat = 6
+    var spacing: CGFloat = ui(6)
 
     var body: some View {
         HStack(spacing: spacing) {
@@ -384,10 +400,10 @@ struct PageHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(title).font(Theme.title()).tracking(-0.3).foregroundStyle(Theme.text)
+                Text(title).font(Theme.title()).tracking(ui(-0.3)).foregroundStyle(Theme.text)
                 Text(subtitle).font(.system(size: FontSize.body)).foregroundStyle(Theme.text2).lineLimit(1)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: ui(12))
             trailing
         }
     }
@@ -404,7 +420,7 @@ struct SectionLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: FontSize.caption, weight: .semibold))
-            .tracking(0.8)
+            .tracking(ui(0.8))
             .foregroundStyle(Theme.text3)
             .textCase(.uppercase)
     }
@@ -413,13 +429,13 @@ struct SectionLabel: View {
 /// 状态圆点：连接时为带光晕的紫色点。
 struct StatusDot: View {
     let on: Bool
-    var size: CGFloat = 7
+    var size: CGFloat = ui(7)
 
     var body: some View {
         Circle()
             .fill(on ? Theme.accent : Theme.text3)
             .frame(width: size, height: size)
-            .shadow(color: on ? Theme.accent.opacity(0.7) : .clear, radius: 4)
+            .shadow(color: on ? Theme.accent.opacity(0.7) : .clear, radius: ui(4))
     }
 }
 
@@ -430,7 +446,7 @@ struct StatusPill: View {
 
     var body: some View {
         HStack(spacing: Space.m) {
-            StatusDot(on: on, size: 6)
+            StatusDot(on: on, size: ui(6))
             Text(text).font(.system(size: FontSize.footnote, weight: .medium))
         }
         .foregroundStyle(on ? Theme.accentText : Theme.text2)
@@ -469,7 +485,7 @@ struct DelayBadge: View {
 /// 行内延迟条：越慢越长、颜色越暖（Mole 进程列表的占用条样式）。
 struct DelayBar: View {
     let ms: UInt32?
-    var width: CGFloat = 56
+    var width: CGFloat = ui(56)
 
     var body: some View {
         let frac: Double = {
@@ -481,13 +497,13 @@ struct DelayBar: View {
             Capsule().fill(Theme.inset)
             Capsule().fill(Theme.delayFill(ms)).frame(width: width * frac)
         }
-        .frame(width: width, height: 5)
+        .frame(width: width, height: ui(5))
     }
 }
 
 struct UsageBar: View {
     let fraction: Double
-    var height: CGFloat = 6
+    var height: CGFloat = ui(6)
 
     var body: some View {
         GeometryReader { geo in
@@ -519,7 +535,7 @@ struct Sparkline: View {
                     closed(line, size: geo.size)
                         .fill(LinearGradient(colors: [color.opacity(0.28), color.opacity(0)], startPoint: .top, endPoint: .bottom))
                 }
-                line.stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round, dash: dashed ? [3, 3] : []))
+                line.stroke(color, style: StrokeStyle(lineWidth: ui(1.6), lineCap: .round, lineJoin: .round, dash: dashed ? [ui(3), ui(3)] : []))
             }
         }
     }
@@ -562,7 +578,7 @@ struct SelectionMark: View {
                 Circle().fill(Theme.accent)
                 Icon(.check, size: size * 0.72, weight: IconWeight.heavy).foregroundStyle(Theme.onAccent)
             } else {
-                Circle().strokeBorder(Theme.strokeStrong, lineWidth: 1.5)
+                Circle().strokeBorder(Theme.strokeStrong, lineWidth: ui(1.5))
             }
         }
         .frame(width: size, height: size)
@@ -581,7 +597,7 @@ struct CheckBox: View {
                 RoundedRectangle(cornerRadius: Radius.check, style: .continuous)
                     .fill(checked ? Theme.accent : .clear)
                 RoundedRectangle(cornerRadius: Radius.check, style: .continuous)
-                    .strokeBorder(checked ? .clear : Theme.strokeStrong, lineWidth: 1.5)
+                    .strokeBorder(checked ? .clear : Theme.strokeStrong, lineWidth: ui(1.5))
                 if checked {
                     Icon(.check, size: IconSize.s, weight: IconWeight.heavy).foregroundStyle(Theme.onAccent)
                 }

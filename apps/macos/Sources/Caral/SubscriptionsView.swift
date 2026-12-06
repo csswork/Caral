@@ -15,7 +15,7 @@ struct SubscriptionsView: View {
             AddSubscriptionField(url: $url)
 
             if model.vergeCount > 0 {
-                Card(padding: 16) {
+                Card(padding: ui(16)) {
                     HStack(spacing: Space.l) {
                         IconTile(icon: .download, tint: Theme.accentText, background: Theme.accentSoft)
                         VStack(alignment: .leading, spacing: Space.xxs) {
@@ -86,7 +86,7 @@ private struct ProfileCard: View {
                         if p.remote { meta(.sync, L("subs.every_hours", p.updateIntervalHours)) } else { meta(.drive, L("subs.local")) }
                     }
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: ui(8))
                 if p.remote {
                     Button { model.updateSubscription(p.id) } label: {
                         if model.updatingId == p.id {
@@ -119,7 +119,7 @@ private struct ProfileCard: View {
             if p.totalBytes > 0 {
                 let frac = Double(p.usedBytes) / Double(p.totalBytes)
                 VStack(spacing: Space.m) {
-                    UsageBar(fraction: frac, height: 5)
+                    UsageBar(fraction: frac, height: ui(5))
                     HStack(spacing: 0) {
                         Text(L("subs.used", Fmt.bytes(p.usedBytes), Fmt.bytes(p.totalBytes)))
                         Text("  ·  \(Int(frac * 100))%").foregroundStyle(Theme.text3)
@@ -147,7 +147,7 @@ private struct ProfileCard: View {
     }
 
     private func meta(_ icon: IconName, _ text: String) -> some View {
-        IconLabel(icon: icon, text: text, size: 13, spacing: Space.xs)
+        IconLabel(icon: icon, text: text, size: ui(13), spacing: Space.xs)
             .font(.system(size: FontSize.footnote))
             .foregroundStyle(Theme.text3)
     }
@@ -166,7 +166,7 @@ private struct Avatar: View {
             .font(.system(size: FontSize.callout, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
             .frame(width: ControlHeight.large, height: ControlHeight.large)
-            .background(Color(nsColor: NSColor(hex: hue)).gradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .background(Color(nsColor: NSColor(hex: hue)).gradient, in: RoundedRectangle(cornerRadius: ui(11), style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
             .accessibilityHidden(true)
     }

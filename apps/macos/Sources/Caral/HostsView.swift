@@ -34,7 +34,7 @@ struct HostsView: View {
 
             HStack(alignment: .top, spacing: Space.l) {
                 ProfileList(selected: $selected)
-                    .frame(width: 240)
+                    .frame(width: ui(240))
                 if let id = selected, let p = st?.profiles.first(where: { $0.id == id }) {
                     HostsEditor(profile: p).id(p.id)
                 } else {
@@ -77,8 +77,8 @@ private struct ProfileList: View {
         let profiles = model.hostsState?.profiles ?? []
         VStack(alignment: .leading, spacing: Space.xxs) {
             row(id: nil) {
-                Icon(.lock, size: IconSize.m).foregroundStyle(Theme.text3).frame(width: 30)
-                VStack(alignment: .leading, spacing: 1) {
+                Icon(.lock, size: IconSize.m).foregroundStyle(Theme.text3).frame(width: ui(30))
+                VStack(alignment: .leading, spacing: ui(1)) {
                     Text(L("hosts.system")).font(.system(size: FontSize.body, weight: .medium))
                     Text(L("hosts.readonly")).font(.system(size: FontSize.caption)).foregroundStyle(Theme.text3)
                 }
@@ -94,9 +94,9 @@ private struct ProfileList: View {
                         .toggleStyle(.switch)
                         .controlSize(.mini)
                         .tint(Theme.accent)
-                        .frame(width: 30)
+                        .frame(width: ui(30))
                         .help(p.enabled ? L("hosts.disable") : L("hosts.enable"))
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: ui(1)) {
                         Text(p.name).font(.system(size: FontSize.body, weight: .medium)).lineLimit(1)
                         Text(L("hosts.entries", entryCount(p.content)))
                             .font(.system(size: FontSize.caption))
@@ -193,7 +193,7 @@ private struct HostsEditor: View {
                 FieldBox(height: ControlHeight.regular) {
                     TextField(L("hosts.name"), text: $name).font(.system(size: FontSize.body, weight: .semibold))
                 }
-                .frame(maxWidth: 240)
+                .frame(maxWidth: ui(240))
                 Spacer()
                 Segmented(items: [.init(value: Mode.table, title: L("hosts.mode_table"), icon: .listRows),
                                   .init(value: .text, title: L("hosts.mode_text"), icon: .terminal)],
@@ -229,13 +229,13 @@ private struct HostsEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.m) {
                 Color.clear.frame(width: IconSize.l)
-                Text(L("hosts.col_ip")).frame(width: 150, alignment: .leading)
+                Text(L("hosts.col_ip")).frame(width: ui(150), alignment: .leading)
                 Text(L("hosts.col_hosts")).frame(maxWidth: .infinity, alignment: .leading)
-                Text(L("hosts.col_comment")).frame(width: 150, alignment: .leading)
+                Text(L("hosts.col_comment")).frame(width: ui(150), alignment: .leading)
                 Color.clear.frame(width: ControlHeight.small)
             }
             .font(.system(size: FontSize.caption, weight: .semibold))
-            .tracking(0.6)
+            .tracking(ui(0.6))
             .foregroundStyle(Theme.text3)
             .padding(.horizontal, Space.l)
             .frame(height: RowHeight.compact)
@@ -269,7 +269,7 @@ private struct HostsEditor: View {
                 .font(.system(size: FontSize.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(Space.m)
-                .frame(minHeight: 320)
+                .frame(minHeight: ui(320))
                 .background(Theme.inset.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             if issues.isEmpty {
                 Text(L("hosts.text_hint")).font(.system(size: FontSize.caption)).foregroundStyle(Theme.text3)
@@ -331,10 +331,10 @@ private struct EntryRow: View {
                 .frame(width: IconSize.l)
                 .help(row.enabled ? L("hosts.entry_disable") : L("hosts.entry_enable"))
             cell(text: $row.ip, placeholder: "10.0.0.2", mono: true, bad: issue == .badIp && !row.ip.isEmpty)
-                .frame(width: 150)
+                .frame(width: ui(150))
             cell(text: $row.hosts, placeholder: L("hosts.hosts_placeholder"), mono: true, bad: (issue == .badHost || issue == .noHost) && !row.hosts.isEmpty)
             cell(text: $row.comment, placeholder: L("hosts.comment_placeholder"), mono: false, bad: false)
-                .frame(width: 150)
+                .frame(width: ui(150))
             Button(action: onDelete) { Icon(.close, size: IconSize.s) }
                 .buttonStyle(IconButtonStyle(size: ControlHeight.small))
                 .opacity(hovering ? 1 : 0)
@@ -352,9 +352,9 @@ private struct EntryRow: View {
             .textFieldStyle(.plain)
             .font(.system(size: FontSize.body, design: mono ? .monospaced : .default))
             .padding(.horizontal, Space.m)
-            .frame(height: ControlHeight.small + 2)
-            .background(Theme.inset.opacity(0.7), in: RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous).strokeBorder(bad ? Theme.red : .clear))
+            .frame(height: ControlHeight.small + ui(2))
+            .background(Theme.inset.opacity(0.7), in: RoundedRectangle(cornerRadius: Radius.control - ui(2), style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control - ui(2), style: .continuous).strokeBorder(bad ? Theme.red : .clear))
     }
 }
 
@@ -412,7 +412,7 @@ private struct SystemHostsCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.l)
             }
-            .frame(minHeight: 200, maxHeight: 420)
+            .frame(minHeight: ui(200), maxHeight: ui(420))
             .background(Theme.inset.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         }
         .padding(Space.l)
