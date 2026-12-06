@@ -32,6 +32,13 @@ echo "==> 3/4 安卓内核（从官方源码编译 cmfa 变体，首次约 1 分
 GEO="$APP_DIR/app/src/main/assets/geo"
 rm -rf "$GEO" && mkdir -p "$GEO"
 cp "$ROOT/vendor/geo/geosite.dat" "$ROOT/vendor/geo/country.mmdb" "$ROOT/vendor/geo/VERSION" "$GEO/"
+# 语言包与 macOS 版共用同一份（安卓专属的少量改写在 assets/i18n-android/）
+I18N="$APP_DIR/app/src/main/assets/i18n"
+rm -rf "$I18N" && mkdir -p "$I18N"
+cp "$ROOT/apps/macos/Sources/Caral/i18n/"*.json "$I18N/"
+# App 内的品牌标志与 macOS 版相同
+mkdir -p "$APP_DIR/app/src/main/res/drawable-nodpi"
+cp "$ROOT/apps/macos/Sources/Caral/Brand/logo.png" "$APP_DIR/app/src/main/res/drawable-nodpi/brand_logo.png"
 
 echo "==> 4/4 打包 APK"
 [ -f "$APP_DIR/local.properties" ] || echo "sdk.dir=$SDK" > "$APP_DIR/local.properties"

@@ -1,0 +1,504 @@
+package app.caral
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.caral.ui.AppearancePref
+import app.caral.ui.L
+import app.caral.ui.Localizer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.caral_ffi.AiConfigInfo
+import uniffi.caral_ffi.CaralEngine
+import uniffi.caral_ffi.CaralException
+import uniffi.caral_ffi.ConnectionInfo
+import uniffi.caral_ffi.CoreStatus
+import uniffi.caral_ffi.CustomRuleItem
+import uniffi.caral_ffi.CustomRuleKind
+import uniffi.caral_ffi.CustomRulesInfo
+import uniffi.caral_ffi.FallbackDomainInfo
+import uniffi.caral_ffi.IpInfoRecord
+import uniffi.caral_ffi.LanSyncInfo
+import uniffi.caral_ffi.ProbeInfo
+import uniffi.caral_ffi.ProfileInfo
+import uniffi.caral_ffi.ProxyGroup
+import uniffi.caral_ffi.ProxyMode
+import uniffi.caral_ffi.ProxyNode
+import uniffi.caral_ffi.RuleItem
+import uniffi.caral_ffi.RuleTarget
+import uniffi.caral_ffi.TrafficInfo
+
+/** 首页「网站测试」里的一个网站（默认列表与 macOS 版相同）。 */
+data class TestSite(val name: String, val url: String) {
+    companion object {
+        val defaults = listOf(
+            TestSite("Apple", "https://www.apple.com"),
+            TestSite("GitHub", "https://github.com"),
+            TestSite("Google", "https://www.google.com"),
+            TestSite("YouTube", "https://www.youtube.com"),
+            TestSite("Bilibili", "https://www.bilibili.com"),
+            TestSite("百度", "https://www.baidu.com"),
+        )
+    }
+}
+
+sealed interface SiteResult {
+    data object Testing : SiteResult
+    data class Ok(val ms: UInt) : SiteResult
+    data class Failed(val reason: String) : SiteResult
+}
+
+data class TrafficSample(val up: Double, val down: Double, val timeMs: Long)
+
+/** 流量曲线保留的秒数（与 macOS 版相同） */
+const val TRAFFIC_HISTORY_SECONDS = 300
+
+enum class Tab { HOME, NODES, SUBSCRIPTIONS, RULES, CONNECTIONS, SETTINGS }
+
+/**
+ * 界面状态，对应 macOS 版 AppModel.swift。所有 Rust 调用都在后台线程执行，结果回到主线程更新界面。
+ * 连接 / 断开要经过 VpnService，由界面层（MainActivity）处理系统授权后调用 [CaralVpnService]。
+ */
+object AppModel {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var app: CaralApp
+    private val engine: CaralEngine get() = app.engine
+    private val prefs get() = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+
+    var tab by mutableStateOf(Tab.HOME)
+    var status by mutableStateOf<CoreStatus?>(null)
+    var traffic by mutableStateOf(TrafficInfo(0u, 0u, 0u, 0u, 0u, 0u))
+    val history = mutableStateListOf<TrafficSample>()
+
+    var testSites by mutableStateOf(TestSite.defaults)
+    val siteResults = mutableStateMapOf<String, SiteResult>()
+    val siteIcons = mutableStateMapOf<String, Bitmap>()
+    private val siteIconRequested = HashSet<String>()
+    var ipInfo by mutableStateOf<IpInfoRecord?>(null)
+    var ipLoading by mutableStateOf(false)
+    var ipError by mutableStateOf<String?>(null)
+    var ipUpdatedAt by mutableStateOf<Long?>(null)
+
+    var groups by mutableStateOf<List<ProxyGroup>>(emptyList())
+    var selectedGroup by mutableStateOf<String?>(null)
+    var profiles by mutableStateOf<List<ProfileInfo>>(emptyList())
+    var settingsLoaded by mutableStateOf(false)
+
+    var busy by mutableStateOf(false)
+    var testing by mutableStateOf(false)
+    val testingNodes = mutableStateListOf<String>()
+    var rules by mutableStateOf<List<RuleItem>>(emptyList())
+    var loadingRules by mutableStateOf(false)
+    var customRules by mutableStateOf(CustomRulesInfo(emptyList(), null, emptyList()))
+    var connections by mutableStateOf<List<ConnectionInfo>>(emptyList())
+    var probing by mutableStateOf(false)
+    var probeResult by mutableStateOf<ProbeInfo?>(null)
+    var fallbackDomains by mutableStateOf<List<FallbackDomainInfo>>(emptyList())
+    var aiConfig by mutableStateOf(AiConfigInfo(false, "deepseek", "https://api.deepseek.com", "deepseek-chat", false))
+    var updatingId by mutableStateOf<String?>(null)
+
+    var lanInfo by mutableStateOf<LanSyncInfo?>(null)
+    val lanBusy = mutableStateListOf<String>()
+    private var lanGeneration: ULong? = null
+
+    /** 底部提示条 */
+    var message by mutableStateOf<String?>(null)
+
+    var appearance by mutableStateOf(AppearancePref.SYSTEM)
+        private set
+
+    fun setAppearance(p: AppearancePref) {
+        appearance = p
+        prefs.edit().putString("appearance", p.name).apply()
+    }
+
+    // MARK: 派生状态
+
+    val connected get() = status?.connected == true
+    val mode get() = status?.mode ?: ProxyMode.RULE
+    val currentProfile get() = profiles.firstOrNull { it.id == status?.profileId }
+    val selectableGroups get() = groups.filter { it.selectable }
+    val mainGroup get() = selectableGroups.firstOrNull()
+    val currentGroup get() = selectableGroups.firstOrNull { it.name == selectedGroup } ?: mainGroup
+    val currentNode: ProxyNode? get() = mainGroup?.let { g -> g.nodes.firstOrNull { it.name == g.now } }
+
+    fun init(application: CaralApp) {
+        app = application
+        appearance = runCatching { AppearancePref.valueOf(prefs.getString("appearance", "SYSTEM")!!) }.getOrDefault(AppearancePref.SYSTEM)
+        testSites = loadSites()
+        val now = System.currentTimeMillis()
+        history.addAll((0 until TRAFFIC_HISTORY_SECONDS).map { TrafficSample(0.0, 0.0, now - (TRAFFIC_HISTORY_SECONDS - it) * 1000L) })
+        reloadAll()
+        scope.launch {
+            while (true) {
+                delay(1000)
+                tick()
+            }
+        }
+    }
+
+    /** Rust 错误码 → 当前语言文案；没有对应翻译时用核心给出的中文原文。 */
+    fun describe(e: Throwable): String {
+        if (e is CaralException.Failed) {
+            val key = "error.${e.code}"
+            return if (Localizer.has(key)) L(key, e.detail) else e.fallback
+        }
+        return e.message ?: e.toString()
+    }
+
+    /** 后台执行；出错时复位所有进行中的标记并显示错误。 */
+    private fun <T> perform(work: (CaralEngine) -> T, done: (T) -> Unit = {}) {
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { work(engine) }
+                done(r)
+            } catch (e: Exception) {
+                busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
+                updatingId = null; lanBusy.clear()
+                if ((e as? CaralException.Failed)?.code == "cancelled") return@launch
+                message = describe(e)
+            }
+        }
+    }
+
+    private var ticking = false
+
+    private fun tick() {
+        if (ticking) return
+        ticking = true
+        val wantConnections = tab == Tab.CONNECTIONS
+        val wantLan = lanInfo?.enabled == true || tab == Tab.SETTINGS
+        perform({ e ->
+            Quad(e.status(), e.traffic(), if (wantConnections) e.connections() else null, if (wantLan) e.lanInfo() else null)
+        }) { (s, t, c, lan) ->
+            val was = connected
+            status = s
+            traffic = t
+            ticking = false
+            if (history.size >= TRAFFIC_HISTORY_SECONDS) history.removeAt(0)
+            history.add(TrafficSample(t.up.toDouble(), t.down.toDouble(), System.currentTimeMillis()))
+            if (was != s.connected) {
+                refreshGroups()
+                busy = false
+            }
+            if (c != null) connections = c
+            if (lan != null) applyLan(lan)
+        }
+        // perform 出错时也要能继续下一轮
+        scope.launch { delay(3000); ticking = false }
+    }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    fun reloadAll(then: () -> Unit = {}) {
+        perform({ e -> Triple(e.status(), e.profiles(), e.aiConfig()) }) { (s, p, ai) ->
+            status = s
+            profiles = p
+            aiConfig = ai
+            settingsLoaded = true
+            refreshGroups()
+            then()
+        }
+    }
+
+    fun refreshGroups() {
+        if (profiles.isEmpty()) {
+            groups = emptyList(); return
+        }
+        perform({ it.groups() }) { applyGroups(it) }
+    }
+
+    private fun applyGroups(g: List<ProxyGroup>) {
+        groups = g
+        if (selectedGroup == null || g.none { it.name == selectedGroup && it.selectable }) {
+            selectedGroup = g.firstOrNull { it.selectable }?.name
+        }
+    }
+
+    // MARK: 连接（VPN 授权由 MainActivity 处理）
+
+    /** 界面点了连接 / 断开：返回 true 表示需要界面去申请 VPN 授权并启动服务。 */
+    fun toggleConnect(): Boolean {
+        if (busy) return false
+        message = null
+        busy = true
+        if (connected) {
+            CaralVpnService.stop(app)
+            return false
+        }
+        return true
+    }
+
+    /** VPN 服务结束了这次连接尝试（成功由 tick 发现，失败在这里显示原因）。 */
+    fun onVpnResult(error: String?) {
+        if (error != null) {
+            busy = false
+            message = error
+        }
+    }
+
+    fun connectCancelled() {
+        busy = false
+        message = L("android.vpn_denied")
+    }
+
+    fun setMode(m: ProxyMode) {
+        perform({ it.setMode(m); it.status() }) { status = it }
+    }
+
+    fun select(group: String, node: String) {
+        perform({ it.select(group, node); it.groups() }) { applyGroups(it) }
+    }
+
+    fun testCurrentGroup() = currentGroup?.let { testGroup(it) }
+
+    fun testGroup(g: ProxyGroup) {
+        if (!connected) {
+            message = L("nodes.connect_first"); return
+        }
+        testing = true
+        perform({ it.testGroup(g.name) }) {
+            testing = false
+            applyGroups(it)
+        }
+    }
+
+    fun testNode(name: String) {
+        if (!connected) {
+            message = L("nodes.connect_first"); return
+        }
+        testingNodes.add(name)
+        perform({ it.testNode(name) }) {
+            testingNodes.remove(name)
+            applyGroups(it)
+        }
+    }
+
+    // MARK: 订阅
+
+    fun addSubscription(url: String, then: () -> Unit) {
+        busy = true
+        perform({ e ->
+            val p = e.addSubscription(url.trim(), null)
+            if (e.status().profileId == null) e.useProfile(p.id)
+            e.profiles()
+        }) {
+            busy = false
+            profiles = it
+            refreshGroups()
+            then()
+        }
+    }
+
+    fun updateSubscription(id: String) {
+        updatingId = id
+        perform({ it.updateSubscription(id); it.profiles() }) {
+            updatingId = null
+            profiles = it
+            refreshGroups()
+        }
+    }
+
+    fun useProfile(id: String) {
+        perform({ it.useProfile(id); it.status() to it.profiles() }) { (s, p) ->
+            status = s; profiles = p; refreshGroups()
+        }
+    }
+
+    fun renameSubscription(id: String, name: String) {
+        perform({ it.renameSubscription(id, name); it.profiles() }) { profiles = it }
+    }
+
+    fun removeSubscription(id: String) {
+        perform({ it.removeSubscription(id); it.status() to it.profiles() }) { (s, p) ->
+            status = s; profiles = p; refreshGroups()
+        }
+    }
+
+    // MARK: 规则
+
+    fun refreshRules() {
+        loadingRules = true
+        perform({ Triple(it.rules(), it.customRules(), it.fallbackDomains(2000u)) }) { (r, c, f) ->
+            loadingRules = false
+            rules = r; customRules = c; fallbackDomains = f
+        }
+    }
+
+    fun probe(target: String) {
+        val t = target.trim()
+        if (t.isEmpty()) return
+        if (!connected) {
+            message = L("probe.connect_first"); return
+        }
+        probing = true
+        probeResult = null
+        perform({ it.probe(t) }) {
+            probing = false
+            probeResult = it
+        }
+    }
+
+    fun saveCustomRules(list: List<CustomRuleItem>) {
+        perform({ it.setCustomRules(list) }) { customRules = it; refreshRules() }
+    }
+
+    fun checkCustomRule(rule: CustomRuleItem, done: (CustomRuleItem?, String?) -> Unit) {
+        scope.launch {
+            try {
+                done(withContext(Dispatchers.IO) { engine.checkCustomRule(rule) }, null)
+            } catch (e: Exception) {
+                done(null, describe(e))
+            }
+        }
+    }
+
+    /** 从连接记录「为此添加规则」：域名去掉 www.，IP 直接用。 */
+    fun addRule(host: String, target: RuleTarget) {
+        val isIp = host.all { it.isDigit() || it == '.' } || host.contains(':')
+        val value = if (isIp) host else host.removePrefix("www.")
+        val kind = if (isIp) CustomRuleKind.IP_CIDR else CustomRuleKind.DOMAIN_SUFFIX
+        val rule = CustomRuleItem(kind, value, target, true)
+        checkCustomRule(rule) { ok, err ->
+            if (ok != null) saveCustomRules(customRules.rules + ok) else message = err
+        }
+    }
+
+    fun clearFallbackDomains() {
+        perform({ it.clearFallbackDomains() }) { fallbackDomains = emptyList() }
+    }
+
+    // MARK: 连接记录
+
+    fun refreshConnections() = perform({ it.connections() }) { connections = it }
+    fun closeConnection(id: String) = perform({ it.closeConnection(id); it.connections() }) { connections = it }
+    fun closeAllConnections() = perform({ it.closeAllConnections(); it.connections() }) { connections = it }
+    fun clearConnectionHistory() = perform({ it.clearConnectionHistory(); it.connections() }) { connections = it }
+
+    // MARK: 首页：网站测试、出口 IP
+
+    private fun loadSites(): List<TestSite> {
+        val raw = prefs.getString("home.sites", null) ?: return TestSite.defaults
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getJSONObject(it).let { o -> TestSite(o.getString("name"), o.getString("url")) } }
+        }.getOrDefault(TestSite.defaults)
+    }
+
+    private fun saveSites() {
+        val arr = JSONArray()
+        testSites.forEach { arr.put(JSONObject().put("name", it.name).put("url", it.url)) }
+        prefs.edit().putString("home.sites", arr.toString()).apply()
+    }
+
+    fun addSite(name: String, url: String) {
+        var u = url.trim()
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+        val n = name.trim().ifEmpty { u.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/') }
+        if (testSites.any { it.url == u }) return
+        testSites = testSites + TestSite(n, u)
+        saveSites()
+        testSite(testSites.last())
+    }
+
+    fun removeSite(site: TestSite) {
+        testSites = testSites - site
+        siteResults.remove(site.url)
+        saveSites()
+    }
+
+    fun testSite(site: TestSite) {
+        siteResults[site.url] = SiteResult.Testing
+        scope.launch {
+            siteResults[site.url] = try {
+                SiteResult.Ok(withContext(Dispatchers.IO) { engine.testSite(site.url) })
+            } catch (e: Exception) {
+                SiteResult.Failed(describe(e))
+            }
+        }
+    }
+
+    fun testAllSites() = testSites.forEach { testSite(it) }
+
+    fun loadSiteIcon(site: TestSite) {
+        if (!siteIconRequested.add(site.url)) return
+        scope.launch {
+            val bytes = runCatching { withContext(Dispatchers.IO) { engine.siteIcon(site.url) } }.getOrNull() ?: return@launch
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { siteIcons[site.url] = it }
+        }
+    }
+
+    fun refreshIp() {
+        if (ipLoading) return
+        ipLoading = true
+        ipError = null
+        scope.launch {
+            try {
+                ipInfo = withContext(Dispatchers.IO) { engine.ipInfo() }
+                ipUpdatedAt = System.currentTimeMillis()
+            } catch (e: Exception) {
+                ipError = describe(e)
+            }
+            ipLoading = false
+        }
+    }
+
+    // MARK: AI
+
+    fun saveAiConfig(enabled: Boolean, provider: String, baseUrl: String, model: String, apiKey: String?) {
+        perform({ it.setAiConfig(enabled, provider, baseUrl, model, apiKey) }) { aiConfig = it }
+    }
+
+    // MARK: 局域网同步
+
+    private fun applyLan(info: LanSyncInfo) {
+        val gen = lanGeneration
+        lanInfo = info
+        lanGeneration = info.generation
+        // 其他设备的改动应用到了本机：重新读取订阅、规则等
+        if (gen != null && gen != info.generation) {
+            reloadAll()
+            if (tab == Tab.RULES) refreshRules()
+            message = L("lan.applied")
+        }
+    }
+
+    fun refreshLan() = perform({ it.lanInfo() }) { applyLan(it) }
+
+    fun setLanEnabled(on: Boolean) = perform({ app.setLanEnabled(on) }) { applyLan(it) }
+    fun setLanShareAiKey(on: Boolean) = perform({ it.lanSetShareAiKey(on); it.lanInfo() }) { applyLan(it) }
+    fun beginLanPairing() = perform({ it.lanBeginPairing(); it.lanInfo() }) { applyLan(it) }
+    fun cancelLanPairing() = perform({ it.lanCancelPairing(); it.lanInfo() }) { applyLan(it) }
+
+    fun pairLan(id: String, code: String) {
+        lanBusy.add(id)
+        perform({ it.lanPair(id, code); it.lanInfo() }) {
+            lanBusy.remove(id)
+            applyLan(it)
+            message = L("lan.paired_ok")
+            reloadAll()
+        }
+    }
+
+    fun syncLan(id: String?) {
+        id?.let { lanBusy.add(it) }
+        perform({ it.lanSync(id); it.lanInfo() }) {
+            id?.let { lanBusy.remove(it) }
+            applyLan(it)
+            message = L("lan.synced")
+        }
+    }
+
+    fun unpairLan(id: String) = perform({ it.lanUnpair(id); it.lanInfo() }) { applyLan(it) }
+}
