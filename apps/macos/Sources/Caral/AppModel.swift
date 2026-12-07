@@ -812,9 +812,38 @@ final class AppModel {
     /// 有把握（≥70%）且建议与当前走向不同的，默认勾选。
     private func preselect(_ domain: String, _ v: AiVerdictInfo) {
         guard v.suggestion != .keep, v.confidence >= 0.7, v.ruleKind != nil else { return }
+        if !aiMatchesCurrent(domain, v) { batchSelected.insert(domain) }
+    }
+
+    /// AI 的建议与这个兜底域名当前的走向一致（无需改动）
+    func aiMatchesCurrent(_ domain: String, _ v: AiVerdictInfo) -> Bool {
         let current = batchQueries.first { $0.domain == domain }?.route
-        let same = (v.suggestion == .proxy && current == .proxy) || (v.suggestion == .direct && current == .direct) || (v.suggestion == .reject && current == .reject)
-        if !same { batchSelected.insert(domain) }
+        return (v.suggestion == .proxy && current == .proxy) || (v.suggestion == .direct && current == .direct) || (v.suggestion == .reject && current == .reject)
+    }
+
+    /// AI 建议对应的自定义规则；建议保持不变或没有给出规则时为 nil。
+    private func suggestedRule(_ v: AiVerdictInfo) -> CustomRuleItem? {
+        guard v.suggestion != .keep, let kind = v.ruleKind, !v.ruleValue.isEmpty else { return nil }
+        let target: RuleTarget = switch v.suggestion {
+        case .direct: .direct
+        case .reject: .reject
+        default: .proxy
+        }
+        return CustomRuleItem(kind: kind, value: v.ruleValue, target: target, enabled: true)
+    }
+
+    /// 按某个域名的 AI 建议直接加入一条自定义规则（已有相同规则则跳过）。
+    func applyAiSuggestion(_ domain: String) {
+        guard let v = batchResults[domain], let item = suggestedRule(v) else { return }
+        batchSelected.remove(domain)
+        var list = customRules.rules
+        if list.contains(where: { $0.kind == item.kind && $0.value == item.value }) {
+            message = L("batch.exists")
+            return
+        }
+        list.append(item)
+        saveCustomRules(list)
+        message = L("batch.added", 1)
     }
 
     /// 发起批量判断：先算出实际要发送的（没有缓存的，最多 30 个），交给用户确认。
@@ -853,14 +882,9 @@ final class AppModel {
         var list = customRules.rules
         var added = 0
         for d in pendingFallbackDomains where batchSelected.contains(d.domain) {
-            guard let v = batchResults[d.domain], let kind = v.ruleKind, !v.ruleValue.isEmpty else { continue }
-            let target: RuleTarget = switch v.suggestion {
-            case .direct: .direct
-            case .reject: .reject
-            default: .proxy
-            }
-            if list.contains(where: { $0.kind == kind && $0.value == v.ruleValue }) { continue }
-            list.append(CustomRuleItem(kind: kind, value: v.ruleValue, target: target, enabled: true))
+            guard let v = batchResults[d.domain], let item = suggestedRule(v) else { continue }
+            if list.contains(where: { $0.kind == item.kind && $0.value == item.value }) { continue }
+            list.append(item)
             added += 1
         }
         batchSelected.removeAll()

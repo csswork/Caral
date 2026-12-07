@@ -7,8 +7,11 @@ struct ConnectionsView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var filter = Filter.all
+    /// 默认按时间从新到旧
+    @State private var sort = TableSort(key: SortKey.time, ascending: false)
 
     enum Filter: Hashable { case all, active, closed, failed }
+    enum SortKey: Hashable { case host, route, traffic, time }
 
     /// 一次最多渲染的行数（记录本身最多约 700 条）
     private let limit = 300
@@ -65,7 +68,7 @@ struct ConnectionsView: View {
 
     private var visible: [ConnectionInfo] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return model.connections.filter { c in
+        let list = model.connections.filter { c in
             switch filter {
             case .all: break
             case .active: if c.state != .active { return false }
@@ -76,12 +79,21 @@ struct ConnectionsView: View {
             return [c.host, c.process, c.rule, c.rulePayload, c.chain.joined(separator: " "), c.error ?? ""]
                 .contains { $0.localizedCaseInsensitiveContains(q) }
         }
+        let s = sort
+        return list.stableSorted { a, b in
+            switch s.key {
+            case .host: s.order(a.host, b.host) ?? s.order(a.port, b.port)
+            case .route: s.order(a.rule, b.rule) ?? s.order(a.rulePayload, b.rulePayload) ?? s.order(a.chain.last ?? "", b.chain.last ?? "")
+            case .traffic: s.order(a.download + a.upload, b.download + b.upload)
+            case .time: s.order(a.start, b.start)
+            }
+        }
     }
 
     private var table: some View {
         let list = visible
         return VStack(spacing: 0) {
-            ConnHeader()
+            ConnHeader(sort: $sort)
             if model.connections.isEmpty {
                 EmptyState(icon: .activity, text: model.connected ? L("conns.waiting") : L("conns.empty"))
             } else if list.isEmpty {
@@ -114,12 +126,18 @@ private enum ConnCol {
 }
 
 private struct ConnHeader: View {
+    @Binding var sort: TableSort<ConnectionsView.SortKey>
+
     var body: some View {
         HStack(spacing: Space.l) {
-            Text(L("conns.col_host")).frame(maxWidth: .infinity, alignment: .leading)
-            Text(L("conns.col_route")).frame(width: ConnCol.route, alignment: .leading)
-            Text(L("conns.col_traffic")).frame(width: ConnCol.traffic, alignment: .trailing)
-            Text(L("conns.col_time")).frame(width: ConnCol.time, alignment: .trailing)
+            SortHeaderCell(title: L("conns.col_host"), key: .host, sort: $sort)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SortHeaderCell(title: L("conns.col_route"), key: .route, sort: $sort)
+                .frame(width: ConnCol.route, alignment: .leading)
+            SortHeaderCell(title: L("conns.col_traffic"), key: .traffic, sort: $sort, defaultAscending: false, alignment: .trailing)
+                .frame(width: ConnCol.traffic, alignment: .trailing)
+            SortHeaderCell(title: L("conns.col_time"), key: .time, sort: $sort, defaultAscending: false, alignment: .trailing)
+                .frame(width: ConnCol.time, alignment: .trailing)
             Color.clear.frame(width: ConnCol.actions)
         }
         .font(.system(size: FontSize.caption, weight: .semibold))

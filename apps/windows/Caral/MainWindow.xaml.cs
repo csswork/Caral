@@ -1,6 +1,9 @@
 using System.ComponentModel;
+using Caral.Controls;
 using Caral.Core;
+using Caral.Ffi;
 using Caral.Pages;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,7 +18,6 @@ public sealed partial class MainWindow : Window
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     private static AppModel Model => App.Model;
-    private bool _syncingNav;
 
     public MainWindow()
     {
@@ -41,6 +43,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
         Model.PropertyChanged += OnModelChanged;
         Localizer.Shared.Changed += Reload;
+        Root.ActualThemeChanged += (_, _) => SyncTheme();
         ApplyTheme();
         BuildNav();
         Navigate(Model.HasProfiles ? Model.Tab : Tab.Home);
@@ -65,6 +68,29 @@ public sealed partial class MainWindow : Window
     public void ApplyTheme()
     {
         Root.RequestedTheme = Ui.Theme(Model.Prefs.Appearance);
+        SyncTheme();
+    }
+
+    /// <summary>
+    /// 实际主题变了（切换外观，或跟随系统时系统切换了深浅色）：更新代码里取色用的主题、标题栏按钮颜色，
+    /// 并重新加载侧边栏与当前页面（页面里由代码着色的部分在加载时取色）。
+    /// </summary>
+    private void SyncTheme()
+    {
+        var theme = Root.ActualTheme == ElementTheme.Dark ? ElementTheme.Dark : ElementTheme.Light;
+        var changed = theme != Ui.ActualTheme;
+        Ui.ActualTheme = theme;
+        var tb = AppWindow.TitleBar;
+        var dark = theme == ElementTheme.Dark;
+        tb.ButtonBackgroundColor = Colors.Transparent;
+        tb.ButtonInactiveBackgroundColor = Colors.Transparent;
+        tb.ButtonForegroundColor = dark ? ColorHelper.FromArgb(255, 0xF3, 0xF1, 0xFA) : ColorHelper.FromArgb(255, 0x17, 0x15, 0x1F);
+        tb.ButtonInactiveForegroundColor = dark ? ColorHelper.FromArgb(255, 0x8C, 0x88, 0x9C) : ColorHelper.FromArgb(255, 0x6B, 0x67, 0x7A);
+        tb.ButtonHoverBackgroundColor = dark ? ColorHelper.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : ColorHelper.FromArgb(0x12, 0x1A, 0x16, 0x30);
+        tb.ButtonHoverForegroundColor = tb.ButtonForegroundColor;
+        tb.ButtonPressedBackgroundColor = dark ? ColorHelper.FromArgb(0x26, 0xFF, 0xFF, 0xFF) : ColorHelper.FromArgb(0x1F, 0x1A, 0x16, 0x30);
+        tb.ButtonPressedForegroundColor = tb.ButtonForegroundColor;
+        if (changed && _navButtons.Count > 0) Reload();
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -73,6 +99,9 @@ public sealed partial class MainWindow : Window
         {
             case nameof(AppModel.Message):
                 ShowMessage(Model.Message);
+                break;
+            case nameof(AppModel.Status) or nameof(AppModel.Traffic) or nameof(AppModel.Settings):
+                UpdateStatus();
                 break;
             case nameof(AppModel.Profiles):
                 // 没有订阅时显示欢迎页；添加第一个订阅后回到首页
@@ -93,25 +122,77 @@ public sealed partial class MainWindow : Window
         if (args.Reason == InfoBarCloseReason.CloseButton) Model.Message = null;
     }
 
-    private static readonly (Tab Tab, string Key, string Glyph)[] Items =
+    // 与 macOS 版相同的顺序与图标
+    private static readonly (Tab Tab, string Key, string Icon)[] Items =
     [
-        (Tab.Home, "nav.home", ""),          // Power
-        (Tab.Nodes, "nav.nodes", ""),        // World
-        (Tab.Subscriptions, "nav.subscriptions", ""), // Library
-        (Tab.Rules, "nav.rules", ""),        // Filter
-        (Tab.Connections, "nav.connections", ""), // Sort / list
+        (Tab.Home, "nav.home", "power"),
+        (Tab.Nodes, "nav.nodes", "globe"),
+        (Tab.Rules, "nav.rules", "filter"),
+        (Tab.Connections, "nav.connections", "activity"),
+        (Tab.Subscriptions, "nav.subscriptions", "layers"),
+        (Tab.Settings, "nav.settings", "sliders"),
     ];
+
+    private readonly Dictionary<Tab, Button> _navButtons = [];
 
     private void BuildNav()
     {
-        // 清空和重建导航项时 NavigationView 会触发选中变化，不能当成用户点击去切换页面
-        _syncingNav = true;
-        Nav.MenuItems.Clear();
-        Nav.FooterMenuItems.Clear();
-        foreach (var (tab, key, glyph) in Items)
-            Nav.MenuItems.Add(new NavigationViewItem { Content = L.T(key), Tag = tab, Icon = new FontIcon { Glyph = glyph } });
-        Nav.FooterMenuItems.Add(new NavigationViewItem { Content = L.T("nav.settings"), Tag = Tab.Settings, Icon = new FontIcon { Glyph = "" } });
-        _syncingNav = false;
+        NavPanel.Children.Clear();
+        _navButtons.Clear();
+        foreach (var (tab, key, icon) in Items)
+        {
+            var text = L.T(key);
+            var b = new Button
+            {
+                Tag = tab,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 12,
+                    Children =
+                    {
+                        new CaralIcon { Icon = icon, Size = 16 },
+                        new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, text);
+            b.Click += (_, _) => Navigate(tab);
+            NavPanel.Children.Add(b);
+            _navButtons[tab] = b;
+        }
+        UpdateNav();
+        UpdateStatus();
+    }
+
+    private void UpdateNav()
+    {
+        foreach (var (tab, b) in _navButtons)
+            b.Style = Ui.Style(tab == Model.Tab ? "CaralNavSelectedButton" : "CaralNavButton");
+    }
+
+    /// <summary>侧边栏底部的状态卡片：状态 + 模式、实时速度、累计流量。</summary>
+    private void UpdateStatus()
+    {
+        var on = Model.Connected;
+        var t = Model.Traffic;
+        StatusText.Text = L.T(on ? "status.connected" : "status.disconnected");
+        StatusText.Foreground = Ui.Brush(on ? "CaralText" : "CaralText2");
+        StatusDot.Fill = Ui.Brush(on ? "CaralAccent" : "CaralText3");
+        ModeBadge.Text = L.T(Model.Mode switch
+        {
+            ProxyMode.Global => "mode.global",
+            ProxyMode.Direct => "mode.direct",
+            _ => "mode.rule",
+        });
+        DownLabel.Text = L.T("home.download");
+        UpLabel.Text = L.T("home.upload");
+        DownSpeed.Text = on ? Fmt.Speed(t.Down) : "—";
+        UpSpeed.Text = on ? Fmt.Speed(t.Up) : "—";
+        UsedLabel.Text = L.T("sidebar.used");
+        UsedTotal.Text = Fmt.Bytes(t.TotalDown + t.TotalUp);
+        TotalDown.Text = Fmt.Bytes(t.TotalDown);
+        TotalUp.Text = Fmt.Bytes(t.TotalUp);
     }
 
     /// <summary>切换语言：重建导航文字并重新加载当前页面（页面里的文字在加载时取值）。</summary>
@@ -133,18 +214,8 @@ public sealed partial class MainWindow : Window
             Tab.Connections => typeof(ConnectionsPage),
             _ => typeof(SettingsPage),
         };
-        _syncingNav = true;
-        Nav.SelectedItem = Nav.MenuItems.Concat(Nav.FooterMenuItems)
-            .OfType<NavigationViewItem>()
-            .FirstOrDefault(i => i.Tag is Tab t && t == tab);
-        _syncingNav = false;
+        UpdateNav();
         if (force || ContentFrame.Content?.GetType() != page)
             ContentFrame.Navigate(page, null, new EntranceNavigationTransitionInfo());
-    }
-
-    private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        if (_syncingNav || args.SelectedItem is not NavigationViewItem { Tag: Tab tab }) return;
-        Navigate(tab);
     }
 }

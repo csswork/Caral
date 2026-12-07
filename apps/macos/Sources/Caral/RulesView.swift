@@ -6,9 +6,12 @@ struct RulesView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var policy = Policy.all
+    /// 默认按匹配顺序（序号）
+    @State private var sort = TableSort(key: SortKey.index, ascending: true)
 
     /// 按命中后的去向筛选
     enum Policy: Hashable { case all, proxy, direct, reject }
+    enum SortKey: Hashable { case index, kind, payload, proxy }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
@@ -91,7 +94,7 @@ struct RulesView: View {
     private var rulesTable: some View {
         let list = visible
         return VStack(spacing: 0) {
-            RuleHeader(count: list.count)
+            RuleHeader(count: list.count, sort: $sort)
             if model.rules.isEmpty {
                 EmptyState(icon: .filter, text: model.loadingRules ? L("rules.loading") : L("rules.empty"))
             } else if list.isEmpty {
@@ -109,16 +112,25 @@ struct RulesView: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
     }
 
-    /// 保留原始序号（规则按顺序匹配，序号有意义），再按搜索与去向筛选。
+    /// 保留原始序号（规则按顺序匹配，序号有意义），再按搜索与去向筛选，最后按所选列排序。
     private var visible: [(index: Int, rule: RuleItem)] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return model.rules.enumerated().compactMap { i, r in
+        let list: [(index: Int, rule: RuleItem)] = model.rules.enumerated().compactMap { i, r in
             if policy != .all, RuleStyle.policy(of: r.proxy) != policy { return nil }
             if !q.isEmpty,
                !(r.payload.localizedCaseInsensitiveContains(q) || r.kind.localizedCaseInsensitiveContains(q) || r.proxy.localizedCaseInsensitiveContains(q)) {
                 return nil
             }
             return (i + 1, r)
+        }
+        let s = sort
+        return list.stableSorted { a, b in
+            switch s.key {
+            case .index: s.order(a.index, b.index)
+            case .kind: s.order(a.rule.kind, b.rule.kind) ?? s.order(a.index, b.index)
+            case .payload: s.order(a.rule.payload, b.rule.payload) ?? s.order(a.index, b.index)
+            case .proxy: s.order(a.rule.proxy, b.rule.proxy) ?? s.order(a.index, b.index)
+            }
         }
     }
 }
@@ -155,13 +167,18 @@ private enum RuleCol {
 
 private struct RuleHeader: View {
     let count: Int
+    @Binding var sort: TableSort<RulesView.SortKey>
 
     var body: some View {
         HStack(spacing: Space.l) {
-            Text("#").frame(width: RuleCol.index, alignment: .trailing)
-            Text(L("rules.col_kind")).frame(width: RuleCol.kind, alignment: .leading)
-            Text(L("rules.col_payload", count)).frame(maxWidth: .infinity, alignment: .leading)
-            Text(L("rules.col_proxy")).frame(width: RuleCol.proxy, alignment: .leading)
+            SortHeaderCell(title: "#", key: .index, sort: $sort, alignment: .trailing)
+                .frame(width: RuleCol.index, alignment: .trailing)
+            SortHeaderCell(title: L("rules.col_kind"), key: .kind, sort: $sort)
+                .frame(width: RuleCol.kind, alignment: .leading)
+            SortHeaderCell(title: L("rules.col_payload", count), key: .payload, sort: $sort)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SortHeaderCell(title: L("rules.col_proxy"), key: .proxy, sort: $sort)
+                .frame(width: RuleCol.proxy, alignment: .leading)
         }
         .font(.system(size: FontSize.caption, weight: .semibold))
         .tracking(ui(0.8))

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Caral.Core;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32;
@@ -11,18 +10,54 @@ namespace Caral;
 /// <summary>XAML 里 x:Bind 调用的小函数与 Windows 集成。</summary>
 public static class Ui
 {
-    private static readonly SolidColorBrush Good = new(ColorHelper.FromArgb(255, 0x2E, 0x9E, 0x5B));
-    private static readonly SolidColorBrush Fair = new(ColorHelper.FromArgb(255, 0xC9, 0x8A, 0x00));
-    private static readonly SolidColorBrush Poor = new(ColorHelper.FromArgb(255, 0xD1, 0x34, 0x38));
+    /// <summary>主窗口当前的实际主题（浅色 / 深色），切换时由主窗口更新并重新加载页面。</summary>
+    public static ElementTheme ActualTheme { get; set; } = ElementTheme.Light;
 
-    /// <summary>延迟着色：好 / 一般 / 差；未测时用次要文字色。</summary>
-    public static Brush QualityBrush(Quality q) => q switch
+    /// <summary>按当前主题取 Theme/Colors.xaml 里的 Caral* 画刷（代码里着色用，不写颜色值）。</summary>
+    public static Brush Brush(string key) =>
+        Find(Application.Current.Resources, key, ActualTheme == ElementTheme.Dark ? "Default" : "Light") as Brush
+        ?? (Brush)Application.Current.Resources[key];
+
+    /// <summary>取 Theme/Styles.xaml 里的样式。</summary>
+    public static Style Style(string key) => (Style)(Find(Application.Current.Resources, key, null) ?? Application.Current.Resources[key]);
+
+    private static object? Find(ResourceDictionary d, string key, string? theme)
     {
-        Quality.Good => Good,
-        Quality.Fair => Fair,
-        Quality.Poor => Poor,
-        _ => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-    };
+        if (theme is not null && d.ThemeDictionaries.TryGetValue(theme, out var t) && t is ResourceDictionary td && td.TryGetValue(key, out var v))
+            return v;
+        if (theme is null && d.TryGetValue(key, out var direct))
+            return direct;
+        foreach (var m in d.MergedDictionaries)
+            if (Find(m, key, theme) is { } r) return r;
+        return null;
+    }
+
+    /// <summary>延迟着色：好（薄荷）/ 一般（蜜桃）/ 差（玫瑰）；未测时用次要文字色。</summary>
+    public static Brush QualityBrush(Quality q) => Brush(q switch
+    {
+        Quality.Good => "CaralMint",
+        Quality.Fair => "CaralAmber",
+        Quality.Poor => "CaralRed",
+        _ => "CaralText3",
+    });
+
+    /// <summary>延迟徽标的底色。</summary>
+    public static Brush QualitySoft(Quality q) => Brush(q switch
+    {
+        Quality.Good => "CaralMintSoft",
+        Quality.Fair => "CaralAmberSoft",
+        Quality.Poor => "CaralRedSoft",
+        _ => "CaralInset",
+    });
+
+    /// <summary>延迟条、状态点的填充色。</summary>
+    public static Brush QualityFill(Quality q) => Brush(q switch
+    {
+        Quality.Good => "CaralMintFill",
+        Quality.Fair => "CaralAmberFill",
+        Quality.Poor => "CaralRed",
+        _ => "CaralStrokeStrong",
+    });
 
     public static Visibility Show(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility ShowIf(string? s) => string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;

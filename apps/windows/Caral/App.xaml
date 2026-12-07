@@ -6,6 +6,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- Caral 设计规范：颜色（浅色 / 深色）、文字、按钮、卡片与复用控件 -->
+                <ResourceDictionary Source="ms-appx:///Theme/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- 卡片：与系统设置页一致的分组样式 -->

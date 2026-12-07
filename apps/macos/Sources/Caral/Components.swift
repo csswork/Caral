@@ -233,21 +233,25 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
+    /// 紧凑尺寸：表格行内的操作按钮
+    var compact = false
+
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration)
+        StyledBody(configuration: configuration, compact: compact)
     }
 
     private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
+        let compact: Bool
         @State private var hovering = false
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
             configuration.label
-                .font(.system(size: FontSize.body, weight: .medium))
+                .font(.system(size: compact ? FontSize.footnote : FontSize.body, weight: .medium))
                 .foregroundStyle(enabled ? Theme.text : Theme.text3)
-                .padding(.horizontal, Space.l)
-                .frame(height: ControlHeight.regular)
+                .padding(.horizontal, compact ? Space.m : Space.l)
+                .frame(height: compact ? ControlHeight.small : ControlHeight.regular)
                 .background(hovering ? Theme.insetStrong : Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: hovering)
@@ -691,5 +695,67 @@ struct EmptyState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Space.huge)
+    }
+}
+
+// MARK: - 可排序表头
+
+/// 表格的排序状态：按哪一列、升序还是降序。
+struct TableSort<Key: Hashable>: Equatable {
+    var key: Key
+    var ascending: Bool
+
+    /// 按当前方向比较两个值；相等时返回 nil，交给下一个条件或原始顺序决定。
+    func order<V: Comparable>(_ a: V, _ b: V) -> Bool? {
+        if a == b { return nil }
+        return ascending ? a < b : a > b
+    }
+
+    /// 字符串按「自然顺序」比较（忽略大小写，数字按数值）。
+    func order(_ a: String, _ b: String) -> Bool? {
+        let r = a.localizedStandardCompare(b)
+        if r == .orderedSame { return nil }
+        return ascending ? r == .orderedAscending : r == .orderedDescending
+    }
+}
+
+extension Array {
+    /// 稳定排序：比较结果为 nil（相等）时保持原有顺序。
+    func stableSorted(by compare: (Element, Element) -> Bool?) -> [Element] {
+        enumerated()
+            .sorted { a, b in compare(a.element, b.element) ?? (a.offset < b.offset) }
+            .map(\.element)
+    }
+}
+
+/// 可点击排序的表头单元：点一列按该列排序，再点一次反转方向；当前排序列显示箭头。
+struct SortHeaderCell<Key: Hashable>: View {
+    let title: String
+    let key: Key
+    @Binding var sort: TableSort<Key>
+    /// 首次点到这一列时的方向：文字默认升序，数量、时间默认降序
+    var defaultAscending = true
+    var alignment: Alignment = .leading
+    @State private var hovering = false
+
+    var body: some View {
+        let active = sort.key == key
+        Button {
+            if active { sort.ascending.toggle() } else { sort = TableSort(key: key, ascending: defaultAscending) }
+        } label: {
+            HStack(spacing: Space.xs) {
+                Text(title).lineLimit(1)
+                if active {
+                    Icon(sort.ascending ? .arrowUp : .arrowDown, size: IconSize.xs, weight: IconWeight.bold)
+                }
+            }
+            .foregroundStyle(active || hovering ? Theme.text : Theme.text3)
+            .frame(maxWidth: .infinity, alignment: alignment)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointer()
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

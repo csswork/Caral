@@ -1,0 +1,104 @@
+<!--
+    Caral 设计规范的颜色：夜紫 + 奶油，浅色与深色两套色板，数值与 macOS 版 Theme.swift 一致（改动时两边一起改）。
+    薰衣草紫只用于「连接 / 选中 / 主操作」；延迟等状态用薄荷 / 蜜桃 / 玫瑰三色；卡片低对比、细描边、几乎无阴影。
+    页面里只用这里的 Caral* 画刷，不写颜色值。
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 系统强调色换成品牌紫：开关、进度环、输入框焦点线、选中的复选框等原生控件随之变色 -->
+    <Color x:Key="SystemAccentColor">#FF7B6CF0</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF9D90FF</Color>
+    <Color x:Key="SystemAccentColorLight2">#FFB4A8FF</Color>
+    <Color x:Key="SystemAccentColorLight3">#FFCFC7FF</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF6D5CE8</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF5848D4</Color>
+    <Color x:Key="SystemAccentColorDark3">#FF4436B0</Color>
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- 背景与表面（带一点紫调的奶油白） -->
+            <SolidColorBrush x:Key="CaralBg" Color="#FFF6F5FA" />
+            <SolidColorBrush x:Key="CaralSidebar" Color="#FFECEAF4" />
+            <SolidColorBrush x:Key="CaralSurface" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="CaralSurfaceHover" Color="#FFFBFAFE" />
+            <SolidColorBrush x:Key="CaralInset" Color="#FFEFEDF6" />
+            <SolidColorBrush x:Key="CaralInsetStrong" Color="#FFE4E1EF" />
+            <SolidColorBrush x:Key="CaralStroke" Color="#141A1630" />
+            <SolidColorBrush x:Key="CaralStrokeStrong" Color="#291A1630" />
+            <!-- 悬停时叠在控件上的一层 -->
+            <SolidColorBrush x:Key="CaralHover" Color="#0D1A1630" />
+            <SolidColorBrush x:Key="CaralPrimaryHover" Color="#29FFFFFF" />
+
+            <!-- 文字 -->
+            <SolidColorBrush x:Key="CaralText" Color="#FF17151F" />
+            <SolidColorBrush x:Key="CaralText2" Color="#FF524E62" />
+            <SolidColorBrush x:Key="CaralText3" Color="#FF6B677A" />
+
+            <!-- 薰衣草紫：Accent 用于填充，AccentText 用于文字，OnAccent 为紫色填充上的文字 / 图标 -->
+            <SolidColorBrush x:Key="CaralAccent" Color="#FF7B6CF0" />
+            <SolidColorBrush x:Key="CaralAccentText" Color="#FF5848D4" />
+            <SolidColorBrush x:Key="CaralAccentSoft" Color="#1F7B6CF0" />
+            <SolidColorBrush x:Key="CaralAccentLine" Color="#806D5CE8" />
+            <SolidColorBrush x:Key="CaralOnAccent" Color="#FFFFFFFF" />
+
+            <!-- 状态色：薄荷（快 / 正常）、蜜桃（一般 / 上传）、玫瑰（慢 / 错误） -->
+            <SolidColorBrush x:Key="CaralMint" Color="#FF12775A" />
+            <SolidColorBrush x:Key="CaralMintFill" Color="#FF2DBE8A" />
+            <SolidColorBrush x:Key="CaralMintSoft" Color="#212DBE8A" />
+            <SolidColorBrush x:Key="CaralAmber" Color="#FFA8531A" />
+            <SolidColorBrush x:Key="CaralAmberFill" Color="#FFF08A4B" />
+            <SolidColorBrush x:Key="CaralAmberSoft" Color="#24F08A4B" />
+            <SolidColorBrush x:Key="CaralRed" Color="#FFC0344C" />
+            <SolidColorBrush x:Key="CaralRedSoft" Color="#1FE5486A" />
+            <SolidColorBrush x:Key="CaralBlue" Color="#FF2F6FD6" />
+
+            <!-- 主按钮：浅色下深紫底白字 -->
+            <SolidColorBrush x:Key="CaralPrimary" Color="#FF6D5CE8" />
+            <SolidColorBrush x:Key="CaralOnPrimary" Color="#FFFFFFFF" />
+            <!-- 反色块：选中的导航项、分段控件的选中块 -->
+            <SolidColorBrush x:Key="CaralInverse" Color="#FF1C1A26" />
+            <SolidColorBrush x:Key="CaralOnInverse" Color="#FFF8F7FC" />
+        </ResourceDictionary>
+
+        <!-- Default 即深色（高对比度模式下也以它为底） -->
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="CaralBg" Color="#FF121118" />
+            <SolidColorBrush x:Key="CaralSidebar" Color="#FF0D0C12" />
+            <SolidColorBrush x:Key="CaralSurface" Color="#FF1A1922" />
+            <SolidColorBrush x:Key="CaralSurfaceHover" Color="#FF201F29" />
+            <SolidColorBrush x:Key="CaralInset" Color="#FF262530" />
+            <SolidColorBrush x:Key="CaralInsetStrong" Color="#FF302F3B" />
+            <SolidColorBrush x:Key="CaralStroke" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="CaralStrokeStrong" Color="#24FFFFFF" />
+            <SolidColorBrush x:Key="CaralHover" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="CaralPrimaryHover" Color="#1FFFFFFF" />
+
+            <SolidColorBrush x:Key="CaralText" Color="#FFF3F1FA" />
+            <SolidColorBrush x:Key="CaralText2" Color="#FFADA9BC" />
+            <SolidColorBrush x:Key="CaralText3" Color="#FF8C889C" />
+
+            <SolidColorBrush x:Key="CaralAccent" Color="#FFA99BFF" />
+            <SolidColorBrush x:Key="CaralAccentText" Color="#FFBDB2FF" />
+            <SolidColorBrush x:Key="CaralAccentSoft" Color="#24A99BFF" />
+            <SolidColorBrush x:Key="CaralAccentLine" Color="#80A99BFF" />
+            <SolidColorBrush x:Key="CaralOnAccent" Color="#FF17132B" />
+
+            <SolidColorBrush x:Key="CaralMint" Color="#FF6EE7B7" />
+            <SolidColorBrush x:Key="CaralMintFill" Color="#FF6EE7B7" />
+            <SolidColorBrush x:Key="CaralMintSoft" Color="#1F6EE7B7" />
+            <SolidColorBrush x:Key="CaralAmber" Color="#FFFFB38A" />
+            <SolidColorBrush x:Key="CaralAmberFill" Color="#FFFFB38A" />
+            <SolidColorBrush x:Key="CaralAmberSoft" Color="#1FFFB38A" />
+            <SolidColorBrush x:Key="CaralRed" Color="#FFFF8597" />
+            <SolidColorBrush x:Key="CaralRedSoft" Color="#21FF8597" />
+            <SolidColorBrush x:Key="CaralBlue" Color="#FF7CB7FF" />
+
+            <SolidColorBrush x:Key="CaralPrimary" Color="#FFB4A8FF" />
+            <SolidColorBrush x:Key="CaralOnPrimary" Color="#FF17132B" />
+            <SolidColorBrush x:Key="CaralInverse" Color="#FFF3F1FA" />
+            <SolidColorBrush x:Key="CaralOnInverse" Color="#FF15131C" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -2,46 +2,111 @@
     x:Class="Caral.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:Caral.Controls"
     Title="Caral">
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
 
-    <Grid x:Name="Root">
+    <!-- 与 macOS 版相同的布局：左侧侧边栏（品牌、导航、状态小卡片），右侧页面。标题栏按钮仍由系统绘制 -->
+    <Grid x:Name="Root" Background="{ThemeResource CaralBg}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="40" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 自绘标题栏：内容延伸到标题栏，系统按钮仍由系统绘制 -->
-        <Grid x:Name="TitleBar" Height="44" Padding="16,0,140,0">
-            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <Image Source="ms-appx:///Assets/logo.png" Width="18" Height="18" />
-                <TextBlock Text="Caral" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+        <!-- 侧边栏底色铺满整列（含标题栏高度） -->
+        <Border Grid.RowSpan="2" Background="{ThemeResource CaralSidebar}" BorderBrush="{ThemeResource CaralStroke}" BorderThickness="0,0,1,0" />
+
+        <!-- 可拖动的标题栏区域：整行透明 -->
+        <Grid x:Name="TitleBar" Grid.ColumnSpan="2" Background="Transparent" />
+
+        <!-- 侧边栏 -->
+        <Grid Grid.Row="1" Padding="12,0,12,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,4,0,24">
+                <Image Source="ms-appx:///Assets/logo.png" Width="36" Height="36" />
+                <TextBlock Text="Caral" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource CaralText}" VerticalAlignment="Center" />
             </StackPanel>
+            <StackPanel x:Name="NavPanel" Grid.Row="1" Spacing="4" />
+
+            <!-- 底部状态小卡片：状态 + 模式、实时速度、累计流量 -->
+            <Border Grid.Row="3" Background="{ThemeResource CaralSurface}" BorderBrush="{ThemeResource CaralStroke}" BorderThickness="1" CornerRadius="12" Padding="14">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{ThemeResource CaralText3}" />
+                        <TextBlock x:Name="StatusText" Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource CaralText2}" VerticalAlignment="Center" />
+                        <c:Badge x:Name="ModeBadge" Grid.Column="2" />
+                    </Grid>
+                    <StackPanel Spacing="8">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <c:CaralIcon Icon="arrowDown" Size="12" Foreground="{ThemeResource CaralAccentText}" />
+                            <TextBlock x:Name="DownLabel" Grid.Column="1" Style="{StaticResource CaralFootnote2}" />
+                            <TextBlock x:Name="DownSpeed" Grid.Column="2" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource CaralText}" />
+                        </Grid>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <c:CaralIcon Icon="arrowUp" Size="12" Foreground="{ThemeResource CaralAmber}" />
+                            <TextBlock x:Name="UpLabel" Grid.Column="1" Style="{StaticResource CaralFootnote2}" />
+                            <TextBlock x:Name="UpSpeed" Grid.Column="2" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource CaralText}" />
+                        </Grid>
+                    </StackPanel>
+                    <Border Height="1" Background="{ThemeResource CaralStroke}" />
+                    <StackPanel Spacing="4">
+                        <Grid>
+                            <TextBlock x:Name="UsedLabel" Style="{StaticResource CaralFootnote2}" VerticalAlignment="Bottom" />
+                            <TextBlock x:Name="UsedTotal" HorizontalAlignment="Right" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource CaralText}" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <c:CaralIcon Icon="arrowDown" Size="10" Foreground="{ThemeResource CaralAccentText}" />
+                                <TextBlock x:Name="TotalDown" FontSize="11" Foreground="{ThemeResource CaralText3}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <c:CaralIcon Icon="arrowUp" Size="10" Foreground="{ThemeResource CaralAmber}" />
+                                <TextBlock x:Name="TotalUp" FontSize="11" Foreground="{ThemeResource CaralText3}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Grid>
 
-        <NavigationView
-            x:Name="Nav"
-            Grid.Row="1"
-            PaneDisplayMode="Left"
-            IsBackButtonVisible="Collapsed"
-            IsSettingsVisible="False"
-            OpenPaneLength="208"
-            SelectionChanged="Nav_SelectionChanged">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <InfoBar
-                    x:Name="MessageBar"
-                    Margin="24,12,24,0"
-                    IsOpen="False"
-                    Severity="Warning"
-                    Closed="MessageBar_Closed" />
-                <Frame x:Name="ContentFrame" Grid.Row="1" />
-            </Grid>
-        </NavigationView>
+        <!-- 页面 -->
+        <Grid Grid.Column="1" Grid.RowSpan="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <InfoBar
+                x:Name="MessageBar"
+                Grid.Row="1"
+                Margin="32,0,32,8"
+                IsOpen="False"
+                Severity="Warning"
+                Closed="MessageBar_Closed" />
+            <Frame x:Name="ContentFrame" Grid.Row="2" />
+        </Grid>
     </Grid>
 </Window>
