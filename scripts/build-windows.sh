@@ -73,4 +73,4 @@ echo "==> 5/5 编译逻辑层并运行单元测试（在本机加载 libcaral_ff
 echo
 echo "完成。原生文件在 $OUT/win-<架构>/。"
 echo "在 Windows 上（可直接用共享的这个目录）运行："
-echo "  powershell -ExecutionPolicy Bypass -File scripts\\build-windows.ps1"
+printf '%s\n' '  powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1'
