@@ -99,7 +99,11 @@ fun NodesScreen() {
         val q = query.trim().lowercase()
         var nodes = group.nodes.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.kind.lowercase().contains(q) }
         if (sort == NodeSort.DELAY) {
-            nodes = nodes.sortedBy { n -> n.delayMs?.let { if (it == 0u) UInt.MAX_VALUE - 1u else it } ?: UInt.MAX_VALUE }
+            // 当前选中的节点固定在最前，其余按延迟从低到高（超时、未测的排在最后）
+            nodes = nodes.sortedWith(
+                compareBy<ProxyNode> { it.name != group.now }
+                    .thenBy { n -> n.delayMs?.let { if (it == 0u) UInt.MAX_VALUE - 1u else it } ?: UInt.MAX_VALUE },
+            )
         }
         if (nodes.isEmpty()) {
             EmptyState(IconName.SEARCH, L("nodes.no_match"))

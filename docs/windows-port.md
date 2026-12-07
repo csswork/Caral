@@ -1,6 +1,6 @@
 # Caral Windows 移植方案
 
-> 状态：M0（平台层）、M1（逻辑层）已完成；M2（WinUI 3 界面）已在 Windows 11 ARM64 虚拟机（UTM）里编译通过并启动，单元测试 11/11 通过（2026-12-07）。接入真实订阅后的连接联调待做。
+> 状态：M0（平台层）、M1（逻辑层）已完成；M2（WinUI 3 界面）已在 Windows 11 ARM64 虚拟机（UTM）里编译通过并启动，单元测试 11/11 通过（2026-12-07）。已通过局域网同步从 Mac 版拿到订阅并连接成功。
 > 2026-12-06，基于 mihomo v1.19.34、Windows App SDK 2.7.0、.NET 10。
 
 ## 1. 目标与范围
@@ -140,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 
 ## 8. 待 Windows 上验证的点
 
-已验证（2026-12-07，Windows 11 ARM64 虚拟机，.NET SDK 10.0.404）：逻辑层测试加载 ARM64 版 `caral_ffi.dll` 全部通过；WinUI 工程编译、发布、启动正常，中文界面、欢迎页、导航、设置页显示正常，窗口在 1024×768 小屏上不超出工作区。首次编译修掉的问题：
+已验证（2026-12-07，Windows 11 ARM64 虚拟机，.NET SDK 10.0.404）：逻辑层测试加载 ARM64 版 `caral_ffi.dll` 全部通过；WinUI 工程编译、发布、启动正常，中文界面、欢迎页、导航、设置页显示正常，窗口在 1024×768 小屏上不超出工作区。与 Mac 版的局域网同步：mDNS 互相发现、配对、同步两个订阅（远程订阅与本地配置）、模式和节点选择；随后连接成功（系统代理、命名管道控制接口、流量统计、连接数正常），单实例激活正常。首次编译修掉的问题：
 
 - 单参数 lambda 里的 `_` 是参数名而不是丢弃符（`Program.cs`）。
 - XAML 编译器会为 record 的 init 属性生成赋值代码：`ConnRow` 改为只读属性的普通类。
@@ -149,11 +149,11 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 仍待验证：
 
 - H.NotifyIcon 在非打包应用里用 `ms-appx:///Assets/Caral.ico` 加载图标。
-- 命名管道连接 mihomo 控制接口的实际表现（并发请求时 `ERROR_PIPE_BUSY` 的重试、流式接口的读超时）。
+- 命名管道在长时间、高并发下的表现（并发请求时 `ERROR_PIPE_BUSY` 的重试、流式接口的读超时）。
 - WinINet 设置后 Edge / Chrome 是否立即生效；断开后是否正确恢复原有的「自动检测」设置。
 - Job 对象：在任务管理器里结束 Caral 后 mihomo.exe 是否随之退出。
 - 凭据管理器条目在「控制面板 › 凭据管理器 › Windows 凭据」中显示为 `Caral 订阅链接/<id>` 等。
-- 与 Mac 版的局域网同步（mDNS 发现、配对、同步订阅）。
+- 未打包的应用首次监听端口时 Windows 防火墙的提示，以及拒绝后局域网同步的表现（安装程序应添加防火墙规则）。
 
 ## 9. 风险
 
