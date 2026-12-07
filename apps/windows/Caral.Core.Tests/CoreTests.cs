@@ -45,6 +45,8 @@ public class LocalizerTests
         var one = l.Text("subs.nodes", 1);
         var many = l.Text("subs.nodes", 2);
         Assert.NotEqual(one.Replace("1", ""), many.Replace("2", ""));
+        // 中文没有单数形式：不能回退成英文的「1 node」
+        Assert.Equal("1 个节点", Load().Text("subs.nodes", 1));
     }
 }
 
@@ -82,6 +84,35 @@ public class FmtTests
 }
 
 /// <summary>经 C# 绑定调用真实的 Rust 核心（临时数据目录，不碰本机的订阅与系统代理）。</summary>
+public class TableSortTests
+{
+    [Fact]
+    public void TogglesDirectionAndUsesColumnDefaults()
+    {
+        var s = new TableSort<string>("time", ascending: false);
+        s.Toggle("time", defaultAscending: false);
+        Assert.True(s.Ascending);
+        s.Toggle("host", defaultAscending: true);
+        Assert.Equal(("host", true), (s.Key, s.Ascending));
+        s.Toggle("traffic", defaultAscending: false);
+        Assert.Equal(("traffic", false), (s.Key, s.Ascending));
+    }
+
+    [Fact]
+    public void SortsNaturallyAndStably()
+    {
+        var s = new TableSort<int>(0, ascending: true);
+        // 数字按数值比较，忽略大小写（中文与拉丁字母谁在前取决于系统区域，这里不断言）
+        Assert.Equal(["加拿大 C2", "加拿大 C2", "加拿大 C10"], new[] { "加拿大 C10", "加拿大 C2", "加拿大 C2" }.StableSorted((a, b) => s.Order(a, b)));
+        Assert.Equal(["a1", "B2", "c10"], new[] { "c10", "B2", "a1" }.StableSorted((a, b) => s.Order(a, b)));
+
+        // 相等时保持原有顺序；降序反转比较方向
+        var rows = new[] { (Name: "x", N: 1), (Name: "y", N: 3), (Name: "z", N: 1) };
+        var desc = new TableSort<int>(0, ascending: false);
+        Assert.Equal(["y", "x", "z"], rows.StableSorted((a, b) => desc.Order(a.N, b.N)).Select(r => r.Name));
+    }
+}
+
 public sealed class EngineTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("caral-test-").FullName;

@@ -1,52 +1,205 @@
-# Caral
+<p align="center">
+  <img src="apps/macos/Assets/AppIcon.png" width="128" alt="Caral icon">
+</p>
 
-> 名字取自狞猫（Caracal）。
+<h1 align="center">Caral</h1>
 
-轻量、安全、跨平台的代理客户端，兼容 Clash / Clash Meta 订阅。界面原生（macOS SwiftUI，Windows WinUI 3，安卓 Jetpack Compose），核心用 Rust，内核为 mihomo 官方稳定版。
+<p align="center">
+  A light, secure, native proxy client for Clash / Clash Meta subscriptions.<br>
+  macOS · Windows · Android — Rust core, native UI, official mihomo inside.
+</p>
 
-## 目录
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-| 路径 | 内容 |
-|---|---|
-| `crates/caral-profile` | 订阅下载、解析（Clash YAML / 节点链接）、引用校验、安全生成运行配置 |
-| `crates/caral-core` | 订阅存储（链接在钥匙串）、mihomo 进程与控制接口、系统代理、`Engine` 门面 |
-| `crates/caral-ffi` | UniFFI 导出给原生界面（错误以"错误码 + 参数"返回，便于多语言） |
-| `crates/caral-helper` | 虚拟网卡特权助手：以 root 运行内核，只转发白名单内的控制请求 |
-| `apps/macos` | SwiftUI 主窗口 + 菜单栏；亮/暗/跟随系统；语言包在 `Sources/Caral/i18n/*.json` |
-| `apps/windows` | WinUI 3 界面（`Caral`）+ 不依赖 WinUI 的逻辑层（`Caral.Core`，可在 Mac 上测试）；方案与进度见 `docs/windows-port.md` |
-| `scripts/` | `fetch-mihomo.sh`（固定版本 + SHA-256 校验）、`build-macos.sh`、`icon/make-icon.swift`（由 `apps/macos/Assets/AppIcon-source.png` 生成 App 图标、App 内标志与菜单栏图标） |
+<p align="center">
+  <a href="https://github.com/csswork/Caral/releases/latest">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build-from-source">Build</a> ·
+  <a href="docs/windows-port.md">Windows notes</a> ·
+  <a href="docs/android-port.md">Android notes</a>
+</p>
 
-## 开发
+---
+
+> The name comes from the caracal, a small, quick wild cat.
+
+Paste a subscription link and you are connected. Caral hides ports, cores and rule syntax behind sensible defaults, while still giving power users rule testing, custom rules, a connection log, hosts profiles and more — all in a truly native app on each platform.
+
+## Highlights
+
+- **Native on every platform** — SwiftUI on macOS, WinUI 3 on Windows, Jetpack Compose on Android. No Electron, no web view, small memory footprint.
+- **One Rust core** — subscription parsing, config generation, core management, rules, LAN sync and AI judgment live in a shared Rust library exposed through UniFFI, so all platforms behave the same.
+- **Official mihomo core** — the stable upstream build, pinned to a version and verified by SHA-256 at build time. No forks, no mystery binaries.
+- **Secrets stay secret** — subscription links and API keys live in the macOS Keychain, Windows Credential Manager (DPAPI) or Android Keystore, and are never written to logs. Plain `http://` subscription links are refused.
+- **No admin rights by default** — Caral starts with the system proxy. TUN mode is opt-in, through a small privileged helper that only forwards an allow-listed set of requests, and only for you.
+- **Understand every request** — see which rule each connection hit and which node it used, test any domain against the live core, and add a rule in one click.
+- **AI-assisted routing (optional)** — ask any OpenAI-compatible model whether a domain should go direct, through the proxy or be rejected. Only the domain, port and current route are sent, you confirm every request, and answers are cached locally.
+- **Serverless LAN sync** — pair devices with a one-time 6-digit code and sync subscriptions, rules and settings end-to-end encrypted over your local network. Nothing goes through a server.
+- **Bilingual and extensible** — English and Simplified Chinese built in; drop a JSON language pack into the data folder to add another language without rebuilding.
+
+## Features
+
+### Connect
+
+- One-tap connect / disconnect; the last node and mode are remembered.
+- Three proxy modes: **Smart** (rule-based, domestic sites go direct), **Global** and **Direct** (proxy paused, app keeps running).
+- Three ways to capture traffic:
+  - **System proxy** — browsers and most apps just work, no admin rights.
+  - **TUN** — a virtual network adapter captures everything, terminal and games included (one-time helper install on macOS; `VpnService` on Android).
+  - **Local port only** — changes nothing system-wide; point apps at `127.0.0.1:<port>` yourself.
+- Live dashboard: upload / download speed, traffic chart, session totals, uptime, active connections, core version and memory.
+- **Exit IP** card with location, ISP, ASN, organization and time zone.
+- **Site test** — measure the real time to reach your favorite sites through the current rules.
+- Connect on launch, launch at login, and run quietly from the menu bar / notification area.
+
+### Subscriptions
+
+- Works with Clash / Clash Meta YAML subscriptions and node share links.
+- Shows node count, data used / remaining and expiry date; auto-updates on a schedule or on demand.
+- **One-step import from Clash Verge** — nodes and links come over, Clash Verge is left untouched.
+- References in the subscription are validated and the runtime config is generated safely; oversized or malformed subscriptions are rejected with a clear error.
+
+### Nodes
+
+- Grouped node list with country flags, protocol and color-coded latency.
+- List or grid layout with adjustable card size, search, sort by latency.
+- Test one node or the whole group; quick node switching from the menu bar.
+
+### Rules
+
+- Browse all subscription rules, filter by Direct / Proxy / Reject, and search by content, type or policy.
+- View and update rule sets (rule providers).
+- **Rule tester** — enter a domain or URL to see the exact rule the core matches (GEOSITE and rule sets included), the route taken and connect time.
+- **Custom rules** — exact domain, domain suffix, keyword, IP / CIDR or process, routed to Proxy, Direct, Reject or a specific group. They take priority over subscription rules, survive subscription updates, and can be reordered or toggled.
+- **Fallback domains** — a local history of domains that matched no specific rule. Let AI triage them in bulk and add the ones you pick as custom rules.
+
+### Connections
+
+- Every request recorded: target, process, matched rule, node, traffic and time.
+- Filter by active / closed / failed, search by domain, process, rule or node.
+- Close one or all connections, copy a domain, or add a rule for it straight from the log.
+
+### AI judgment (optional)
+
+- Identify the service behind a domain and get a routing suggestion with a confidence score.
+- Works with any OpenAI-compatible endpoint; API key stored in the Keychain.
+- Privacy first: only the domain, port, current route and matched rule type are sent — never IPs, nodes, groups or subscription details. You confirm every request; results are cached locally for 30 days.
+
+### Hosts (macOS)
+
+- Keep several hosts profiles, switch them on and off, and apply them system-wide.
+- Table or plain-text editing, per-line toggles, conflict detection and line-level validation.
+- The original system hosts is never modified; Caral manages its own section.
+- **Import from SwitchHosts**, including which profiles are on.
+- Domains in enabled hosts profiles can bypass the proxy automatically so hosts take effect.
+
+### LAN sync
+
+- Discover other Caral devices on the same network and pair with a one-time 6-digit code.
+- Sync subscriptions, custom rules and settings between Mac, Windows and Android.
+- End-to-end encrypted, device identity pinned after pairing, no server involved. Syncing the AI API key is a separate opt-in.
+
+### System integration (macOS)
+
+- Menu bar extra with connect switch, mode, quick nodes and “copy terminal proxy command”.
+- System proxy exclusions: local / LAN addresses, custom domains, IPs and CIDR ranges.
+- **System proxy guard** restores the proxy if another app changes it.
+- Allow LAN devices — let phones and TVs use your Mac as a proxy.
+- Light, dark or follow system; interface scaling with ⌘= / ⌘− / ⌘0.
+
+## Platform support
+
+| Platform | UI | Status | Notes |
+|---|---|---|---|
+| macOS 14+ (Apple Silicon) | SwiftUI | ✅ Full feature set | Main window + menu bar, TUN via privileged helper, hosts profiles |
+| Windows 10 2004+ (x64 / ARM64) | WinUI 3 | 🟡 Preview | No admin needed, portable; TUN, hosts and AI screens coming later |
+| Android 8.0+ (arm64) | Jetpack Compose | 🟡 Preview | TUN via `VpnService`; AI judgment UI and hosts coming later |
+
+See [docs/windows-port.md](docs/windows-port.md) and [docs/android-port.md](docs/android-port.md) for detailed progress.
+
+## Install
+
+Grab the latest build from [Releases](https://github.com/csswork/Caral/releases/latest).
+
+- **macOS** — unzip and drag `Caral.app` to `/Applications`. The app is not notarized yet, so on first launch right-click it and choose **Open**, or run:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Caral.app
+  ```
+
+- **Windows** — unzip `Caral-win-x64.zip` or `Caral-win-arm64.zip` anywhere and run `Caral.exe`. No installer and no admin rights required.
+- **Android** — install the APK and allow the VPN permission when you first connect.
+
+## Security & privacy
+
+- Subscription links and API keys are stored only in the OS credential store and never logged.
+- Only `https://` subscription links are accepted; downloads are size-limited.
+- The bundled mihomo core is pinned and verified by SHA-256.
+- The macOS TUN helper runs the core as root but only forwards an allow-listed set of control requests from the current user; remove it any time in Settings.
+- Fallback-domain history and AI cache stay in the local data folder (readable only by you).
+- No telemetry, no accounts, no servers of our own.
+
+## Build from source
+
+Requirements: Rust (stable), Xcode for macOS, .NET 10 for Windows, Android SDK / NDK for Android.
 
 ```bash
-scripts/fetch-mihomo.sh          # 下载内核到 vendor/（首次）
-cargo test                       # 单元测试 + 本机 Clash Verge 订阅兼容性测试
-cargo test -p caral-core --test e2e -- --ignored --nocapture   # 启动真实内核的端到端测试
-scripts/build-macos.sh --run     # 构建并打开 build/Caral.app
+scripts/fetch-mihomo.sh          # download the pinned core into vendor/ (first time)
+cargo test                       # unit tests + subscription compatibility tests
+cargo test -p caral-core --test e2e -- --ignored --nocapture   # end-to-end tests with a real core
+scripts/build-macos.sh --run     # build and open build/Caral.app
 ```
 
-`build-macos.sh` 会优先用钥匙串里名为「Caral Local Signing」的自签名证书签名（也可用 `CARAL_SIGN_IDENTITY` 指定）。
-签名固定后，钥匙串里订阅链接等条目只需「始终允许」一次；用临时签名时每次重新构建都会再次弹出授权框。
+`build-macos.sh` signs with a self-signed certificate named “Caral Local Signing” from your keychain if present (or set `CARAL_SIGN_IDENTITY`). With a stable signature you only need to click “Always Allow” once for Keychain items; ad-hoc signing prompts again after every rebuild.
 
-调试时可用独立数据目录，避免影响日常使用：
+Use a separate data folder while debugging so your daily setup stays untouched:
 
 ```bash
 open -n --env CARAL_DATA_DIR=/tmp/caral-dev build/Caral.app
 ```
 
-## Windows 版
+### Windows
 
-Rust 核心、C# 绑定和逻辑层在 Mac 上交叉编译并测试，WinUI 界面在 Windows（可以是虚拟机）里编译：
+The Rust core, C# bindings and logic layer cross-compile and test on a Mac; the WinUI UI compiles on Windows (a VM works):
 
 ```bash
-scripts/build-windows.sh                                              # Mac：caral_ffi.dll（x64/ARM64）、C# 绑定、内核、单元测试
-powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run # Windows：编译并启动
+scripts/build-windows.sh                                               # Mac: caral_ffi.dll (x64/ARM64), C# bindings, core, unit tests
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run # Windows: build and launch
 ```
 
-推送到 GitHub 后，`.github/workflows/windows.yml` 会在 Windows 运行器上完整构建 x64 / ARM64 并上传可运行的 `Caral.exe`。工具链安装与细节见 `docs/windows-port.md` §6。
+Pushing to GitHub runs `.github/workflows/windows.yml`, which builds x64 and ARM64 on Windows runners and uploads a runnable `Caral.exe`. Toolchain setup is in [docs/windows-port.md](docs/windows-port.md) §6.
 
-## 多语言
+### Android
 
-每种语言一个扁平 JSON（`键 → 文案`，`{0}` 为参数，`<键>#one` 为数量为 1 时的写法）。
-新增语言：复制 `apps/macos/Sources/Caral/i18n/en.json` 为 `<语言代码>.json` 并翻译，
-放进源码目录随应用发布，或直接放到 `~/Library/Application Support/Caral/i18n/` 立即生效。
+```bash
+scripts/build-android.sh         # builds the cmfa-flavored mihomo, Rust core, Kotlin bindings and the APK
+```
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `crates/caral-profile` | Subscription download and parsing (Clash YAML / node links), reference validation, safe runtime config generation |
+| `crates/caral-core` | Subscription storage (links in the OS credential store), mihomo process and controller, system proxy, rules, LAN sync, AI; the `Engine` facade |
+| `crates/caral-ffi` | UniFFI exports for the native UIs (errors returned as “code + arguments” for easy localization) |
+| `crates/caral-helper` | Privileged TUN helper: runs the core as root and forwards only allow-listed control requests |
+| `apps/macos` | SwiftUI main window + menu bar; language packs in `Sources/Caral/i18n/*.json` |
+| `apps/windows` | WinUI 3 UI (`Caral`) + a WinUI-free logic layer (`Caral.Core`, testable on a Mac) |
+| `apps/android` | Jetpack Compose UI, `VpnService`, Keystore-backed secrets |
+| `scripts/` | `fetch-mihomo.sh` / `fetch-geo.sh` (pinned versions + SHA-256), platform build scripts, icon generators |
+
+## Localization
+
+Each language is a flat JSON file (`key → text`, `{0}` for arguments, `<key>#one` for the singular form).
+To add a language, copy `apps/macos/Sources/Caral/i18n/en.json` to `<language-code>.json` and translate it. Ship it in the source folder, or drop it into `~/Library/Application Support/Caral/i18n/` to use it immediately.
+
+Pull requests with new translations are welcome.
+
+## Acknowledgements
+
+- [mihomo](https://github.com/MetaCubeX/mihomo) — the proxy core
+- [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — GeoSite / GeoIP data
+- [UniFFI](https://github.com/mozilla/uniffi-rs) — Rust ↔ Swift / Kotlin / C# bindings
+- [Twemoji Mozilla](https://github.com/mozilla/twemoji-colr) — flag emoji on Windows

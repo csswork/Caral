@@ -12,6 +12,14 @@
         <ResourceDictionary Source="ms-appx:///Theme/Colors.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
+    <!--
+        默认字体：正文用系统的 Segoe UI Variable，后面接 Twemoji 作为 emoji 回退——Windows 自带的 Segoe UI Emoji
+        不显示国旗（会显示成 HK、JP 这样的字母），节点名、分组名里的国旗由 Twemoji 显示，与 macOS / 安卓版一致。
+        汉字等两者都没有的字符仍走系统的字体回退。页面、控件里的文字都继承这个字体。
+    -->
+    <FontFamily x:Key="CaralFontFamily">Segoe UI Variable Text, ms-appx:///Assets/Fonts/Twemoji.Mozilla.ttf#Twemoji Mozilla</FontFamily>
+    <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, ms-appx:///Assets/Fonts/Twemoji.Mozilla.ttf#Twemoji Mozilla</FontFamily>
+
     <!-- 原生控件统一圆角，与 Caral 的控件一致 -->
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
@@ -19,6 +27,7 @@
     <!-- ==================== 文字 ==================== -->
 
     <Style x:Key="CaralTextBase" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource CaralFontFamily}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Foreground" Value="{ThemeResource CaralText}" />
         <Setter Property="TextWrapping" Value="NoWrap" />
@@ -220,6 +229,7 @@
     </ControlTemplate>
 
     <Style x:Key="CaralButtonBase" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource CaralFontFamily}" />
         <Setter Property="Template" Value="{StaticResource CaralButtonTemplate}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{ThemeResource CaralText}" />
@@ -405,6 +415,7 @@
     </Style>
 
     <Style TargetType="c:SelectCard">
+        <Setter Property="FontFamily" Value="{StaticResource CaralFontFamily}" />
         <Setter Property="Padding" Value="20" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -531,6 +542,29 @@
                     <Border Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="2">
                         <Grid x:Name="Panel" ColumnSpacing="2" />
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 可排序的表头单元：没有底色，文字颜色由控件自己按状态设置 -->
+    <Style TargetType="c:SortHeaderCell">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:SortHeaderCell">
+                    <Grid Background="{TemplateBinding Background}">
+                        <ContentPresenter
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="Center"
+                            Content="{TemplateBinding Content}" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

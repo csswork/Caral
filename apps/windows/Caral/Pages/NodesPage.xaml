@@ -4,81 +4,393 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Caral.Pages"
     xmlns:caral="using:Caral"
-    xmlns:core="using:Caral.Core">
+    xmlns:c="using:Caral.Controls">
 
-    <Grid Padding="32,20,32,0" RowSpacing="12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid>
-            <StackPanel>
-                <TextBlock Text="{caral:Tr Key=nodes.title}" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="Subtitle" Style="{StaticResource PageSubtitleStyle}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
-                <AutoSuggestBox x:Name="Search" Width="220" PlaceholderText="{caral:Tr Key=nodes.search}" QueryIcon="Find" TextChanged="Search_TextChanged" />
-                <ComboBox x:Name="Sort" SelectionChanged="Sort_SelectionChanged" MinWidth="120">
-                    <ComboBoxItem Content="{caral:Tr Key=nodes.sort_default}" />
-                    <ComboBoxItem Content="{caral:Tr Key=nodes.sort_delay}" />
-                </ComboBox>
-                <Button x:Name="TestAllButton" Style="{StaticResource AccentButtonStyle}" Click="TestAll_Click">
+    <!--
+        与 macOS 版 NodesView 相同的结构：页头（标题、说明、全部测速）→ 分组胶囊 → 工具条（搜索、排序、布局）
+        → 列表（表格卡片）或网格（卡片格子）。整页一起滚动，节点用 ItemsRepeater 虚拟化。
+    -->
+    <ScrollViewer x:Name="PageScroll" Style="{StaticResource CaralPageScroll}">
+        <StackPanel Padding="32,8,32,32" Spacing="16">
+
+            <!-- 页头 -->
+            <Grid ColumnSpacing="16" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{caral:Tr Key=nodes.title}" Style="{StaticResource CaralPageTitle}" />
+                    <TextBlock x:Name="Subtitle" Style="{StaticResource CaralPageSubtitle}" />
+                </StackPanel>
+                <Button
+                    x:Name="TestAllButton"
+                    Grid.Column="1"
+                    Style="{StaticResource CaralPrimaryButton}"
+                    VerticalAlignment="Center"
+                    Click="TestAll_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <ProgressRing x:Name="TestingRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed" />
-                        <TextBlock x:Name="TestAllText" Text="{caral:Tr Key=nodes.test_all}" />
+                        <Grid Width="16" Height="16" VerticalAlignment="Center">
+                            <c:CaralIcon x:Name="TestAllIcon" Icon="gauge" Size="14" Weight="1.8" />
+                            <ProgressRing
+                                x:Name="TestingRing"
+                                Width="14"
+                                Height="14"
+                                IsActive="False"
+                                Visibility="Collapsed"
+                                Foreground="{ThemeResource CaralOnPrimary}" />
+                        </Grid>
+                        <TextBlock x:Name="TestAllText" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-            </StackPanel>
-        </Grid>
-
-        <Grid Grid.Row="1" ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- 可手动选择的分组 -->
-            <ListView x:Name="GroupList" SelectionMode="Single" SelectionChanged="Group_SelectionChanged" Padding="0,0,0,24">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="core:GroupRow">
-                        <StackPanel Padding="0,8">
-                            <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind Now}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-
-            <Grid Grid.Column="1">
-                <TextBlock x:Name="Empty" Style="{StaticResource PageSubtitleStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                <GridView x:Name="NodeGrid" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Node_ItemClick" Padding="0,0,0,24">
-                    <GridView.ItemTemplate>
-                        <DataTemplate x:DataType="core:NodeRow">
-                            <Grid Width="210" Height="64" Padding="12,8" ColumnSpacing="10" CornerRadius="6"
-                                  BorderThickness="{x:Bind local:NodesPage.Border(Selected)}"
-                                  BorderBrush="{ThemeResource AccentFillColorDefaultBrush}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.ContextFlyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem Text="{caral:Tr Key=nodes.test_one}" Tag="{x:Bind Name}" Click="TestNode_Click" />
-                                    </MenuFlyout>
-                                </Grid.ContextFlyout>
-                                <TextBlock Text="{x:Bind Flag}" FontSize="20" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Display}" TextTrimming="CharacterEllipsis" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{x:Bind Kind}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind DelayText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind caral:Ui.QualityBrush(Quality)}" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </GridView.ItemTemplate>
-                </GridView>
             </Grid>
-        </Grid>
-    </Grid>
+
+            <!-- 分组：一排可横向滚动的胶囊（由代码生成），选中为反色块 -->
+            <ScrollViewer
+                x:Name="ChipScroller"
+                HorizontalScrollMode="Enabled"
+                HorizontalScrollBarVisibility="Hidden"
+                VerticalScrollMode="Disabled"
+                VerticalScrollBarVisibility="Disabled"
+                Visibility="Collapsed">
+                <StackPanel x:Name="ChipPanel" Orientation="Horizontal" Spacing="8" Padding="0,2" />
+            </ScrollViewer>
+
+            <!-- 工具条：搜索、排序、（网格时）卡片大小、布局 -->
+            <Grid x:Name="Toolbar" ColumnSpacing="12" SizeChanged="Toolbar_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <TextBox
+                        x:Name="Search"
+                        Style="{StaticResource CaralTextBox}"
+                        Padding="36,5,10,6"
+                        PlaceholderText="{caral:Tr Key=nodes.search}"
+                        TextChanged="Search_TextChanged" />
+                    <c:CaralIcon
+                        Icon="search"
+                        Size="14"
+                        Margin="12,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Foreground="{ThemeResource CaralText3}" />
+                </Grid>
+                <c:Segmented x:Name="SortSeg" Grid.Column="1" SelectedIndex="0">
+                    <c:SegmentItem Text="{caral:Tr Key=nodes.sort_default}" />
+                    <c:SegmentItem Text="{caral:Tr Key=nodes.sort_delay}" Icon="signal" />
+                </c:Segmented>
+                <Border
+                    x:Name="SizeBox"
+                    Grid.Column="2"
+                    Height="32"
+                    Padding="12,0"
+                    CornerRadius="8"
+                    Background="{ThemeResource CaralInset}"
+                    Visibility="Collapsed"
+                    ToolTipService.ToolTip="{caral:Tr Key=nodes.card_size}">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <c:CaralIcon Icon="grid" Size="10" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                        <Slider
+                            x:Name="SizeSlider"
+                            Width="88"
+                            Minimum="130"
+                            Maximum="340"
+                            StepFrequency="30"
+                            SnapsTo="StepValues"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{caral:Tr Key=nodes.card_size}"
+                            ValueChanged="SizeSlider_ValueChanged" />
+                        <c:CaralIcon Icon="grid" Size="14" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <c:Segmented
+                    x:Name="LayoutSeg"
+                    Grid.Column="3"
+                    SelectedIndex="0"
+                    ToolTipService.ToolTip="{caral:Tr Key=nodes.layout}"
+                    AutomationProperties.Name="{caral:Tr Key=nodes.layout}">
+                    <c:SegmentItem Icon="listRows" />
+                    <c:SegmentItem Icon="grid" />
+                </c:Segmented>
+            </Grid>
+
+            <!-- 没有可选分组 / 网格下没有匹配 -->
+            <Border x:Name="EmptyCard" Style="{StaticResource CaralCard}" Visibility="Collapsed">
+                <StackPanel Spacing="12" Padding="0,28" HorizontalAlignment="Center">
+                    <c:CaralIcon x:Name="EmptyIcon" Icon="globe" Size="24" Foreground="{ThemeResource CaralText3}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource CaralBody2}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+            </Border>
+
+            <!-- 列表布局：表头 + 行 -->
+            <Border x:Name="ListCard" Style="{StaticResource CaralListCard}" Visibility="Collapsed">
+                <StackPanel>
+                    <Grid Height="36" Margin="6,0" Padding="12,0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="132" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="28" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="ColName"
+                            Grid.Column="1"
+                            Style="{StaticResource CaralCaption}"
+                            FontWeight="SemiBold"
+                            CharacterSpacing="60"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="ColKind"
+                            Grid.Column="2"
+                            Width="96"
+                            Text="{caral:Tr Key=nodes.col_kind}"
+                            Style="{StaticResource CaralCaption}"
+                            FontWeight="SemiBold"
+                            CharacterSpacing="60"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            Grid.Column="3"
+                            Text="{caral:Tr Key=nodes.col_delay}"
+                            Style="{StaticResource CaralCaption}"
+                            FontWeight="SemiBold"
+                            CharacterSpacing="60"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center" />
+                    </Grid>
+                    <Border Height="1" Background="{ThemeResource CaralStroke}" />
+
+                    <StackPanel x:Name="ListEmpty" Spacing="12" Padding="0,48" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <c:CaralIcon Icon="search" Size="24" Foreground="{ThemeResource CaralText3}" HorizontalAlignment="Center" />
+                        <TextBlock Text="{caral:Tr Key=nodes.no_match}" Style="{StaticResource CaralBody2}" HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <ItemsRepeater x:Name="NodeList" Margin="0,6">
+                        <ItemsRepeater.Layout>
+                            <StackLayout />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="local:NodeItem">
+                                <Button
+                                    Style="{StaticResource CaralRowButton}"
+                                    Height="44"
+                                    Margin="6,0"
+                                    Background="{x:Bind RowBackground}"
+                                    Tag="{x:Bind Name}"
+                                    AutomationProperties.Name="{x:Bind Display}"
+                                    Click="Node_Click">
+                                    <Button.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="{caral:Tr Key=nodes.test_one}" Tag="{x:Bind Name}" Click="TestNode_Click" />
+                                        </MenuFlyout>
+                                    </Button.ContextFlyout>
+                                    <Grid Padding="12,0" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="3" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="132" />
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="28" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- 左侧指示条：选中为紫色，否则按延迟着色 -->
+                                        <Border
+                                            Width="3"
+                                            Height="16"
+                                            CornerRadius="1.5"
+                                            VerticalAlignment="Center"
+                                            Background="{x:Bind Indicator}"
+                                            Opacity="{x:Bind IndicatorOpacity}" />
+
+                                        <!-- 国旗 + 名称 -->
+                                        <Grid Grid.Column="1" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="22" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Text="{x:Bind Flag}"
+                                                FontSize="16"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Visibility="{x:Bind FlagVisibility}" />
+                                            <c:CaralIcon
+                                                Icon="globe"
+                                                Size="14"
+                                                Foreground="{ThemeResource CaralText3}"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Visibility="{x:Bind GlobeVisibility}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{x:Bind Display}"
+                                                Style="{StaticResource CaralBody}"
+                                                FontWeight="{x:Bind NameWeight}"
+                                                VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <!-- 协议 -->
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            Width="96"
+                                            Text="{x:Bind Kind}"
+                                            Style="{StaticResource CaralBody2}"
+                                            FontSize="12"
+                                            VerticalAlignment="Center"
+                                            Visibility="{x:Bind KindVisibility}" />
+
+                                        <!-- 延迟条 + 数值 -->
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <c:Bar
+                                                Width="48"
+                                                Height="5"
+                                                CornerRadius="2.5"
+                                                VerticalAlignment="Center"
+                                                Fraction="{x:Bind Fraction}"
+                                                Foreground="{x:Bind BarBrush}" />
+                                            <TextBlock
+                                                Width="64"
+                                                Text="{x:Bind DelayText}"
+                                                Style="{StaticResource CaralMono}"
+                                                FontWeight="SemiBold"
+                                                TextAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Foreground="{x:Bind DelayBrush}" />
+                                        </StackPanel>
+
+                                        <!-- 单节点测速 -->
+                                        <Button
+                                            Grid.Column="4"
+                                            Style="{StaticResource CaralIconButton}"
+                                            Foreground="{ThemeResource CaralText3}"
+                                            Tag="{x:Bind Name}"
+                                            IsEnabled="{x:Bind CanTest}"
+                                            ToolTipService.ToolTip="{caral:Tr Key=nodes.test_one}"
+                                            AutomationProperties.Name="{caral:Tr Key=nodes.test_one}"
+                                            Click="TestNode_Click">
+                                            <Grid>
+                                                <c:CaralIcon Icon="gauge" Size="14" Visibility="{x:Bind IdleVisibility}" />
+                                                <ProgressRing Width="14" Height="14" IsActive="{x:Bind Busy}" Visibility="{x:Bind BusyVisibility}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <c:SelectionMark
+                                            Grid.Column="5"
+                                            IsChecked="{x:Bind Selected}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </Border>
+
+            <!-- 网格布局：卡片格子，选中为紫色描边浅底（SelectCard） -->
+            <ItemsRepeater x:Name="NodeGrid" Visibility="Collapsed">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout
+                        x:Name="GridLayout"
+                        MinItemWidth="220"
+                        MinColumnSpacing="12"
+                        MinRowSpacing="12"
+                        ItemsStretch="Fill" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="local:NodeItem">
+                        <c:SelectCard
+                            Padding="14"
+                            IsSelected="{x:Bind Selected}"
+                            Tag="{x:Bind Name}"
+                            AutomationProperties.Name="{x:Bind Display}"
+                            Click="Node_Click">
+                            <c:SelectCard.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="{caral:Tr Key=nodes.test_one}" Tag="{x:Bind Name}" Click="TestNode_Click" />
+                                </MenuFlyout>
+                            </c:SelectCard.ContextFlyout>
+                            <Grid RowSpacing="10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- 国旗与选中标记 -->
+                                <Grid Height="26">
+                                    <TextBlock
+                                        Text="{x:Bind Flag}"
+                                        FontSize="20"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        Visibility="{x:Bind FlagVisibility}" />
+                                    <c:CaralIcon
+                                        Icon="globe"
+                                        Size="18"
+                                        Foreground="{ThemeResource CaralText3}"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        Visibility="{x:Bind GlobeVisibility}" />
+                                    <c:SelectionMark
+                                        IsChecked="{x:Bind Selected}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top" />
+                                </Grid>
+
+                                <!-- 名称：固定两行高，格子等高 -->
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Height="40"
+                                    Text="{x:Bind Display}"
+                                    Style="{StaticResource CaralBody}"
+                                    FontWeight="{x:Bind CardNameWeight}"
+                                    TextWrapping="Wrap"
+                                    MaxLines="2" />
+
+                                <!-- 协议角标、延迟徽标、测速 -->
+                                <Grid Grid.Row="2" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <c:Badge Text="{x:Bind Kind}" Visibility="{x:Bind CardKindVisibility}" />
+                                    <c:Badge
+                                        Grid.Column="2"
+                                        Text="{x:Bind DelayText}"
+                                        Foreground="{x:Bind DelayBrush}"
+                                        Background="{x:Bind DelaySoft}" />
+                                    <Button
+                                        Grid.Column="3"
+                                        Style="{StaticResource CaralIconButton}"
+                                        Width="24"
+                                        Height="24"
+                                        Foreground="{ThemeResource CaralText3}"
+                                        Tag="{x:Bind Name}"
+                                        IsEnabled="{x:Bind CanTest}"
+                                        ToolTipService.ToolTip="{caral:Tr Key=nodes.test_one}"
+                                        AutomationProperties.Name="{caral:Tr Key=nodes.test_one}"
+                                        Click="TestNode_Click">
+                                        <Grid>
+                                            <c:CaralIcon Icon="gauge" Size="13" Visibility="{x:Bind IdleVisibility}" />
+                                            <ProgressRing Width="12" Height="12" IsActive="{x:Bind Busy}" Visibility="{x:Bind BusyVisibility}" />
+                                        </Grid>
+                                    </Button>
+                                </Grid>
+                            </Grid>
+                        </c:SelectCard>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
+    </ScrollViewer>
 </local:CaralPage>

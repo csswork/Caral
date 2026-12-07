@@ -168,7 +168,13 @@ public sealed partial class MainWindow : Window
     private void UpdateNav()
     {
         foreach (var (tab, b) in _navButtons)
-            b.Style = Ui.Style(tab == Model.Tab ? "CaralNavSelectedButton" : "CaralNavButton");
+        {
+            var selected = tab == Model.Tab;
+            b.Style = Ui.Style(selected ? "CaralNavSelectedButton" : "CaralNavButton");
+            // 换样式后图标不会跟着按钮的新文字色变，直接设
+            if (b.Content is StackPanel { Children: [CaralIcon icon, ..] })
+                icon.Foreground = Ui.Brush(selected ? "CaralOnInverse" : "CaralText");
+        }
     }
 
     /// <summary>侧边栏底部的状态卡片：状态 + 模式、实时速度、累计流量。</summary>

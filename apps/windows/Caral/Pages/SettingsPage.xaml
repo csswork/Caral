@@ -4,163 +4,436 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Caral.Pages"
     xmlns:caral="using:Caral"
-    xmlns:core="using:Caral.Core">
+    xmlns:c="using:Caral.Controls">
 
-    <ScrollViewer>
-        <StackPanel MaxWidth="880" Padding="32,20,32,32" Spacing="4">
-            <TextBlock Text="{caral:Tr Key=settings.title}" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock Text="{caral:Tr Key=settings.subtitle}" Style="{StaticResource PageSubtitleStyle}" />
+    <local:CaralPage.Resources>
+        <!--
+            外观卡片上的迷你窗口缩略图：展示「另一种主题」长什么样，所以这里必须用固定颜色，不能跟随当前主题。
+            数值与 macOS 版 SettingsView.swift 的 AppearanceTile 相同（背景 / 卡片 / 线条，品牌紫小条）。
+        -->
+        <SolidColorBrush x:Key="PreviewBrand" Color="#FFA99BFF" />
+        <SolidColorBrush x:Key="PreviewLightBg" Color="#FFF6F5FA" />
+        <SolidColorBrush x:Key="PreviewLightCard" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="PreviewLightLine" Color="#FFDEDBE8" />
+        <SolidColorBrush x:Key="PreviewDarkBg" Color="#FF121118" />
+        <SolidColorBrush x:Key="PreviewDarkCard" Color="#FF201F29" />
+        <SolidColorBrush x:Key="PreviewDarkLine" Color="#FF34323F" />
+        <!-- 「跟随系统」：左半浅色、右半深色（用硬分界的渐变铺底，圆角由外框裁切） -->
+        <LinearGradientBrush x:Key="PreviewSplitBg" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Offset="0" Color="#FFF6F5FA" />
+            <GradientStop Offset="0.5" Color="#FFF6F5FA" />
+            <GradientStop Offset="0.5" Color="#FF121118" />
+            <GradientStop Offset="1" Color="#FF121118" />
+        </LinearGradientBrush>
+
+        <Style x:Key="PreviewFrame" TargetType="Border">
+            <Setter Property="Height" Value="64" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CaralStroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="PreviewContent" TargetType="StackPanel">
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Spacing" Value="4" />
+        </Style>
+        <Style x:Key="PreviewPill" TargetType="Border">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="6" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Background" Value="{StaticResource PreviewBrand}" />
+        </Style>
+        <Style x:Key="PreviewCardBar" TargetType="Border">
+            <Setter Property="Height" Value="18" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+        <Style x:Key="PreviewLine" TargetType="Border">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+
+        <!-- 局域网同步里的提示文字（配对失败 / 成功 / 输入配对码的说明） -->
+        <Style x:Key="LanNotice" TargetType="TextBlock" BasedOn="{StaticResource CaralFootnote}">
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Margin" Value="16,0,16,12" />
+        </Style>
+    </local:CaralPage.Resources>
+
+    <ScrollViewer Style="{StaticResource CaralPageScroll}">
+        <StackPanel Padding="32,8,32,32" Spacing="24" SizeChanged="Body_SizeChanged">
+
+            <!-- 页头 -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{caral:Tr Key=settings.title}" Style="{StaticResource CaralPageTitle}" />
+                <TextBlock Text="{caral:Tr Key=settings.subtitle}" Style="{StaticResource CaralPageSubtitle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- 外观：三张带迷你窗口缩略图的卡片 -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=settings.appearance}" Style="{StaticResource CaralSectionLabel}" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <c:SelectCard x:Name="AppearSystemCard" Padding="12" Click="Appearance_Click">
+                        <StackPanel Spacing="12">
+                            <Border Style="{StaticResource PreviewFrame}" Background="{StaticResource PreviewSplitBg}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Style="{StaticResource PreviewContent}">
+                                        <Border Style="{StaticResource PreviewPill}" />
+                                        <Border Style="{StaticResource PreviewCardBar}" Background="{StaticResource PreviewLightCard}" />
+                                        <Border Style="{StaticResource PreviewLine}" Background="{StaticResource PreviewLightLine}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Style="{StaticResource PreviewContent}">
+                                        <Border Style="{StaticResource PreviewPill}" />
+                                        <Border Style="{StaticResource PreviewCardBar}" Background="{StaticResource PreviewDarkCard}" />
+                                        <Border Style="{StaticResource PreviewLine}" Background="{StaticResource PreviewDarkLine}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{caral:Tr Key=settings.follow_system}" Style="{StaticResource CaralRowTitle}" VerticalAlignment="Center" />
+                                <c:SelectionMark x:Name="AppearSystemMark" Grid.Column="1" />
+                            </Grid>
+                        </StackPanel>
+                    </c:SelectCard>
+
+                    <c:SelectCard x:Name="AppearLightCard" Grid.Column="1" Padding="12" Click="Appearance_Click">
+                        <StackPanel Spacing="12">
+                            <Border Style="{StaticResource PreviewFrame}" Background="{StaticResource PreviewLightBg}">
+                                <StackPanel Style="{StaticResource PreviewContent}">
+                                    <Border Style="{StaticResource PreviewPill}" />
+                                    <Border Style="{StaticResource PreviewCardBar}" Background="{StaticResource PreviewLightCard}" />
+                                    <Border Style="{StaticResource PreviewLine}" Background="{StaticResource PreviewLightLine}" />
+                                </StackPanel>
+                            </Border>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{caral:Tr Key=settings.light}" Style="{StaticResource CaralRowTitle}" VerticalAlignment="Center" />
+                                <c:SelectionMark x:Name="AppearLightMark" Grid.Column="1" />
+                            </Grid>
+                        </StackPanel>
+                    </c:SelectCard>
+
+                    <c:SelectCard x:Name="AppearDarkCard" Grid.Column="2" Padding="12" Click="Appearance_Click">
+                        <StackPanel Spacing="12">
+                            <Border Style="{StaticResource PreviewFrame}" Background="{StaticResource PreviewDarkBg}">
+                                <StackPanel Style="{StaticResource PreviewContent}">
+                                    <Border Style="{StaticResource PreviewPill}" />
+                                    <Border Style="{StaticResource PreviewCardBar}" Background="{StaticResource PreviewDarkCard}" />
+                                    <Border Style="{StaticResource PreviewLine}" Background="{StaticResource PreviewDarkLine}" />
+                                </StackPanel>
+                            </Border>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{caral:Tr Key=settings.dark}" Style="{StaticResource CaralRowTitle}" VerticalAlignment="Center" />
+                                <c:SelectionMark x:Name="AppearDarkMark" Grid.Column="1" />
+                            </Grid>
+                        </StackPanel>
+                    </c:SelectCard>
+                </Grid>
+            </StackPanel>
+
+            <!-- 语言：分段控件（跟随系统 + 已加载的语言），下方说明 -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=settings.language}" Style="{StaticResource CaralSectionLabel}" />
+                <c:Segmented x:Name="LanguageSegments" />
+                <TextBlock Text="{caral:Tr Key=settings.language_hint}" Style="{StaticResource CaralFootnote}" />
+            </StackPanel>
+
+            <!-- 接管方式：系统代理（推荐）/ 虚拟网卡（Windows 暂不支持）/ 仅本地端口 -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=settings.takeover}" Style="{StaticResource CaralSectionLabel}" />
+                <!-- 宽度不够时由代码改成上下排列（Body_SizeChanged） -->
+                <Grid x:Name="TakeGrid" ColumnSpacing="12" RowSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <c:SelectCard x:Name="TakeSystemCard" Padding="16" Click="TakeSystem_Click">
+                        <StackPanel Spacing="12">
+                            <Grid>
+                                <c:IconTile x:Name="TakeSystemTile" Icon="monitor" HorizontalAlignment="Left" />
+                                <c:Badge
+                                    Text="{caral:Tr Key=settings.recommended}"
+                                    HorizontalAlignment="Right"
+                                    Foreground="{ThemeResource CaralAccentText}"
+                                    Background="{ThemeResource CaralAccentSoft}" />
+                            </Grid>
+                            <TextBlock Text="{caral:Tr Key=take.system}" Style="{StaticResource CaralBody}" FontWeight="SemiBold" />
+                            <TextBlock Text="{caral:Tr Key=take.system_detail}" Style="{StaticResource CaralFootnote2}" />
+                        </StackPanel>
+                    </c:SelectCard>
+
+                    <!-- Windows 版没有虚拟网卡模式：卡片禁用，说明文字（take.tun_detail 的 Windows 改写）写明暂不支持 -->
+                    <c:SelectCard x:Name="TakeTunCard" Grid.Column="1" Padding="16" IsEnabled="False">
+                        <StackPanel Spacing="12">
+                            <c:IconTile Icon="route" HorizontalAlignment="Left" />
+                            <TextBlock Text="{caral:Tr Key=take.tun}" Style="{StaticResource CaralBody}" FontWeight="SemiBold" />
+                            <TextBlock Text="{caral:Tr Key=take.tun_detail}" Style="{StaticResource CaralFootnote2}" />
+                        </StackPanel>
+                    </c:SelectCard>
+
+                    <c:SelectCard x:Name="TakePortCard" Grid.Column="2" Padding="16" Click="TakePort_Click">
+                        <StackPanel Spacing="12">
+                            <c:IconTile x:Name="TakePortTile" Icon="hash" HorizontalAlignment="Left" />
+                            <TextBlock Text="{caral:Tr Key=take.port}" Style="{StaticResource CaralBody}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="PortDetail" Style="{StaticResource CaralFootnote2}" />
+                        </StackPanel>
+                    </c:SelectCard>
+                </Grid>
+            </StackPanel>
 
             <!-- 常规 -->
-            <TextBlock Text="{caral:Tr Key=settings.general}" Style="{StaticResource SectionHeaderStyle}" />
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="16">
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.language}" />
-                            <TextBlock Text="{caral:Tr Key=settings.language_hint}" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <ComboBox x:Name="LanguageBox" HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="180" SelectionChanged="Language_SelectionChanged" />
-                    </Grid>
-                    <Grid>
-                        <TextBlock Text="{caral:Tr Key=settings.appearance}" VerticalAlignment="Center" />
-                        <ComboBox x:Name="AppearanceBox" HorizontalAlignment="Right" MinWidth="180" SelectionChanged="Appearance_SelectionChanged">
-                            <ComboBoxItem Content="{caral:Tr Key=settings.follow_system}" />
-                            <ComboBoxItem Content="{caral:Tr Key=settings.light}" />
-                            <ComboBoxItem Content="{caral:Tr Key=settings.dark}" />
-                        </ComboBox>
-                    </Grid>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.launch_at_login}" />
-                            <TextBlock Text="{caral:Tr Key=settings.launch_at_login_hint}" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <ToggleSwitch x:Name="LaunchSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent="" Toggled="Launch_Toggled" />
-                    </Grid>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=windows.close_to_tray}" />
-                            <TextBlock Text="{caral:Tr Key=windows.close_to_tray_hint}" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <ToggleSwitch x:Name="TraySwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent="" Toggled="Tray_Toggled" />
-                    </Grid>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.auto_connect}" />
-                            <TextBlock Text="{caral:Tr Key=settings.auto_connect_hint}" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <ToggleSwitch x:Name="AutoConnectSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent="" Toggled="Network_Changed" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- 接管方式与端口 -->
-            <TextBlock Text="{caral:Tr Key=settings.takeover}" Style="{StaticResource SectionHeaderStyle}" />
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="16">
-                    <RadioButtons x:Name="TakeOverButtons" SelectionChanged="Network_Changed">
-                        <RadioButton>
-                            <StackPanel>
-                                <TextBlock Text="{caral:Tr Key=take.system}" />
-                                <TextBlock Text="{caral:Tr Key=take.system_detail}" Style="{StaticResource CaptionStyle}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton>
-                            <StackPanel>
-                                <TextBlock Text="{caral:Tr Key=take.port}" />
-                                <TextBlock x:Name="PortDetail" Style="{StaticResource CaptionStyle}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton IsEnabled="False">
-                            <StackPanel>
-                                <TextBlock Text="{caral:Tr Key=take.tun}" />
-                                <TextBlock Text="{caral:Tr Key=take.tun_detail}" Style="{StaticResource CaptionStyle}" />
-                            </StackPanel>
-                        </RadioButton>
-                    </RadioButtons>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.port}" />
-                            <TextBlock Text="{caral:Tr Key=settings.port_hint}" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <NumberBox x:Name="PortBox" HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="120" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Hidden" ValueChanged="Port_ValueChanged" />
-                    </Grid>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.allow_lan}" />
-                            <TextBlock x:Name="AllowLanHint" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <ToggleSwitch x:Name="AllowLanSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent="" Toggled="Network_Changed" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- 局域网同步 -->
-            <TextBlock Text="{caral:Tr Key=lan.section}" Style="{StaticResource SectionHeaderStyle}" />
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=lan.enable}" />
-                            <TextBlock Text="{caral:Tr Key=lan.enable_hint}" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <ToggleSwitch x:Name="LanSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent="" Toggled="Lan_Toggled" />
-                    </Grid>
-                    <StackPanel x:Name="LanPanel" Spacing="12" Visibility="Collapsed">
-                        <Grid>
-                            <TextBlock x:Name="ThisDevice" Style="{StaticResource CaptionStyle}" VerticalAlignment="Center" />
-                            <StackPanel x:Name="PairButtons" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                <Button Content="{caral:Tr Key=lan.enter_code_button}" ToolTipService.ToolTip="{caral:Tr Key=lan.enter_code_help}" Click="EnterCode_Click" />
-                                <Button Content="{caral:Tr Key=lan.pair_new}" ToolTipService.ToolTip="{caral:Tr Key=lan.pair_new_help}" Click="PairNew_Click" />
-                            </StackPanel>
-                        </Grid>
-                        <InfoBar x:Name="CodeBar" Severity="Success" IsClosable="True" IsOpen="False" Closed="CodeBar_Closed" />
-                        <InfoBar x:Name="EnterHint" Severity="Informational" IsClosable="True" IsOpen="False" />
-                        <TextBlock x:Name="LanSearching" Text="{caral:Tr Key=lan.searching}" Style="{StaticResource CaptionStyle}" />
-                        <ItemsControl x:Name="DeviceList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="core:LanDeviceRow">
-                                    <Grid Padding="0,6" ColumnSpacing="8">
-                                        <StackPanel>
-                                            <TextBlock Text="{x:Bind Name}" />
-                                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" VerticalAlignment="Center">
-                                            <ProgressRing Width="16" Height="16" IsActive="{x:Bind Busy}" Visibility="{x:Bind Busy}" />
-                                            <Button Content="{caral:Tr Key=lan.pair}" Tag="{x:Bind Id}" Visibility="{x:Bind local:SettingsPage.ShowPair(Info)}" Click="Pair_Click" />
-                                            <Button Content="{caral:Tr Key=lan.sync_now}" Tag="{x:Bind Id}" Visibility="{x:Bind Info.Paired}" Click="Sync_Click" />
-                                            <Button Content="{caral:Tr Key=lan.unpair}" Tag="{x:Bind Id}" Visibility="{x:Bind Info.Paired}" Click="Unpair_Click" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{caral:Tr Key=lan.privacy}" Style="{StaticResource CaptionStyle}" />
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=settings.general}" Style="{StaticResource CaralSectionLabel}" />
+                <Border Style="{StaticResource CaralListCard}">
+                    <StackPanel>
+                        <c:SettingRow Icon="power" Title="{caral:Tr Key=settings.launch_at_login}" Hint="{caral:Tr Key=settings.launch_at_login_hint}">
+                            <ToggleSwitch x:Name="LaunchSwitch" Style="{StaticResource CaralToggle}" Toggled="Launch_Toggled" />
+                        </c:SettingRow>
+                        <c:RowDivider />
+                        <c:SettingRow Icon="window" Title="{caral:Tr Key=windows.close_to_tray}" Hint="{caral:Tr Key=windows.close_to_tray_hint}">
+                            <ToggleSwitch x:Name="TraySwitch" Style="{StaticResource CaralToggle}" Toggled="Tray_Toggled" />
+                        </c:SettingRow>
+                        <c:RowDivider />
+                        <c:SettingRow Icon="bolt" Title="{caral:Tr Key=settings.auto_connect}" Hint="{caral:Tr Key=settings.auto_connect_hint}">
+                            <ToggleSwitch x:Name="AutoConnectSwitch" Style="{StaticResource CaralToggle}" Toggled="AutoConnect_Toggled" />
+                        </c:SettingRow>
+                        <c:RowDivider />
+                        <!-- 说明在开启后显示本机可供其他设备使用的地址（Refresh） -->
+                        <c:SettingRow x:Name="AllowLanRow" Icon="wifi" Title="{caral:Tr Key=settings.allow_lan}" Hint="{caral:Tr Key=settings.allow_lan_hint}">
+                            <ToggleSwitch x:Name="AllowLanSwitch" Style="{StaticResource CaralToggle}" Toggled="AllowLan_Toggled" />
+                        </c:SettingRow>
                     </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
+            </StackPanel>
 
-            <!-- 内核与数据 -->
-            <TextBlock Text="{caral:Tr Key=settings.advanced}" Style="{StaticResource SectionHeaderStyle}" />
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="16">
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.core}" />
-                            <TextBlock Text="{caral:Tr Key=settings.core_hint}" Style="{StaticResource CaptionStyle}" />
+            <!-- 局域网同步（结构同 macOS 版 LanSyncSection.swift） -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=lan.section}" Style="{StaticResource CaralSectionLabel}" />
+                <Border Style="{StaticResource CaralListCard}">
+                    <StackPanel>
+                        <c:SettingRow Icon="sync" Title="{caral:Tr Key=lan.enable}" Hint="{caral:Tr Key=lan.enable_hint}">
+                            <ToggleSwitch x:Name="LanSwitch" Style="{StaticResource CaralToggle}" Toggled="Lan_Toggled" />
+                        </c:SettingRow>
+
+                        <StackPanel x:Name="LanPanel" Visibility="Collapsed">
+                            <c:RowDivider />
+
+                            <!-- 本机：名称、设备 ID，「输入配对码」与「配对新设备」 -->
+                            <Grid Padding="16,12" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <c:IconTile Icon="monitor" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="ThisDeviceName" Style="{StaticResource CaralRowTitle}" />
+                                    <TextBlock x:Name="ThisDeviceId" Style="{StaticResource CaralMono}" Foreground="{ThemeResource CaralText3}" IsTextSelectionEnabled="True" />
+                                </StackPanel>
+                                <StackPanel x:Name="PairButtons" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button
+                                        Style="{StaticResource CaralSecondaryButton}"
+                                        ToolTipService.ToolTip="{caral:Tr Key=lan.enter_code_help}"
+                                        Click="EnterCode_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <c:CaralIcon Icon="hash" Size="14" />
+                                            <TextBlock Text="{caral:Tr Key=lan.enter_code_button}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        Style="{StaticResource CaralSecondaryButton}"
+                                        ToolTipService.ToolTip="{caral:Tr Key=lan.pair_new_help}"
+                                        Click="PairNew_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <c:CaralIcon Icon="plus" Size="14" />
+                                            <TextBlock Text="{caral:Tr Key=lan.pair_new}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 等待另一台设备输入的配对码 -->
+                            <Border
+                                x:Name="CodeBox"
+                                Style="{StaticResource CaralInsetBox}"
+                                Background="{ThemeResource CaralAccentSoft}"
+                                Margin="16,0,16,12"
+                                Padding="16"
+                                Visibility="Collapsed">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="CodeText"
+                                        FontFamily="Cascadia Mono, Consolas"
+                                        FontSize="28"
+                                        FontWeight="SemiBold"
+                                        CharacterSpacing="80"
+                                        Foreground="{ThemeResource CaralAccentText}"
+                                        VerticalAlignment="Center"
+                                        IsTextSelectionEnabled="True" />
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{caral:Tr Key=lan.code_title}" Style="{StaticResource CaralRowTitle}" TextWrapping="Wrap" TextTrimming="None" />
+                                        <TextBlock x:Name="CodeHint" Style="{StaticResource CaralFootnote}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="{caral:Tr Key=common.cancel}"
+                                        Style="{StaticResource CaralSecondaryButton}"
+                                        Background="{ThemeResource CaralSurface}"
+                                        Click="CancelPairing_Click" />
+                                </Grid>
+                            </Border>
+
+                            <!-- 配对结果与「输入配对码」的说明 -->
+                            <TextBlock x:Name="PairFailedNotice" Text="{caral:Tr Key=lan.pair_failed_here}" Style="{StaticResource LanNotice}" Foreground="{ThemeResource CaralRed}" Visibility="Collapsed" />
+                            <TextBlock x:Name="PairedNotice" Style="{StaticResource LanNotice}" Foreground="{ThemeResource CaralMint}" Visibility="Collapsed" />
+                            <TextBlock x:Name="EnterHintNotice" Style="{StaticResource LanNotice}" Foreground="{ThemeResource CaralText2}" Visibility="Collapsed" />
+
+                            <c:RowDivider Padding="0" />
+
+                            <!-- 还没发现设备 -->
+                            <Grid x:Name="LanSearching" Padding="16,12" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ProgressRing x:Name="SearchingRing" Width="16" Height="16" IsActive="False" VerticalAlignment="Top" Margin="0,1,0,0" />
+                                <TextBlock Grid.Column="1" Text="{caral:Tr Key=lan.searching}" Style="{StaticResource CaralFootnote}" />
+                            </Grid>
+
+                            <!-- 附近与已配对的设备 -->
+                            <ItemsControl x:Name="DeviceList" IsTabStop="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:LanDeviceItem">
+                                        <StackPanel>
+                                            <c:RowDivider Padding="16,0,0,0" Visibility="{x:Bind DividerVisibility}" />
+                                            <Grid Padding="16,12" ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="32" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <!-- 在线：薄荷色圆点；不在线：灰点 -->
+                                                <Ellipse Width="8" Height="8" Fill="{x:Bind DotFill}" Opacity="{x:Bind DotOpacity}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaralRowTitle}" VerticalAlignment="Center" />
+                                                        <c:Badge
+                                                            Text="{caral:Tr Key=lan.paired}"
+                                                            Foreground="{ThemeResource CaralAccentText}"
+                                                            Background="{ThemeResource CaralAccentSoft}"
+                                                            Visibility="{x:Bind PairedBadgeVisibility}" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaralFootnote}" Foreground="{x:Bind DetailForeground}" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind Busy}" Visibility="{x:Bind BusyVisibility}" />
+                                                    <Button
+                                                        Content="{caral:Tr Key=lan.pair}"
+                                                        Style="{StaticResource CaralSecondaryButton}"
+                                                        Tag="{x:Bind Id}"
+                                                        Visibility="{x:Bind PairVisibility}"
+                                                        Click="Pair_Click" />
+                                                    <Button
+                                                        Content="{caral:Tr Key=lan.sync_now}"
+                                                        Style="{StaticResource CaralSecondaryButton}"
+                                                        Tag="{x:Bind Id}"
+                                                        IsEnabled="{x:Bind Online}"
+                                                        Visibility="{x:Bind PairedActionsVisibility}"
+                                                        Click="Sync_Click" />
+                                                    <Button
+                                                        Style="{StaticResource CaralIconButtonLarge}"
+                                                        Tag="{x:Bind Id}"
+                                                        Visibility="{x:Bind PairedActionsVisibility}"
+                                                        ToolTipService.ToolTip="{caral:Tr Key=lan.unpair}"
+                                                        AutomationProperties.Name="{caral:Tr Key=lan.unpair}"
+                                                        Click="Unpair_Click">
+                                                        <c:CaralIcon Icon="trash" Size="16" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <c:RowDivider Padding="0" />
+
+                            <!-- 隐私说明 -->
+                            <Grid Padding="16" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <c:CaralIcon Icon="lock" Size="12" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                <TextBlock Grid.Column="1" Text="{caral:Tr Key=lan.privacy}" Style="{StaticResource CaralFootnote}" />
+                            </Grid>
                         </StackPanel>
-                        <TextBlock x:Name="CoreVersion" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource CaptionStyle}" />
-                    </Grid>
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=settings.data_dir}" />
-                            <TextBlock x:Name="DataDir" Style="{StaticResource CaptionStyle}" IsTextSelectionEnabled="True" />
-                        </StackPanel>
-                        <Button Content="{caral:Tr Key=settings.reveal}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Reveal_Click" />
-                    </Grid>
-                    <TextBlock x:Name="AppVersion" Style="{StaticResource CaptionStyle}" />
-                </StackPanel>
-            </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 高级：本地端口、内核、数据目录、版本 -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=settings.advanced}" Style="{StaticResource CaralSectionLabel}" />
+                <Border Style="{StaticResource CaralListCard}">
+                    <StackPanel>
+                        <c:SettingRow Icon="hash" Title="{caral:Tr Key=settings.port}" Hint="{caral:Tr Key=settings.port_hint}">
+                            <TextBox
+                                x:Name="PortBox"
+                                Style="{StaticResource CaralTextBox}"
+                                Width="110"
+                                PlaceholderText="7890"
+                                FontFamily="Cascadia Mono, Consolas"
+                                InputScope="Number"
+                                MaxLength="5"
+                                KeyDown="PortBox_KeyDown"
+                                GotFocus="PortBox_GotFocus"
+                                LostFocus="PortBox_LostFocus" />
+                        </c:SettingRow>
+                        <c:RowDivider />
+                        <c:SettingRow Icon="chip" Title="{caral:Tr Key=settings.core}" Hint="{caral:Tr Key=settings.core_hint}">
+                            <TextBlock x:Name="CoreVersion" Style="{StaticResource CaralMono}" FontSize="13" />
+                        </c:SettingRow>
+                        <c:RowDivider />
+                        <c:SettingRow x:Name="DataDirRow" Icon="folder" Title="{caral:Tr Key=settings.data_dir}">
+                            <Button Content="{caral:Tr Key=settings.reveal}" Style="{StaticResource CaralSecondaryButton}" Click="Reveal_Click" />
+                        </c:SettingRow>
+                        <c:RowDivider />
+                        <c:SettingRow Icon="info" Title="{caral:Tr Key=home.app_version}">
+                            <TextBlock x:Name="AppVersion" Style="{StaticResource CaralMono}" FontSize="13" IsTextSelectionEnabled="True" />
+                        </c:SettingRow>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </local:CaralPage>

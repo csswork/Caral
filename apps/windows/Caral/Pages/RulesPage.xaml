@@ -4,125 +4,396 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Caral.Pages"
     xmlns:caral="using:Caral"
-    xmlns:core="using:Caral.Core">
+    xmlns:c="using:Caral.Controls">
 
-    <Grid Padding="32,20,32,0" RowSpacing="12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid>
-            <StackPanel>
-                <TextBlock Text="{caral:Tr Key=rules.title}" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="Subtitle" Style="{StaticResource PageSubtitleStyle}" />
-            </StackPanel>
-            <Button Content="{caral:Tr Key=rules.reload}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Reload_Click" />
-        </Grid>
+    <!-- 与 macOS 版 RulesView 相同的结构：页头、测试规则、自定义规则、规则集、规则表（整页滚动，规则表用 ItemsRepeater 虚拟化） -->
+    <ScrollViewer Style="{StaticResource CaralPageScroll}">
+        <StackPanel Padding="32,8,32,32" Spacing="24">
 
-        <!-- 测试规则：输入域名，看内核实际命中哪条规则、走哪条线路 -->
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}">
-            <StackPanel Spacing="8">
-                <TextBlock Text="{caral:Tr Key=probe.title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ProbeBox" PlaceholderText="{caral:Tr Key=probe.placeholder}" KeyDown="ProbeBox_KeyDown" />
-                    <Button x:Name="ProbeButton" Grid.Column="1" Content="{caral:Tr Key=probe.test}" MinWidth="88" Click="Probe_Click" />
-                </Grid>
-                <TextBlock x:Name="ProbeResult" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                <StackPanel x:Name="ProbeActions" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                    <TextBlock Text="{caral:Tr Key=probe.change_to}" VerticalAlignment="Center" Style="{StaticResource CaptionStyle}" />
-                    <Button Content="{caral:Tr Key=custom.target_proxy}" Tag="proxy" Click="ProbeAddRule_Click" />
-                    <Button Content="{caral:Tr Key=custom.target_direct}" Tag="direct" Click="ProbeAddRule_Click" />
-                    <Button Content="{caral:Tr Key=custom.target_reject}" Tag="reject" Click="ProbeAddRule_Click" />
+            <!-- 页头：标题、规则数说明，右侧刷新 -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{caral:Tr Key=rules.title}" Style="{StaticResource CaralPageTitle}" />
+                    <TextBlock x:Name="Subtitle" Style="{StaticResource CaralPageSubtitle}" />
                 </StackPanel>
-                <TextBlock Text="{caral:Tr Key=probe.hint}" Style="{StaticResource CaptionStyle}" />
-            </StackPanel>
-        </Border>
+                <Button
+                    x:Name="ReloadButton"
+                    Grid.Column="1"
+                    Style="{StaticResource CaralIconButtonLarge}"
+                    Click="Reload_Click"
+                    ToolTipService.ToolTip="{caral:Tr Key=rules.reload}"
+                    AutomationProperties.Name="{caral:Tr Key=rules.reload}">
+                    <Grid>
+                        <c:CaralIcon x:Name="ReloadIcon" Icon="refresh" Size="16" />
+                        <ProgressRing x:Name="ReloadRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed" Foreground="{ThemeResource CaralText2}" />
+                    </Grid>
+                </Button>
+            </Grid>
 
-        <!-- 自定义规则 -->
-        <Expander x:Name="CustomExpander" Grid.Row="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True">
-            <Expander.Header>
-                <TextBlock x:Name="CustomHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
-            </Expander.Header>
-            <StackPanel Spacing="8">
-                <TextBlock x:Name="CustomHint" Style="{StaticResource CaptionStyle}" />
-                <Grid ColumnSpacing="8">
+            <!-- 测试规则：输入域名，看内核实际命中哪条规则、走哪条线路 -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="{caral:Tr Key=probe.title}" Style="{StaticResource CaralSectionLabel}" />
+                <Border Style="{StaticResource CaralListCard}">
+                    <StackPanel>
+                        <Grid Padding="12" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <!-- 搜索样式的输入框：原生 TextBox，左侧叠一个放大镜图标 -->
+                            <Grid>
+                                <TextBox
+                                    x:Name="ProbeBox"
+                                    Style="{StaticResource CaralTextBox}"
+                                    Padding="36,5,10,6"
+                                    PlaceholderText="{caral:Tr Key=probe.placeholder}"
+                                    KeyDown="ProbeBox_KeyDown"
+                                    TextChanged="ProbeBox_TextChanged" />
+                                <c:CaralIcon
+                                    Icon="search"
+                                    Size="16"
+                                    Margin="12,0,0,0"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Foreground="{ThemeResource CaralText3}" />
+                            </Grid>
+                            <Button x:Name="ProbeButton" Grid.Column="1" Style="{StaticResource CaralPrimaryButton}" MinWidth="72" Click="Probe_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ProgressRing x:Name="ProbeRing" Width="14" Height="14" MinWidth="14" MinHeight="14" IsActive="False" Visibility="Collapsed" Foreground="{ThemeResource CaralOnPrimary}" />
+                                    <TextBlock x:Name="ProbeButtonText" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <TextBlock x:Name="ProbeHint" Style="{StaticResource CaralFootnote}" Margin="16,0,16,14" />
+
+                        <!-- 测试结果 -->
+                        <StackPanel x:Name="ProbePanel" Visibility="Collapsed">
+                            <c:RowDivider Padding="0" />
+                            <StackPanel Padding="20" Spacing="14">
+                                <!-- 连通情况：图标、主机:端口、延迟或失败原因 -->
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <c:CaralIcon x:Name="ProbeStatusIcon" Icon="checkCircle" Size="18" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource CaralCallout}" VerticalAlignment="Center" IsTextSelectionEnabled="True" MaxWidth="420">
+                                        <Run x:Name="ProbeHost" /><Run x:Name="ProbePort" FontSize="14" FontWeight="Normal" Foreground="{ThemeResource CaralText3}" />
+                                    </TextBlock>
+                                    <Grid Grid.Column="2" VerticalAlignment="Center">
+                                        <c:Badge
+                                            x:Name="ProbeOk"
+                                            HorizontalAlignment="Left"
+                                            Foreground="{ThemeResource CaralMint}"
+                                            Background="{ThemeResource CaralMintSoft}"
+                                            ToolTipService.ToolTip="{caral:Tr Key=probe.latency_help}" />
+                                        <TextBlock x:Name="ProbeError" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralRed}" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </Grid>
+
+                                <!-- 命中规则与线路 -->
+                                <Grid ColumnSpacing="12" RowSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="{caral:Tr Key=probe.rule}" Style="{StaticResource CaralFootnote}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1" Spacing="6">
+                                        <StackPanel x:Name="ProbeRuleLine" Orientation="Horizontal" Spacing="8" />
+                                        <TextBlock x:Name="ProbeMatchHint" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralAmber}" Text="{caral:Tr Key=conns.match_hint}" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Text="{caral:Tr Key=probe.route}" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" />
+                                    <StackPanel x:Name="ProbeRouteLine" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="4" />
+                                </Grid>
+
+                                <!-- 一键改规则 -->
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{caral:Tr Key=probe.change_to}" Style="{StaticResource CaralBody2}" FontSize="12" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="{caral:Tr Key=custom.target_proxy}" Tag="proxy" Style="{StaticResource CaralSecondaryButton}" Click="ProbeAddRule_Click" />
+                                    <Button Grid.Column="2" Content="{caral:Tr Key=custom.target_direct}" Tag="direct" Style="{StaticResource CaralSecondaryButton}" Click="ProbeAddRule_Click" />
+                                    <Button Grid.Column="3" Content="{caral:Tr Key=custom.target_reject}" Tag="reject" Style="{StaticResource CaralSecondaryButton}" Click="ProbeAddRule_Click" />
+                                    <TextBlock Grid.Column="4" Text="{caral:Tr Key=probe.note}" Style="{StaticResource CaralCaption}" FontWeight="Normal" TextAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 自定义规则：独立于订阅保存，优先级最高 -->
+            <StackPanel Spacing="12">
+                <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="CustomHeader" Style="{StaticResource CaralSectionLabel}" VerticalAlignment="Center" />
+                    <Button x:Name="AddCustomButton" Grid.Column="1" Style="{StaticResource CaralSecondaryButton}" Click="AddCustom_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <c:CaralIcon Icon="plus" Size="14" />
+                            <TextBlock Text="{caral:Tr Key=custom.add}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Border Style="{StaticResource CaralListCard}">
+                    <StackPanel>
+                        <TextBlock x:Name="CustomHint" Style="{StaticResource CaralFootnote}" Margin="16,14,16,14" />
+                        <Grid x:Name="FallbackLine" ColumnSpacing="6" Margin="16,0,16,14" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <c:CaralIcon Icon="info" Size="12" Foreground="{ThemeResource CaralAmber}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                            <TextBlock x:Name="FallbackText" Grid.Column="1" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralAmber}" />
+                        </Grid>
+
+                        <!-- 规则行由代码生成；编辑表单（Editor）按需插到对应位置 -->
+                        <StackPanel x:Name="CustomRows">
+                            <Border x:Name="Editor" Background="{ThemeResource CaralAccentSoft}" Padding="16" KeyDown="Editor_KeyDown">
+                                <StackPanel Spacing="12">
+                                    <!-- 类型只有 5 种，用分段控件一眼看全 -->
+                                    <c:Segmented
+                                        x:Name="KindSeg"
+                                        Compact="True"
+                                        HorizontalAlignment="Stretch"
+                                        MaxWidth="620"
+                                        SelectedIndex="0"
+                                        SelectionChanged="KindSeg_SelectionChanged">
+                                        <c:SegmentItem Text="{caral:Tr Key=custom.kind_suffix}" />
+                                        <c:SegmentItem Text="{caral:Tr Key=custom.kind_domain}" />
+                                        <c:SegmentItem Text="{caral:Tr Key=custom.kind_keyword}" />
+                                        <c:SegmentItem Text="{caral:Tr Key=custom.kind_ip}" />
+                                        <c:SegmentItem Text="{caral:Tr Key=custom.kind_process}" />
+                                    </c:Segmented>
+
+                                    <TextBox x:Name="ValueBox" Style="{StaticResource CaralTextBox}" KeyDown="ValueBox_KeyDown" TextChanged="ValueBox_TextChanged" />
+
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <c:Segmented
+                                            x:Name="TargetSeg"
+                                            Compact="True"
+                                            Width="300"
+                                            SelectedIndex="0"
+                                            SelectionChanged="TargetSeg_SelectionChanged">
+                                            <c:SegmentItem Text="{caral:Tr Key=custom.target_proxy}" />
+                                            <c:SegmentItem Text="{caral:Tr Key=custom.target_direct}" />
+                                            <c:SegmentItem Text="{caral:Tr Key=custom.target_reject}" />
+                                            <c:SegmentItem Text="{caral:Tr Key=custom.target_group}" />
+                                        </c:Segmented>
+                                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                                            <ComboBox x:Name="GroupBox" MinWidth="120" MaxWidth="280" Visibility="Collapsed" SelectionChanged="GroupBox_SelectionChanged" />
+                                            <TextBlock x:Name="ProxyMeans" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Grid>
+
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid x:Name="EditorError" ColumnSpacing="6" VerticalAlignment="Center" Visibility="Collapsed">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <c:CaralIcon Icon="info" Size="12" Foreground="{ThemeResource CaralRed}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <TextBlock x:Name="EditorErrorText" Grid.Column="1" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralRed}" />
+                                        </Grid>
+                                        <TextBlock x:Name="ProcessHint" Text="{caral:Tr Key=custom.process_hint}" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        <Button Grid.Column="1" Content="{caral:Tr Key=common.cancel}" Style="{StaticResource CaralSecondaryButton}" Click="CancelEdit_Click" />
+                                        <Button x:Name="SaveButton" Grid.Column="2" Content="{caral:Tr Key=common.save}" Style="{StaticResource CaralPrimaryButton}" Click="SaveEdit_Click" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 规则集（rule-providers），没有时整块隐藏 -->
+            <StackPanel x:Name="ProvidersSection" Spacing="12" Visibility="Collapsed">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="KindBox" MinWidth="130" SelectionChanged="KindBox_SelectionChanged">
-                        <ComboBoxItem Content="{caral:Tr Key=custom.kind_suffix}" />
-                        <ComboBoxItem Content="{caral:Tr Key=custom.kind_domain}" />
-                        <ComboBoxItem Content="{caral:Tr Key=custom.kind_keyword}" />
-                        <ComboBoxItem Content="{caral:Tr Key=custom.kind_ip}" />
-                        <ComboBoxItem Content="{caral:Tr Key=custom.kind_process}" />
-                    </ComboBox>
-                    <TextBox x:Name="ValueBox" Grid.Column="1" KeyDown="ValueBox_KeyDown" />
-                    <ComboBox x:Name="TargetBox" Grid.Column="2" MinWidth="100">
-                        <ComboBoxItem Content="{caral:Tr Key=custom.target_proxy}" />
-                        <ComboBoxItem Content="{caral:Tr Key=custom.target_direct}" />
-                        <ComboBoxItem Content="{caral:Tr Key=custom.target_reject}" />
-                    </ComboBox>
-                    <Button Grid.Column="3" Content="{caral:Tr Key=custom.add}" Style="{StaticResource AccentButtonStyle}" Click="AddCustom_Click" />
+                    <TextBlock x:Name="ProvidersHeader" Style="{StaticResource CaralSectionLabel}" VerticalAlignment="Center" />
+                    <Button x:Name="UpdateAllButton" Grid.Column="1" Style="{StaticResource CaralSecondaryButton}" Click="UpdateAll_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <c:CaralIcon Icon="refresh" Size="14" />
+                            <TextBlock Text="{caral:Tr Key=rules.update_all}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
-                <TextBlock x:Name="CustomError" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" TextWrapping="Wrap" />
-                <TextBlock x:Name="CustomEmpty" Text="{caral:Tr Key=custom.empty}" Style="{StaticResource CaptionStyle}" />
-                <ListView x:Name="CustomList" SelectionMode="None" MaxHeight="240">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="local:CustomRuleRow">
-                            <Grid ColumnSpacing="12" Padding="0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="140" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <CheckBox IsChecked="{x:Bind Enabled}" Tag="{x:Bind Index}" MinWidth="0" Click="ToggleCustom_Click" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind Kind}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Grid.Column="2" Text="{x:Bind Value}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind Target}" VerticalAlignment="Center" />
-                                <Button Grid.Column="4" Tag="{x:Bind Index}" Click="RemoveCustom_Click" ToolTipService.ToolTip="{caral:Tr Key=common.delete}">
-                                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                                </Button>
-                            </Grid>
+                <ItemsRepeater x:Name="ProviderList">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="230" MinColumnSpacing="12" MinRowSpacing="12" ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="local:ProviderLine">
+                            <Border Style="{StaticResource CaralCard}" Padding="14">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <c:CaralIcon Icon="layers" Size="16" Foreground="{ThemeResource CaralAccentText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" Style="{StaticResource CaralRowTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button
+                                            Grid.Column="2"
+                                            Style="{StaticResource CaralIconButton}"
+                                            Tag="{x:Bind Name}"
+                                            Visibility="{x:Bind UpdateVisibility}"
+                                            IsEnabled="{x:Bind CanUpdate}"
+                                            ToolTipService.ToolTip="{x:Bind UpdateTip}"
+                                            AutomationProperties.Name="{x:Bind UpdateTip}"
+                                            Click="UpdateProvider_Click">
+                                            <Grid>
+                                                <c:CaralIcon Icon="refresh" Size="12" Visibility="{x:Bind IdleVisibility}" />
+                                                <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="{x:Bind Updating}" Visibility="{x:Bind BusyVisibility}" Foreground="{ThemeResource CaralText2}" />
+                                            </Grid>
+                                        </Button>
+                                    </Grid>
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <c:Badge Text="{x:Bind Behavior}" Visibility="{x:Bind BehaviorVisibility}" />
+                                        <c:Badge Grid.Column="1" Text="{x:Bind Vehicle}" Visibility="{x:Bind VehicleVisibility}" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind CountText}" Style="{StaticResource CaralBody}" FontSize="12" FontWeight="Medium" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Text="{x:Bind Meta}" Style="{StaticResource CaralFootnote}" />
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
             </StackPanel>
-        </Expander>
 
-        <AutoSuggestBox x:Name="Search" Grid.Row="3" PlaceholderText="{caral:Tr Key=rules.search}" QueryIcon="Find" TextChanged="Search_TextChanged" />
+            <!-- 规则表：搜索 + 按去向筛选，表格按匹配顺序 -->
+            <StackPanel Spacing="12">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid>
+                        <TextBox
+                            x:Name="RulesSearch"
+                            Style="{StaticResource CaralTextBox}"
+                            Padding="36,5,10,6"
+                            PlaceholderText="{caral:Tr Key=rules.search}"
+                            TextChanged="RulesSearch_TextChanged" />
+                        <c:CaralIcon
+                            Icon="search"
+                            Size="16"
+                            Margin="12,0,0,0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False"
+                            Foreground="{ThemeResource CaralText3}" />
+                    </Grid>
+                    <c:Segmented
+                        x:Name="PolicySeg"
+                        Grid.Column="1"
+                        Compact="True"
+                        Width="280"
+                        SelectedIndex="0"
+                        SelectionChanged="PolicySeg_SelectionChanged">
+                        <c:SegmentItem Text="{caral:Tr Key=rules.filter_all}" />
+                        <c:SegmentItem Text="{caral:Tr Key=rules.filter_proxy}" />
+                        <c:SegmentItem Text="{caral:Tr Key=rules.filter_direct}" />
+                        <c:SegmentItem Text="{caral:Tr Key=rules.filter_reject}" />
+                    </c:Segmented>
+                </Grid>
 
-        <Grid Grid.Row="4">
-            <TextBlock x:Name="RulesEmpty" Style="{StaticResource PageSubtitleStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-            <ListView x:Name="RuleList" SelectionMode="None" Padding="0,0,0,24">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="core:RuleRow">
-                        <Grid ColumnSpacing="12" Padding="0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="48" />
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="200" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind Index}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind Kind}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="2" Text="{x:Bind Payload}" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-                            <TextBlock Grid.Column="3" Text="{x:Bind Proxy}" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-        </Grid>
-    </Grid>
+                <Border Style="{StaticResource CaralListCard}">
+                    <StackPanel>
+                        <!-- 表头：列宽与行模板相同（行外边距 6 + 内边距 14 = 表头内边距 20） -->
+                        <Border BorderBrush="{ThemeResource CaralStroke}" BorderThickness="0,0,0,1">
+                            <Grid Height="36" Padding="20,0" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="0.6*" MaxWidth="132" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="0.7*" MaxWidth="170" />
+                                </Grid.ColumnDefinitions>
+                                <!-- 可点击排序（与 macOS 版相同）：默认按匹配顺序 -->
+                                <c:SortHeaderCell x:Name="SortIndex" Title="#" Tag="index" HorizontalContentAlignment="Right" Click="Sort_Click" />
+                                <c:SortHeaderCell x:Name="SortKind" Grid.Column="1" Title="{caral:Tr Key=rules.col_kind}" Tag="kind" Click="Sort_Click" />
+                                <c:SortHeaderCell x:Name="PayloadHeader" Grid.Column="2" Tag="payload" Click="Sort_Click" />
+                                <c:SortHeaderCell x:Name="SortProxy" Grid.Column="3" Title="{caral:Tr Key=rules.col_proxy}" Tag="proxy" Click="Sort_Click" />
+                            </Grid>
+                        </Border>
+
+                        <!-- 空状态 -->
+                        <StackPanel x:Name="RulesEmpty" Padding="24,48" Spacing="12" HorizontalAlignment="Center" Visibility="Collapsed">
+                            <c:CaralIcon x:Name="RulesEmptyIcon" Icon="filter" Size="24" HorizontalAlignment="Center" Foreground="{ThemeResource CaralText3}" />
+                            <TextBlock x:Name="RulesEmptyText" Style="{StaticResource CaralBody2}" TextWrapping="Wrap" TextTrimming="None" TextAlignment="Center" MaxWidth="480" />
+                        </StackPanel>
+
+                        <ItemsRepeater x:Name="RuleList" Margin="6">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="local:RuleLine">
+                                    <Grid
+                                        Height="36"
+                                        Padding="14,0"
+                                        ColumnSpacing="12"
+                                        CornerRadius="8"
+                                        Background="Transparent"
+                                        PointerEntered="Row_PointerEntered"
+                                        PointerExited="Row_PointerExited">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44" />
+                                            <ColumnDefinition Width="0.6*" MaxWidth="132" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="0.7*" MaxWidth="170" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind Index}" Style="{StaticResource CaralMono}" FontSize="11" Foreground="{ThemeResource CaralText3}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <!-- 自定义规则：类型角标用紫色，与订阅规则区分 -->
+                                        <c:Badge
+                                            Grid.Column="1"
+                                            Text="{x:Bind Kind}"
+                                            Foreground="{x:Bind KindBrush}"
+                                            Background="{x:Bind KindBackground}"
+                                            FontFamily="Cascadia Mono, Consolas"
+                                            HorizontalAlignment="Left"
+                                            ToolTipService.ToolTip="{x:Bind KindTip}" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind Payload}" Foreground="{x:Bind PayloadBrush}" Style="{StaticResource CaralBody}" IsTextSelectionEnabled="True" VerticalAlignment="Center" />
+                                        <c:Badge Grid.Column="3" Text="{x:Bind Proxy}" Foreground="{x:Bind ProxyBrush}" Background="{x:Bind ProxyBackground}" HorizontalAlignment="Left" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
 </local:CaralPage>

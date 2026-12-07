@@ -100,6 +100,14 @@ public sealed class Localizer
         _table = _tables.GetValueOrDefault(Code) ?? new();
     }
 
+    /// <summary>查找顺序：当前语言、English、简体中文。</summary>
+    private IEnumerable<Dictionary<string, string>> Tables()
+    {
+        yield return _table;
+        if (_tables.GetValueOrDefault("en") is { } en) yield return en;
+        if (_tables.GetValueOrDefault("zh-Hans") is { } zh) yield return zh;
+    }
+
     private string? Lookup(string key) =>
         _table.GetValueOrDefault(key)
         ?? _tables.GetValueOrDefault("en")?.GetValueOrDefault(key)
@@ -107,8 +115,10 @@ public sealed class Localizer
 
     public string Text(string key, params object?[] args)
     {
-        var k = args.Length > 0 && $"{args[0]}" == "1" && Lookup($"{key}#one") is not null ? $"{key}#one" : key;
-        var s = Lookup(k) ?? key;
+        // 单数形式只在提供这条文案的同一张表里找：中文没有 #one，不能因此用上英文的「1 node」
+        var table = Tables().FirstOrDefault(t => t.ContainsKey(key));
+        var one = args.Length > 0 && $"{args[0]}" == "1" ? table?.GetValueOrDefault($"{key}#one") : null;
+        var s = one ?? table?.GetValueOrDefault(key) ?? Lookup(key) ?? key;
         for (var i = 0; i < args.Length; i++) s = s.Replace($"{{{i}}}", $"{args[i]}");
         return s;
     }

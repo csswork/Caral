@@ -106,7 +106,7 @@
                 IsOpen="False"
                 Severity="Warning"
                 Closed="MessageBar_Closed" />
-            <Frame x:Name="ContentFrame" Grid.Row="2" />
+            <Frame x:Name="ContentFrame" Grid.Row="2" FontFamily="{StaticResource CaralFontFamily}" />
         </Grid>
     </Grid>
 </Window>

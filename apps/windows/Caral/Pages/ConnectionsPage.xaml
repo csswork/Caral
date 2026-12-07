@@ -4,74 +4,216 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Caral.Pages"
     xmlns:caral="using:Caral"
-    xmlns:core="using:Caral.Core">
+    xmlns:core="using:Caral.Core"
+    xmlns:c="using:Caral.Controls">
 
-    <Grid Padding="32,20,32,0" RowSpacing="12">
+    <!-- 与 macOS 版 ConnectionsView 相同的结构：页头、工具条（搜索 + 筛选）、表格卡片。记录每秒刷新，表格在卡片内滚动 -->
+    <Grid Padding="32,8,32,24" RowSpacing="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="{caral:Tr Key=conns.title}" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Subtitle" Style="{StaticResource PageSubtitleStyle}" />
-        </StackPanel>
 
-        <Grid Grid.Row="1" ColumnSpacing="8">
+        <!-- 页头：标题、统计，右侧断开全部 + 清空 -->
+        <Grid ColumnSpacing="16">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ComboBox x:Name="Filter" MinWidth="120" SelectionChanged="Filter_SelectionChanged">
-                <ComboBoxItem Content="{caral:Tr Key=conns.filter_all}" />
-                <ComboBoxItem Content="{caral:Tr Key=conns.filter_active}" />
-                <ComboBoxItem Content="{caral:Tr Key=conns.filter_closed}" />
-                <ComboBoxItem Content="{caral:Tr Key=conns.filter_failed}" />
-            </ComboBox>
-            <AutoSuggestBox x:Name="Search" Grid.Column="1" PlaceholderText="{caral:Tr Key=conns.search}" QueryIcon="Find" TextChanged="Search_TextChanged" />
-            <Button Grid.Column="2" Content="{caral:Tr Key=conns.close_all}" Click="CloseAll_Click" />
-            <Button Grid.Column="3" ToolTipService.ToolTip="{caral:Tr Key=conns.clear}" Click="Clear_Click">
-                <FontIcon Glyph="&#xE894;" FontSize="14" />
-            </Button>
+            <StackPanel Spacing="4">
+                <TextBlock Text="{caral:Tr Key=conns.title}" Style="{StaticResource CaralPageTitle}" />
+                <TextBlock x:Name="Subtitle" Style="{StaticResource CaralPageSubtitle}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="CloseAllButton" Style="{StaticResource CaralSecondaryButton}" Click="CloseAll_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:CaralIcon Icon="close" Size="14" />
+                        <TextBlock Text="{caral:Tr Key=conns.close_all}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="ClearButton"
+                    Style="{StaticResource CaralIconButtonLarge}"
+                    Click="Clear_Click"
+                    ToolTipService.ToolTip="{caral:Tr Key=conns.clear}"
+                    AutomationProperties.Name="{caral:Tr Key=conns.clear}">
+                    <c:CaralIcon Icon="trash" Size="16" />
+                </Button>
+            </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="2">
-            <TextBlock x:Name="Empty" Style="{StaticResource PageSubtitleStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="420" />
-            <ListView x:Name="List" ItemsSource="{x:Bind Rows}" SelectionMode="None" Padding="0,0,0,24">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="core:ConnRow">
-                        <Grid ColumnSpacing="12" Padding="0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="180" />
-                                <ColumnDefinition Width="72" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.ContextFlyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem Text="{caral:Tr Key=conns.close}" Tag="{x:Bind Id}" Click="Close_Click" />
-                                    <MenuFlyoutItem Text="{caral:Tr Key=conns.copy_host}" Tag="{x:Bind Info.Host}" Click="CopyHost_Click" />
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutSubItem Text="{caral:Tr Key=conns.add_rule}">
-                                        <MenuFlyoutItem Text="{caral:Tr Key=custom.target_proxy}" Tag="{x:Bind Info.Host}" Click="AddProxyRule_Click" />
-                                        <MenuFlyoutItem Text="{caral:Tr Key=custom.target_direct}" Tag="{x:Bind Info.Host}" Click="AddDirectRule_Click" />
-                                        <MenuFlyoutItem Text="{caral:Tr Key=custom.target_reject}" Tag="{x:Bind Info.Host}" Click="AddRejectRule_Click" />
-                                    </MenuFlyoutSubItem>
-                                </MenuFlyout>
-                            </Grid.ContextFlyout>
-                            <Ellipse Width="8" Height="8" Fill="{x:Bind local:ConnectionsPage.StateBrush(State)}" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{x:Bind Route}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{x:Bind Traffic}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="3" Text="{x:Bind Time}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                        </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+        <!-- 工具条：搜索框 + 紧凑等宽的筛选分段 -->
+        <Grid Grid.Row="1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid>
+                <TextBox
+                    x:Name="Search"
+                    Style="{StaticResource CaralTextBox}"
+                    Padding="36,5,10,6"
+                    PlaceholderText="{caral:Tr Key=conns.search}"
+                    TextChanged="Search_TextChanged" />
+                <c:CaralIcon
+                    Icon="search"
+                    Size="16"
+                    Margin="12,0,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    IsHitTestVisible="False"
+                    Foreground="{ThemeResource CaralText3}" />
+            </Grid>
+            <c:Segmented
+                x:Name="FilterSeg"
+                Grid.Column="1"
+                Compact="True"
+                Width="300"
+                SelectedIndex="0"
+                SelectionChanged="FilterSeg_SelectionChanged">
+                <c:SegmentItem Text="{caral:Tr Key=conns.filter_all}" />
+                <c:SegmentItem Text="{caral:Tr Key=conns.filter_active}" />
+                <c:SegmentItem Text="{caral:Tr Key=conns.filter_closed}" />
+                <c:SegmentItem Text="{caral:Tr Key=conns.filter_failed}" />
+            </c:Segmented>
         </Grid>
+
+        <!-- 表格卡片：内容少时随内容高度，多时占满剩余高度并在卡片内滚动 -->
+        <Border Grid.Row="2" Style="{StaticResource CaralListCard}" VerticalAlignment="Top">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 表头：列宽与行模板相同（行外边距 6 + 内边距 12 = 表头内边距 18） -->
+                <Border BorderBrush="{ThemeResource CaralStroke}" BorderThickness="0,0,0,1">
+                    <Grid Height="36" Padding="18,0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="*" MaxWidth="250" />
+                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="56" />
+                        </Grid.ColumnDefinitions>
+                        <!-- 可点击排序（与 macOS 版相同）：点一列按该列排序，再点一次反转方向 -->
+                        <c:SortHeaderCell x:Name="SortHost" Grid.Column="1" Title="{caral:Tr Key=conns.col_host}" Tag="host" Click="Sort_Click" />
+                        <c:SortHeaderCell x:Name="SortRoute" Grid.Column="2" Title="{caral:Tr Key=conns.col_route}" Tag="route" Click="Sort_Click" />
+                        <c:SortHeaderCell x:Name="SortTraffic" Grid.Column="3" Title="{caral:Tr Key=conns.col_traffic}" Tag="traffic" DefaultAscending="False" HorizontalContentAlignment="Right" Click="Sort_Click" />
+                        <c:SortHeaderCell x:Name="SortTime" Grid.Column="4" Title="{caral:Tr Key=conns.col_time}" Tag="time" DefaultAscending="False" HorizontalContentAlignment="Right" Click="Sort_Click" />
+                    </Grid>
+                </Border>
+
+                <!-- 空状态 -->
+                <StackPanel x:Name="Empty" Grid.Row="1" Padding="24,48" Spacing="12" HorizontalAlignment="Center" Visibility="Collapsed">
+                    <c:CaralIcon x:Name="EmptyIcon" Icon="activity" Size="24" HorizontalAlignment="Center" Foreground="{ThemeResource CaralText3}" />
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource CaralBody2}" TextWrapping="Wrap" TextTrimming="None" TextAlignment="Center" MaxWidth="480" />
+                </StackPanel>
+
+                <ScrollViewer x:Name="ListScroll" Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Padding="6">
+                        <ItemsRepeater x:Name="List" ItemsSource="{x:Bind Rows}">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="core:ConnRow">
+                                    <Grid
+                                        Height="56"
+                                        Padding="12,0"
+                                        ColumnSpacing="12"
+                                        CornerRadius="8"
+                                        Background="Transparent"
+                                        PointerEntered="Row_PointerEntered"
+                                        PointerExited="Row_PointerExited">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="*" MaxWidth="250" />
+                                            <ColumnDefinition Width="112" />
+                                            <ColumnDefinition Width="56" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.ContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutSubItem Text="{caral:Tr Key=conns.add_rule}">
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=custom.target_proxy}" Tag="{x:Bind Info.Host}" Click="AddProxyRule_Click" />
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=custom.target_direct}" Tag="{x:Bind Info.Host}" Click="AddDirectRule_Click" />
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=custom.target_reject}" Tag="{x:Bind Info.Host}" Click="AddRejectRule_Click" />
+                                                </MenuFlyoutSubItem>
+                                                <MenuFlyoutItem Text="{caral:Tr Key=conns.test_host}" Tag="{x:Bind local:ConnectionsPage.ProbeTarget(Info)}" Click="TestHost_Click" />
+                                                <MenuFlyoutItem Text="{caral:Tr Key=conns.copy_host}" Tag="{x:Bind Info.Host}" Click="CopyHost_Click" />
+                                                <MenuFlyoutItem Text="{caral:Tr Key=conns.filter_host}" Tag="{x:Bind Info.Host}" Click="FilterHost_Click" />
+                                                <MenuFlyoutSeparator Visibility="{x:Bind local:ConnectionsPage.ShowIfActive(State)}" />
+                                                <MenuFlyoutItem Text="{caral:Tr Key=conns.close}" Tag="{x:Bind Id}" Click="Close_Click" Visibility="{x:Bind local:ConnectionsPage.ShowIfActive(State)}" />
+                                            </MenuFlyout>
+                                        </Grid.ContextFlyout>
+
+                                        <!-- 状态点：活动紫色、已结束灰色、失败红色 -->
+                                        <Ellipse Width="8" Height="8" Fill="{x:Bind local:ConnectionsPage.StateBrush(State)}" VerticalAlignment="Center" />
+
+                                        <!-- 目标：主机:端口，第二行为进程 / 协议，失败时为原因 -->
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Style="{StaticResource CaralRowTitle}">
+                                                <Run Text="{x:Bind local:ConnectionsPage.HostText(Info.Host)}" /><Run Text="{x:Bind local:ConnectionsPage.PortText(Info.Port)}" FontSize="12" FontWeight="Normal" Foreground="{ThemeResource CaralText3}" />
+                                            </TextBlock>
+                                            <TextBlock
+                                                Text="{x:Bind local:ConnectionsPage.SubText(Info)}"
+                                                Foreground="{x:Bind local:ConnectionsPage.SubBrush(Info)}"
+                                                Style="{StaticResource CaralCaption}"
+                                                FontSize="12"
+                                                FontWeight="Normal"
+                                                ToolTipService.ToolTip="{x:Bind Info.Error}" />
+                                        </StackPanel>
+
+                                        <!-- 规则与线路：第一行命中的规则，第二行「分组 › 节点」 -->
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
+                                            <Grid ColumnSpacing="6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <c:Badge
+                                                    Text="{x:Bind Info.Rule}"
+                                                    Foreground="{x:Bind local:ConnectionsPage.RuleBrush(Info.Rule)}"
+                                                    Background="{x:Bind local:ConnectionsPage.RuleBackground(Info.Rule)}"
+                                                    Visibility="{x:Bind local:ConnectionsPage.RuleVisibility(Info.Rule)}"
+                                                    FontFamily="Cascadia Mono, Consolas"
+                                                    Height="18"
+                                                    Padding="6,0"
+                                                    ToolTipService.ToolTip="{x:Bind local:ConnectionsPage.RuleTip(Info.Rule)}" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Text="{x:Bind local:ConnectionsPage.PayloadText(Info)}"
+                                                    Style="{StaticResource CaralCaption}"
+                                                    FontSize="12"
+                                                    FontWeight="Normal"
+                                                    Foreground="{ThemeResource CaralText2}"
+                                                    VerticalAlignment="Center" />
+                                            </Grid>
+                                            <TextBlock
+                                                Style="{StaticResource CaralCaption}"
+                                                FontSize="12"
+                                                FontWeight="Normal"
+                                                ToolTipService.ToolTip="{x:Bind local:ConnectionsPage.ChainTip(Info.Chain)}">
+                                                <Run Text="{x:Bind local:ConnectionsPage.ChainHead(Info.Chain)}" Foreground="{ThemeResource CaralText2}" /><Run Text="{x:Bind local:ConnectionsPage.ChainSeparator(Info.Chain)}" Foreground="{ThemeResource CaralText3}" /><Run Text="{x:Bind local:ConnectionsPage.ChainTail(Info.Chain)}" FontWeight="SemiBold" Foreground="{x:Bind local:ConnectionsPage.ChainTailBrush(Info.Chain)}" />
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <!-- 流量：下载（活动时前面是实时速度）、上传 -->
+                                        <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Style="{StaticResource CaralCaption}" FontSize="12" FontWeight="Normal" HorizontalAlignment="Right">
+                                                <Run Text="{x:Bind local:ConnectionsPage.SpeedText(Info)}" Foreground="{ThemeResource CaralAccentText}" /><Run Text="{x:Bind local:ConnectionsPage.DownText(Info.Download)}" Foreground="{ThemeResource CaralText}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{x:Bind local:ConnectionsPage.UpText(Info.Upload)}" Style="{StaticResource CaralCaption}" FontSize="12" FontWeight="Normal" HorizontalAlignment="Right" />
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Column="4" Text="{x:Bind Time}" Style="{StaticResource CaralCaption}" FontSize="12" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <TextBlock x:Name="More" Style="{StaticResource CaralFootnote}" HorizontalAlignment="Center" Margin="0,8,0,8" Visibility="Collapsed" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
     </Grid>
 </local:CaralPage>

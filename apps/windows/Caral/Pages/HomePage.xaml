@@ -4,178 +4,558 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Caral.Pages"
     xmlns:caral="using:Caral"
+    xmlns:c="using:Caral.Controls"
     xmlns:core="using:Caral.Core">
 
-    <ScrollViewer>
-        <StackPanel MaxWidth="1040" Padding="32,20,32,32" Spacing="16">
+    <!--
+        连接首页（对应 macOS 版 HomeView.swift）：
+        页头（连接状态 + 当前订阅胶囊）→ 主控卡片（连接按钮 | 当前节点 | 代理模式、接管方式）
+        → 流量统计（曲线 + 2×3 统计格子）→ 网站测试 | 出口 IP。
+        窄窗口时：主控卡片的模式与接管方式换到第二行，统计格子变两列，网站测试与出口 IP 上下排列（见 *_SizeChanged）。
+    -->
+    <local:CaralPage.Resources>
+        <!-- 大号圆形连接按钮：外圈细描边 + 内圆盘；悬停时圆盘上叠一层浅色，按下略暗 -->
+        <ControlTemplate x:Key="PowerButtonTemplate" TargetType="Button">
+            <Grid x:Name="Root" Background="Transparent">
+                <ContentPresenter
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"
+                    Content="{TemplateBinding Content}" />
+                <Ellipse x:Name="Overlay" Margin="8" Fill="{ThemeResource CaralHover}" Opacity="0" IsHitTestVisible="False" />
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal" />
+                        <VisualState x:Name="PointerOver">
+                            <VisualState.Setters>
+                                <Setter Target="Overlay.Opacity" Value="1" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Pressed">
+                            <VisualState.Setters>
+                                <Setter Target="Overlay.Opacity" Value="1" />
+                                <Setter Target="Root.Opacity" Value="0.85" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Target="Root.Opacity" Value="0.5" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Grid>
+        </ControlTemplate>
 
-            <!-- 连接开关与状态 -->
-            <Border Style="{StaticResource CardStyle}" Padding="24">
-                <Grid ColumnSpacing="24">
+        <!-- 已连接时的呼吸光环：从圆盘边缘向外扩散并淡出 -->
+        <Storyboard x:Key="PulseStoryboard" RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="PulseScale" Storyboard.TargetProperty="ScaleX" From="1" To="1.16" Duration="0:0:2.2">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="PulseScale" Storyboard.TargetProperty="ScaleY" From="1" To="1.16" Duration="0:0:2.2">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="PowerPulse" Storyboard.TargetProperty="Opacity" From="0.45" To="0" Duration="0:0:2.2">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </local:CaralPage.Resources>
+
+    <ScrollViewer Style="{StaticResource CaralPageScroll}">
+        <StackPanel Padding="32,8,32,32" Spacing="16">
+
+            <!-- ==================== 页头：连接状态 + 当前订阅 ==================== -->
+            <Grid ColumnSpacing="16" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource CaralPageTitle}" />
+                    <TextBlock x:Name="Subtitle" Style="{StaticResource CaralPageSubtitle}" />
+                </StackPanel>
+                <Button
+                    x:Name="ProfileButton"
+                    Grid.Column="1"
+                    MaxWidth="320"
+                    Style="{StaticResource CaralSecondaryButton}"
+                    ToolTipService.ToolTip="{caral:Tr Key=home.open_subscriptions}"
+                    Click="OpenSubs_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <c:CaralIcon Icon="layers" Size="14" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ProfileText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- ==================== 主控：连接按钮 | 当前节点 | 代理模式、接管方式 ==================== -->
+            <Border Style="{StaticResource CaralCard}">
+                <Grid x:Name="ControlGrid" ColumnSpacing="24" SizeChanged="ControlGrid_SizeChanged">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
                     <Button
                         x:Name="PowerButton"
-                        Width="88" Height="88"
-                        CornerRadius="44"
+                        Width="104"
+                        Height="104"
+                        VerticalAlignment="Center"
+                        Template="{StaticResource PowerButtonTemplate}"
+                        UseSystemFocusVisuals="True"
                         Click="Power_Click">
-                        <FontIcon x:Name="PowerIcon" Glyph="&#xE7E8;" FontSize="34" />
+                        <Grid>
+                            <Ellipse x:Name="PowerRing" Stroke="{ThemeResource CaralStroke}" StrokeThickness="1" />
+                            <Ellipse
+                                x:Name="PowerPulse"
+                                Margin="8"
+                                Stroke="{ThemeResource CaralAccent}"
+                                StrokeThickness="1.5"
+                                Opacity="0"
+                                RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <ScaleTransform x:Name="PulseScale" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Ellipse
+                                x:Name="PowerDisc"
+                                Margin="8"
+                                Fill="{ThemeResource CaralInset}"
+                                Stroke="{ThemeResource CaralStrokeStrong}"
+                                StrokeThickness="1" />
+                            <c:CaralIcon x:Name="PowerIcon" Icon="power" Size="28" Weight="1.8" Foreground="{ThemeResource CaralText2}" />
+                            <ProgressRing x:Name="PowerBusy" Width="24" Height="24" IsActive="False" Visibility="Collapsed" />
+                        </Grid>
                     </Button>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                        <TextBlock Text="{x:Bind Model.StatusTitle, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" />
-                        <TextBlock x:Name="Subtitle" Style="{StaticResource PageSubtitleStyle}" />
-                        <TextBlock x:Name="TakeOverText" Style="{StaticResource CaptionStyle}" Margin="0,6,0,0" />
+
+                    <!-- 当前节点：小标题、节点名（最多两行）、延迟 / 分组、代理地址 -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                        <TextBlock Text="{caral:Tr Key=home.current_node}" Style="{StaticResource CaralCardLabel}" Foreground="{ThemeResource CaralText3}" />
+                        <Button
+                            Margin="-6,0,0,0"
+                            Padding="6,2"
+                            HorizontalAlignment="Left"
+                            Style="{StaticResource CaralRowButton}"
+                            ToolTipService.ToolTip="{caral:Tr Key=home.open_nodes}"
+                            Click="OpenNodes_Click">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="NodeFlagText" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource CaralText}" />
+                                <TextBlock
+                                    x:Name="NodeName"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CaralTitle3}"
+                                    CharacterSpacing="-10"
+                                    TextWrapping="Wrap"
+                                    MaxLines="2"
+                                    VerticalAlignment="Center" />
+                                <c:CaralIcon Grid.Column="2" Icon="chevronRight" Size="12" VerticalAlignment="Center" Foreground="{ThemeResource CaralText3}" />
+                            </Grid>
+                        </Button>
+                        <StackPanel x:Name="NodeBadges" Orientation="Horizontal" Spacing="6">
+                            <c:Badge x:Name="NodeDelayBadge" />
+                            <c:Badge x:Name="NodeGroupBadge" MaxWidth="220" />
+                        </StackPanel>
+                        <TextBlock x:Name="NodeHint" Style="{StaticResource CaralFootnote}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <c:CaralIcon Icon="hash" Size="12" VerticalAlignment="Center" Foreground="{ThemeResource CaralText3}" />
+                            <TextBlock x:Name="ProxyAddress" Style="{StaticResource CaralMono}" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6">
-                        <TextBlock Text="{caral:Tr Key=home.mode}" Style="{StaticResource CaptionStyle}" />
-                        <RadioButtons x:Name="ModeButtons" MaxColumns="3" SelectionChanged="Mode_SelectionChanged">
-                            <RadioButton Content="{caral:Tr Key=mode.rule}" />
-                            <RadioButton Content="{caral:Tr Key=mode.global_short}" />
-                            <RadioButton Content="{caral:Tr Key=mode.direct}" />
-                        </RadioButtons>
-                        <TextBlock x:Name="ModeHint" Style="{StaticResource CaptionStyle}" MaxWidth="280" />
-                    </StackPanel>
+
+                    <!-- 代理模式、接管方式（说明放在悬停提示里） -->
+                    <Grid
+                        x:Name="ControlsPanel"
+                        Grid.Column="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        ColumnSpacing="12"
+                        RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{caral:Tr Key=home.mode}" Style="{StaticResource CaralCardLabel}" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                        <c:Segmented x:Name="ModeSegments" Grid.Column="1" />
+                        <TextBlock Grid.Row="1" Text="{caral:Tr Key=home.takeover}" Style="{StaticResource CaralCardLabel}" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                        <c:Segmented x:Name="TakeSegments" Grid.Row="1" Grid.Column="1" />
+                    </Grid>
                 </Grid>
             </Border>
 
-            <!-- 速率与流量 -->
-            <Grid ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{caral:Tr Key=home.up_speed}" Style="{StaticResource CaptionStyle}" />
-                        <TextBlock x:Name="UpSpeed" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="1" Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{caral:Tr Key=home.down_speed}" Style="{StaticResource CaptionStyle}" />
-                        <TextBlock x:Name="DownSpeed" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="2" Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{caral:Tr Key=home.session_total}" Style="{StaticResource CaptionStyle}" />
-                        <TextBlock x:Name="SessionTotal" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="3" Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{caral:Tr Key=home.active_conns}" Style="{StaticResource CaptionStyle}" />
-                        <TextBlock x:Name="ActiveConns" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    </StackPanel>
-                </Border>
-            </Grid>
+            <!-- ==================== 流量统计 ==================== -->
+            <Border Style="{StaticResource CaralCard}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="8" MinHeight="20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <c:CaralIcon Icon="activity" Size="14" VerticalAlignment="Center" Foreground="{ThemeResource CaralText2}" />
+                        <TextBlock Grid.Column="1" Text="{caral:Tr Key=home.traffic}" Style="{StaticResource CaralCardLabel}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Border Width="10" Height="3" CornerRadius="1.5" Background="{ThemeResource CaralAccent}" VerticalAlignment="Center" />
+                                <TextBlock Text="{caral:Tr Key=home.download}" Style="{StaticResource CaralCaption}" Foreground="{ThemeResource CaralText2}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Border Width="10" Height="3" CornerRadius="1.5" Background="{ThemeResource CaralAmberFill}" VerticalAlignment="Center" />
+                                <TextBlock Text="{caral:Tr Key=home.upload}" Style="{StaticResource CaralCaption}" Foreground="{ThemeResource CaralText2}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <c:Badge x:Name="RangeBadge" />
+                        </StackPanel>
+                    </Grid>
 
-            <!-- 最近两分钟的速率曲线 -->
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
-                    <Grid>
-                        <TextBlock Text="{caral:Tr Key=home.traffic}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="16">
-                            <TextBlock x:Name="ChartLegendUp" Style="{StaticResource CaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                            <TextBlock x:Name="ChartLegendDown" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
+                    <!-- 曲线：坐标轴与网格线在代码里画到 ChartAxes，下载带浅色渐隐面积 -->
+                    <Grid x:Name="ChartHost" Height="132" SizeChanged="Chart_SizeChanged">
+                        <Canvas x:Name="ChartAxes" />
+                        <Polygon x:Name="DownArea" />
+                        <Polyline x:Name="DownLine" StrokeThickness="1.6" StrokeLineJoin="Round" Stroke="{ThemeResource CaralAccent}" />
+                        <Polyline x:Name="UpLine" StrokeThickness="1.4" StrokeLineJoin="Round" Stroke="{ThemeResource CaralAmberFill}" />
                     </Grid>
-                    <Grid x:Name="ChartHost" Height="120" SizeChanged="Chart_SizeChanged">
-                        <Polyline x:Name="DownLine" Stroke="{ThemeResource TextFillColorSecondaryBrush}" StrokeThickness="1.5" />
-                        <Polyline x:Name="UpLine" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="1.5" />
-                    </Grid>
-                </StackPanel>
-            </Border>
 
-            <!-- 当前节点与订阅 -->
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource CardStyle}">
-                    <Grid>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{caral:Tr Key=home.current_node}" Style="{StaticResource CaptionStyle}" />
-                            <TextBlock x:Name="NodeText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="NodeDetail" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <HyperlinkButton Content="{caral:Tr Key=home.open_nodes}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OpenNodes_Click" />
-                    </Grid>
-                </Border>
-                <Border Grid.Column="1" Style="{StaticResource CardStyle}">
-                    <Grid>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{caral:Tr Key=subs.title}" Style="{StaticResource CaptionStyle}" />
-                            <TextBlock x:Name="ProfileText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="ProfileDetail" Style="{StaticResource CaptionStyle}" />
-                            <ProgressBar x:Name="ProfileUsage" Maximum="1" Margin="0,6,0,0" />
-                        </StackPanel>
-                        <HyperlinkButton Content="{caral:Tr Key=home.open_subscriptions}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OpenSubs_Click" />
-                    </Grid>
-                </Border>
-            </Grid>
+                    <!-- 统计格子：宽时 3 列 × 2 行，窄时 2 列 × 3 行（StatGrid_SizeChanged） -->
+                    <Grid x:Name="StatGrid" ColumnSpacing="8" RowSpacing="8" SizeChanged="StatGrid_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-            <!-- 网站测试 -->
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{caral:Tr Key=home.site_test}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="SiteHint" Style="{StaticResource CaptionStyle}" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" VerticalAlignment="Top">
-                            <Button Content="{caral:Tr Key=home.site_test_all}" Click="TestAll_Click" />
-                            <Button ToolTipService.ToolTip="{caral:Tr Key=home.site_add}">
-                                <FontIcon Glyph="&#xE710;" FontSize="14" />
-                                <Button.Flyout>
-                                    <Flyout x:Name="AddSiteFlyout">
-                                        <StackPanel Spacing="8" Width="280">
-                                            <TextBox x:Name="SiteName" PlaceholderText="{caral:Tr Key=home.site_name}" />
-                                            <TextBox x:Name="SiteUrl" PlaceholderText="https://example.com" />
-                                            <Button Content="{caral:Tr Key=common.add}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="AddSite_Click" />
-                                        </StackPanel>
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-                    <GridView ItemsSource="{x:Bind Model.Sites}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Site_ItemClick">
-                        <GridView.ItemTemplate>
-                            <DataTemplate x:DataType="core:SiteRow">
-                                <Grid Width="150" Padding="12,8" ColumnSpacing="8">
-                                    <Grid.ContextFlyout>
-                                        <MenuFlyout>
-                                            <MenuFlyoutItem Text="{caral:Tr Key=common.delete}" Tag="{x:Bind Url}" Click="RemoveSite_Click" />
-                                        </MenuFlyout>
-                                    </Grid.ContextFlyout>
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind Result}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind caral:Ui.QualityBrush(Quality)}" />
+                        <Border x:Name="StatDown" Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <c:IconTile Icon="arrowDown" IconSize="14" CornerRadius="16" Background="{ThemeResource CaralAccentSoft}" Foreground="{ThemeResource CaralAccentText}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{caral:Tr Key=home.down_speed}" Style="{StaticResource CaralFootnote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="DownSpeedValue" Style="{StaticResource CaralNumberSmall}" FontSize="20" />
+                                        <TextBlock x:Name="DownSpeedUnit" Style="{StaticResource CaralNumberUnit}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,3" />
                                     </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </GridView.ItemTemplate>
-                    </GridView>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="StatUp" Grid.Column="1" Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <c:IconTile Icon="arrowUp" IconSize="14" CornerRadius="16" Background="{ThemeResource CaralAmberSoft}" Foreground="{ThemeResource CaralAmber}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{caral:Tr Key=home.up_speed}" Style="{StaticResource CaralFootnote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="UpSpeedValue" Style="{StaticResource CaralNumberSmall}" FontSize="20" />
+                                        <TextBlock x:Name="UpSpeedUnit" Style="{StaticResource CaralNumberUnit}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="StatConns" Grid.Column="2" Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <c:IconTile Icon="link" IconSize="14" CornerRadius="16" Background="{ThemeResource CaralMintSoft}" Foreground="{ThemeResource CaralMint}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{caral:Tr Key=home.active_conns}" Style="{StaticResource CaralFootnote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="ConnsValue" Style="{StaticResource CaralNumberSmall}" FontSize="20" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="StatTotalDown" Grid.Row="1" Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <c:IconTile Icon="download" IconSize="14" CornerRadius="16" Background="{ThemeResource CaralAccentSoft}" Foreground="{ThemeResource CaralAccentText}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{caral:Tr Key=home.down_total}" Style="{StaticResource CaralFootnote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="TotalDownValue" Style="{StaticResource CaralNumberSmall}" FontSize="20" />
+                                        <TextBlock x:Name="TotalDownUnit" Style="{StaticResource CaralNumberUnit}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="StatTotalUp" Grid.Row="1" Grid.Column="1" Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <c:IconTile Icon="arrowUp" IconSize="14" CornerRadius="16" Background="{ThemeResource CaralAmberSoft}" Foreground="{ThemeResource CaralAmber}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{caral:Tr Key=home.up_total}" Style="{StaticResource CaralFootnote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="TotalUpValue" Style="{StaticResource CaralNumberSmall}" FontSize="20" />
+                                        <TextBlock x:Name="TotalUpUnit" Style="{StaticResource CaralNumberUnit}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="StatMemory" Grid.Row="1" Grid.Column="2" Background="{ThemeResource CaralInset}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <!-- 没有 CaralBlueSoft：用 InsetStrong 作圆底 -->
+                                <c:IconTile Icon="chip" IconSize="14" CornerRadius="16" Background="{ThemeResource CaralInsetStrong}" Foreground="{ThemeResource CaralBlue}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{caral:Tr Key=home.core_memory}" Style="{StaticResource CaralFootnote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="MemoryValue" Style="{StaticResource CaralNumberSmall}" FontSize="20" />
+                                        <TextBlock x:Name="MemoryUnit" Style="{StaticResource CaralNumberUnit}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- 出口 IP -->
-            <Border Style="{StaticResource CardStyle}">
-                <Grid>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{caral:Tr Key=home.ip_title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="IpText" Style="{StaticResource SubtitleTextBlockStyle}" IsTextSelectionEnabled="True" />
-                        <TextBlock x:Name="IpDetail" Style="{StaticResource CaptionStyle}" />
-                    </StackPanel>
-                    <Button Content="{caral:Tr Key=home.ip_refresh}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="RefreshIp_Click" />
-                </Grid>
-            </Border>
+            <!-- ==================== 网站测试 | 出口 IP（窄时上下排列） ==================== -->
+            <Grid x:Name="InfoGrid" ColumnSpacing="16" SizeChanged="InfoGrid_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 网站测试 -->
+                <Border x:Name="SiteCard" Style="{StaticResource CaralCard}">
+                    <Grid RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="8" MinHeight="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <c:CaralIcon Icon="bolt" Size="14" VerticalAlignment="Center" Foreground="{ThemeResource CaralText2}" />
+                            <TextBlock Grid.Column="1" Text="{caral:Tr Key=home.site_test}" Style="{StaticResource CaralCardLabel}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="0,-4">
+                                <Button
+                                    Style="{StaticResource CaralIconButton}"
+                                    ToolTipService.ToolTip="{caral:Tr Key=home.site_test_all}"
+                                    AutomationProperties.Name="{caral:Tr Key=home.site_test_all}"
+                                    Click="TestAll_Click">
+                                    <c:CaralIcon Icon="refresh" Size="14" />
+                                </Button>
+                                <Button
+                                    Style="{StaticResource CaralIconButton}"
+                                    ToolTipService.ToolTip="{caral:Tr Key=home.site_add}"
+                                    AutomationProperties.Name="{caral:Tr Key=home.site_add}">
+                                    <c:CaralIcon Icon="plus" Size="14" />
+                                    <Button.Flyout>
+                                        <Flyout x:Name="AddSiteFlyout" Placement="BottomEdgeAlignedRight" Opened="AddSiteFlyout_Opened">
+                                            <StackPanel Spacing="12" Width="280">
+                                                <TextBlock Text="{caral:Tr Key=home.site_add}" Style="{StaticResource CaralRowTitle}" FontWeight="SemiBold" />
+                                                <TextBox x:Name="SiteName" Style="{StaticResource CaralTextBox}" PlaceholderText="{caral:Tr Key=home.site_name}" />
+                                                <TextBox
+                                                    x:Name="SiteUrl"
+                                                    Style="{StaticResource CaralTextBox}"
+                                                    PlaceholderText="https://example.com"
+                                                    TextChanged="SiteUrl_TextChanged"
+                                                    KeyDown="SiteUrl_KeyDown" />
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                                    <Button Content="{caral:Tr Key=common.cancel}" Style="{StaticResource CaralSecondaryButton}" Click="CancelAddSite_Click" />
+                                                    <Button
+                                                        x:Name="AddSiteButton"
+                                                        Content="{caral:Tr Key=common.add}"
+                                                        Style="{StaticResource CaralPrimaryButton}"
+                                                        IsEnabled="False"
+                                                        Click="AddSite_Click" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock x:Name="SiteEmpty" Grid.Row="1" Text="{caral:Tr Key=home.site_empty}" Style="{StaticResource CaralFootnote}" />
+
+                        <!-- 网站格子：点击测试，右键测试 / 删除 -->
+                        <ItemsRepeater x:Name="SiteRepeater" Grid.Row="1" ItemsSource="{x:Bind Model.Sites}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout MinItemWidth="116" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="core:SiteRow">
+                                    <Button
+                                        Padding="8,12"
+                                        Background="{ThemeResource CaralInset}"
+                                        CornerRadius="8"
+                                        Style="{StaticResource CaralRowButton}"
+                                        Tag="{x:Bind Url}"
+                                        ToolTipService.ToolTip="{x:Bind Url}"
+                                        AutomationProperties.Name="{x:Bind Name}"
+                                        Click="SiteTile_Click">
+                                        <Button.ContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="{caral:Tr Key=home.site_test_one}" Tag="{x:Bind Url}" Click="TestSite_Click" />
+                                                <MenuFlyoutItem Text="{caral:Tr Key=common.delete}" Tag="{x:Bind Url}" Click="RemoveSite_Click" />
+                                            </MenuFlyout>
+                                        </Button.ContextFlyout>
+                                        <StackPanel Spacing="6" HorizontalAlignment="Stretch">
+                                            <!-- 网站图标：取到网站自己的图标就显示（白底），否则用首字母（SiteLogo_DataContextChanged） -->
+                                            <Grid Width="32" Height="32" HorizontalAlignment="Center" DataContextChanged="SiteLogo_DataContextChanged">
+                                                <Border Background="{ThemeResource CaralAccentSoft}" CornerRadius="8">
+                                                    <TextBlock
+                                                        Text="{x:Bind local:HomePage.Initial(Name)}"
+                                                        FontSize="15"
+                                                        FontWeight="Bold"
+                                                        Foreground="{ThemeResource CaralAccentText}"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center" />
+                                                </Border>
+                                                <Grid Visibility="Collapsed" RequestedTheme="Light">
+                                                    <Border Background="{ThemeResource CaralSurface}" BorderBrush="{ThemeResource CaralStroke}" BorderThickness="1" CornerRadius="8">
+                                                        <Image Width="22" Height="22" Stretch="Uniform" />
+                                                    </Border>
+                                                </Grid>
+                                            </Grid>
+                                            <TextBlock
+                                                Text="{x:Bind Name}"
+                                                Style="{StaticResource CaralTextBase}"
+                                                FontSize="12"
+                                                FontWeight="Medium"
+                                                HorizontalAlignment="Center" />
+                                            <Grid Height="20" HorizontalAlignment="Center">
+                                                <ProgressRing Width="14" Height="14" IsActive="{x:Bind Testing}" Visibility="{x:Bind caral:Ui.Show(Testing)}" />
+                                                <c:Badge
+                                                    Text="{x:Bind Result}"
+                                                    Foreground="{x:Bind caral:Ui.QualityBrush(Quality)}"
+                                                    Background="{x:Bind caral:Ui.QualitySoft(Quality)}"
+                                                    Visibility="{x:Bind local:HomePage.ShowResult(Quality, Testing)}" />
+                                                <TextBlock
+                                                    Text="{caral:Tr Key=home.site_test_one}"
+                                                    FontSize="11"
+                                                    FontWeight="Medium"
+                                                    Foreground="{ThemeResource CaralAccentText}"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{x:Bind local:HomePage.ShowIdle(Quality, Testing)}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+
+                        <TextBlock x:Name="SiteHint" Grid.Row="3" Style="{StaticResource CaralFootnote}" FontSize="11" />
+                    </Grid>
+                </Border>
+
+                <!-- 出口 IP -->
+                <Border x:Name="IpCard" Grid.Column="1" Style="{StaticResource CaralCard}">
+                    <Grid RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="8" MinHeight="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <c:CaralIcon Icon="globe" Size="14" VerticalAlignment="Center" Foreground="{ThemeResource CaralText2}" />
+                            <TextBlock Grid.Column="1" Text="{caral:Tr Key=home.ip_title}" Style="{StaticResource CaralCardLabel}" VerticalAlignment="Center" />
+                            <Grid Grid.Column="2" Margin="0,-4">
+                                <ProgressRing x:Name="IpBusy" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
+                                <Button
+                                    x:Name="IpRefreshButton"
+                                    Style="{StaticResource CaralIconButton}"
+                                    ToolTipService.ToolTip="{caral:Tr Key=home.ip_refresh}"
+                                    AutomationProperties.Name="{caral:Tr Key=home.ip_refresh}"
+                                    Click="RefreshIp_Click">
+                                    <c:CaralIcon Icon="refresh" Size="14" />
+                                </Button>
+                            </Grid>
+                        </Grid>
+
+                        <!-- 有结果：国旗 + 国家、IP（默认隐藏）、详细信息 -->
+                        <StackPanel x:Name="IpBody" Grid.Row="1" Spacing="12">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="IpFlag" FontSize="22" VerticalAlignment="Center" Foreground="{ThemeResource CaralText}" />
+                                <TextBlock x:Name="IpCountry" Grid.Column="1" Style="{StaticResource CaralTextBase}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock x:Name="IpAddress" Grid.Column="2" Style="{StaticResource CaralMono}" FontSize="14" VerticalAlignment="Center" />
+                                <Button x:Name="IpRevealButton" Grid.Column="3" Style="{StaticResource CaralIconButton}" Click="RevealIp_Click">
+                                    <c:CaralIcon x:Name="IpRevealIcon" Icon="eye" Size="14" />
+                                </Button>
+                            </Grid>
+                            <Grid x:Name="IpRows" ColumnSpacing="16" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- 查询失败 -->
+                        <StackPanel x:Name="IpErrorPanel" Grid.Row="1" Spacing="12" Visibility="Collapsed">
+                            <TextBlock x:Name="IpErrorText" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralRed}" />
+                            <Button Content="{caral:Tr Key=home.ip_retry}" Style="{StaticResource CaralSecondaryButton}" HorizontalAlignment="Left" Click="RefreshIp_Click" />
+                        </StackPanel>
+
+                        <!-- 正在查询 -->
+                        <TextBlock x:Name="IpLoadingText" Grid.Row="1" Text="{caral:Tr Key=home.ip_loading}" Style="{StaticResource CaralFootnote}" Visibility="Collapsed" />
+
+                        <TextBlock x:Name="IpMeta" Grid.Row="3" Style="{StaticResource CaralFootnote}" FontSize="11" />
+                    </Grid>
+                </Border>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </local:CaralPage>

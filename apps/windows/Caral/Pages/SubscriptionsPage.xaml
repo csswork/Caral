@@ -4,89 +4,238 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Caral.Pages"
     xmlns:caral="using:Caral"
-    xmlns:core="using:Caral.Core">
+    xmlns:c="using:Caral.Controls">
 
-    <Grid Padding="32,20,32,0" RowSpacing="12" MaxWidth="1040">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="{caral:Tr Key=subs.title}" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock Text="{caral:Tr Key=subs.subtitle}" Style="{StaticResource PageSubtitleStyle}" />
+    <local:CaralPage.Resources>
+        <!--
+            订阅头像色板：与 macOS 版 SubscriptionsView.swift 的 Avatar.palette 相同（低饱和，深浅色主题通用），
+            按名称各 Unicode 码位之和对 6 取余选色（见 ProfileCardItem.AvatarIndex）。
+        -->
+        <SolidColorBrush x:Key="SubAvatar0" Color="#FF7A9A2E" />
+        <SolidColorBrush x:Key="SubAvatar1" Color="#FF4F7BD1" />
+        <SolidColorBrush x:Key="SubAvatar2" Color="#FF8A6BD1" />
+        <SolidColorBrush x:Key="SubAvatar3" Color="#FFC98A2E" />
+        <SolidColorBrush x:Key="SubAvatar4" Color="#FFC4607A" />
+        <SolidColorBrush x:Key="SubAvatar5" Color="#FF3C9A8C" />
+        <!-- 头像上的白字、上亮下暗的渐变光泽（对应 SwiftUI 的 Color.gradient）与 12% 白色内描边 -->
+        <SolidColorBrush x:Key="SubAvatarText" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="SubAvatarStroke" Color="#1FFFFFFF" />
+        <LinearGradientBrush x:Key="SubAvatarSheen" StartPoint="0.5,0" EndPoint="0.5,1">
+            <GradientStop Offset="0" Color="#26FFFFFF" />
+            <GradientStop Offset="1" Color="#14000000" />
+        </LinearGradientBrush>
+    </local:CaralPage.Resources>
+
+    <ScrollViewer Style="{StaticResource CaralPageScroll}">
+        <StackPanel Padding="32,8,32,32" Spacing="24">
+
+            <!-- 页头 -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{caral:Tr Key=subs.title}" Style="{StaticResource CaralPageTitle}" />
+                <TextBlock Text="{caral:Tr Key=subs.subtitle}" Style="{StaticResource CaralPageSubtitle}" TextWrapping="Wrap" TextTrimming="None" />
+            </StackPanel>
+
+            <!-- 添加订阅：带链接图标的输入框 + 粘贴 + 添加 -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <TextBox
+                        x:Name="UrlBox"
+                        Style="{StaticResource CaralTextBox}"
+                        Padding="38,5,8,6"
+                        PlaceholderText="{caral:Tr Key=subs.placeholder}"
+                        KeyDown="UrlBox_KeyDown"
+                        TextChanged="UrlBox_TextChanged" />
+                    <c:CaralIcon
+                        Icon="link"
+                        Size="14"
+                        Margin="13,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Foreground="{ThemeResource CaralText3}" />
+                </Grid>
+                <Button Grid.Column="1" Style="{StaticResource CaralSecondaryButton}" Click="Paste_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:CaralIcon Icon="clipboard" Size="14" VerticalAlignment="Center" />
+                        <TextBlock Text="{caral:Tr Key=subs.paste}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="AddButton" Grid.Column="2" Style="{StaticResource CaralPrimaryButton}" MinWidth="72" IsEnabled="False" Click="Add_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ProgressRing x:Name="AddingRing" Width="14" Height="14" Foreground="{ThemeResource CaralOnPrimary}" Visibility="Collapsed" />
+                        <TextBlock x:Name="AddText" Text="{caral:Tr Key=subs.add}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- 本机装有 Clash Verge 时提供一键导入 -->
+            <Border x:Name="VergeCard" Style="{StaticResource CaralCard}" Padding="16" Visibility="Collapsed">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <c:IconTile Icon="download" Foreground="{ThemeResource CaralAccentText}" Background="{ThemeResource CaralAccentSoft}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="VergeTitle" Style="{StaticResource CaralRowTitle}" />
+                        <TextBlock Text="{caral:Tr Key=subs.verge_hint}" Style="{StaticResource CaralFootnote}" />
+                    </StackPanel>
+                    <Button x:Name="ImportButton" Grid.Column="2" Style="{StaticResource CaralPrimaryButton}" Content="{caral:Tr Key=subs.import}" Click="ImportVerge_Click" />
+                </Grid>
+            </Border>
+
+            <!-- 订阅卡片 -->
+            <ItemsRepeater x:Name="ProfileList">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="12" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="local:ProfileCardItem">
+                        <Border
+                            Background="{x:Bind CardBackground}"
+                            BorderBrush="{x:Bind CardBorder}"
+                            BorderThickness="{x:Bind CardBorderThickness}"
+                            CornerRadius="14"
+                            Padding="16"
+                            PointerEntered="Card_PointerEntered"
+                            PointerExited="Card_PointerExited">
+                            <!-- 右键：与 Mac 版的 contextMenu 相同 -->
+                            <Border.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.use}" Tag="{x:Bind Id}" Visibility="{x:Bind UseVisibility}" Click="Use_Click" />
+                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.update_now}" Tag="{x:Bind Id}" Visibility="{x:Bind RemoteVisibility}" IsEnabled="{x:Bind CanUpdate}" Click="Update_Click" />
+                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.rename}" Tag="{x:Bind Id}" Click="Rename_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="{caral:Tr Key=common.delete}" Tag="{x:Bind Id}" Click="Delete_Click" />
+                                </MenuFlyout>
+                            </Border.ContextFlyout>
+
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- 头像：名称首字 + 按名称取色 -->
+                                    <Grid Width="44" Height="44" CornerRadius="12" Background="{x:Bind AvatarBrush}" VerticalAlignment="Center">
+                                        <Border Background="{StaticResource SubAvatarSheen}" />
+                                        <Border BorderBrush="{StaticResource SubAvatarStroke}" BorderThickness="1" CornerRadius="12" />
+                                        <TextBlock
+                                            Text="{x:Bind Initial}"
+                                            Foreground="{StaticResource SubAvatarText}"
+                                            FontSize="17"
+                                            FontWeight="Bold"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                                        <!-- 左对齐的 Grid：名称过长时省略，「使用中」紧跟在名称后 -->
+                                        <Grid HorizontalAlignment="Left" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaralCallout}" VerticalAlignment="Center" />
+                                            <Border
+                                                Grid.Column="1"
+                                                Visibility="{x:Bind InUseVisibility}"
+                                                Background="{ThemeResource CaralAccentSoft}"
+                                                CornerRadius="6"
+                                                Height="20"
+                                                Padding="10,0"
+                                                VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Ellipse Width="6" Height="6" Fill="{ThemeResource CaralAccent}" VerticalAlignment="Center" />
+                                                    <TextBlock
+                                                        Text="{caral:Tr Key=subs.in_use}"
+                                                        FontSize="12"
+                                                        FontWeight="Medium"
+                                                        Foreground="{ThemeResource CaralAccentText}"
+                                                        VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+
+                                        <!-- 元信息：节点数、更新时间、自动更新 / 本地（窄窗口时换行） -->
+                                        <local:FlowPanel HorizontalSpacing="14" VerticalSpacing="4">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <c:CaralIcon Icon="server" Size="13" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind NodesText}" Style="{StaticResource CaralBody}" FontSize="12" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <c:CaralIcon Icon="clock" Size="13" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind UpdatedText}" Style="{StaticResource CaralBody}" FontSize="12" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <c:CaralIcon Icon="{x:Bind ScheduleIcon}" Size="13" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{x:Bind ScheduleText}" Style="{StaticResource CaralBody}" FontSize="12" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </local:FlowPanel>
+                                    </StackPanel>
+
+                                    <!-- 右侧操作 -->
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button
+                                            Style="{StaticResource CaralIconButtonLarge}"
+                                            Tag="{x:Bind Id}"
+                                            Visibility="{x:Bind RemoteVisibility}"
+                                            IsEnabled="{x:Bind CanUpdate}"
+                                            ToolTipService.ToolTip="{caral:Tr Key=subs.update_now}"
+                                            Click="Update_Click">
+                                            <Grid>
+                                                <c:CaralIcon Icon="refresh" Size="16" Visibility="{x:Bind IdleVisibility}" />
+                                                <ProgressRing Width="16" Height="16" IsActive="{x:Bind Updating}" Visibility="{x:Bind UpdatingVisibility}" />
+                                            </Grid>
+                                        </Button>
+                                        <Button
+                                            Style="{StaticResource CaralPrimaryButton}"
+                                            Tag="{x:Bind Id}"
+                                            Visibility="{x:Bind UseVisibility}"
+                                            Content="{caral:Tr Key=subs.use}"
+                                            Click="Use_Click" />
+                                        <Button Style="{StaticResource CaralIconButtonLarge}" ToolTipService.ToolTip="{caral:Tr Key=common.more}">
+                                            <c:CaralIcon Icon="more" Size="16" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.update_now}" Tag="{x:Bind Id}" Visibility="{x:Bind RemoteVisibility}" IsEnabled="{x:Bind CanUpdate}" Click="Update_Click" />
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.rename}" Tag="{x:Bind Id}" Click="Rename_Click" />
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=common.delete}" Tag="{x:Bind Id}" Click="Delete_Click" />
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- 用量（有流量信息的订阅），与名称左对齐：头像 44 + 间距 12 -->
+                                <StackPanel Visibility="{x:Bind UsageVisibility}" Margin="56,0,0,0" Spacing="8">
+                                    <c:Bar Fraction="{x:Bind UsageFraction}" Height="5" CornerRadius="2.5" Foreground="{ThemeResource CaralAccent}" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{x:Bind UsedText}" Style="{StaticResource CaralBody2}" FontSize="12" />
+                                            <TextBlock Text="{x:Bind PercentText}" Style="{StaticResource CaralBody}" FontSize="12" Foreground="{ThemeResource CaralText3}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{x:Bind ExpiryText}" Style="{StaticResource CaralBody2}" FontSize="12" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
         </StackPanel>
-
-        <!-- 添加订阅 -->
-        <Grid Grid.Row="1" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox x:Name="UrlBox" PlaceholderText="{caral:Tr Key=subs.placeholder}" KeyDown="UrlBox_KeyDown" />
-            <Button x:Name="AddButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" MinWidth="88" Click="Add_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <ProgressRing x:Name="AddingRing" Width="14" Height="14" Visibility="Collapsed" />
-                    <TextBlock x:Name="AddText" Text="{caral:Tr Key=subs.add}" />
-                </StackPanel>
-            </Button>
-        </Grid>
-
-        <!-- 本机装有 Clash Verge 时提供一键导入 -->
-        <InfoBar x:Name="VergeBar" Grid.Row="2" Severity="Informational" IsClosable="False" IsOpen="False">
-            <InfoBar.ActionButton>
-                <Button Content="{caral:Tr Key=subs.import}" Click="ImportVerge_Click" />
-            </InfoBar.ActionButton>
-        </InfoBar>
-
-        <ListView x:Name="List" Grid.Row="3" SelectionMode="None" Padding="0,0,0,24">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="0" />
-                    <Setter Property="Margin" Value="0,0,0,8" />
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="core:ProfileRow">
-                    <Border Style="{StaticResource CardStyle}">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <Border Visibility="{x:Bind InUse}" Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="4" Padding="6,1">
-                                        <TextBlock Text="{caral:Tr Key=subs.in_use}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                    </Border>
-                                </StackPanel>
-                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                <StackPanel Visibility="{x:Bind caral:Ui.ShowIf(Usage)}" Spacing="4" Margin="0,4,0,0">
-                                    <TextBlock Text="{x:Bind Usage}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <ProgressBar Value="{x:Bind UsageFraction}" Maximum="1" MaxWidth="360" HorizontalAlignment="Left" Width="360" />
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ProgressRing Width="16" Height="16" IsActive="{x:Bind Updating}" Visibility="{x:Bind Updating}" />
-                                <Button Content="{caral:Tr Key=subs.use}" Tag="{x:Bind Id}" Visibility="{x:Bind local:SubscriptionsPage.HideIf(InUse)}" Click="Use_Click" />
-                                <Button Content="{caral:Tr Key=subs.update_now}" Tag="{x:Bind Id}" IsEnabled="{x:Bind local:SubscriptionsPage.Not(Updating)}" Visibility="{x:Bind Info.Remote}" Click="Update_Click" />
-                                <Button Tag="{x:Bind Id}" ToolTipService.ToolTip="{caral:Tr Key=common.more}">
-                                    <FontIcon Glyph="&#xE712;" FontSize="14" />
-                                    <Button.Flyout>
-                                        <MenuFlyout>
-                                            <MenuFlyoutItem Text="{caral:Tr Key=subs.rename}" Tag="{x:Bind Id}" Click="Rename_Click" />
-                                            <MenuFlyoutItem Text="{caral:Tr Key=common.delete}" Tag="{x:Bind Id}" Click="Delete_Click" />
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
-    </Grid>
+    </ScrollViewer>
 </local:CaralPage>

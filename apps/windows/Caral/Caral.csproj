@@ -49,6 +49,8 @@
   <ItemGroup>
     <Content Include="Assets\Caral.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 国旗等 emoji 的回退字体（Windows 自带字体不显示国旗），见 Assets/Fonts/README.md -->
+    <Content Include="Assets\Fonts\Twemoji.Mozilla.ttf" CopyToOutputDirectory="PreserveNewest" />
     <!-- Rust 核心、mihomo 内核、geo 数据：放在 exe 旁边，核心的资源目录就是程序目录 -->
     <Content Include="$(CaralNative)*.*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(CaralBuild)i18n\*.json" Link="i18n\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

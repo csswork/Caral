@@ -333,8 +333,12 @@ public sealed partial class Segmented : Control
     {
         for (var i = 0; i < _buttons.Count; i++)
         {
-            var style = i == SelectedIndex ? SelectedItemStyle : ItemStyle;
+            var selected = i == SelectedIndex;
+            var style = selected ? SelectedItemStyle : ItemStyle;
             if (style is not null) _buttons[i].Style = style;
+            // 换样式后图标不会跟着按钮的新文字色变，直接设
+            if (_buttons[i].Content is StackPanel { Children: [CaralIcon icon, ..] })
+                icon.Foreground = Ui.Brush(selected ? "CaralOnInverse" : "CaralText2");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(_buttons[i], i == SelectedIndex ? "selected" : "");
         }
     }
@@ -350,4 +354,65 @@ internal static class AutomationPropertiesHelper
 public sealed partial class RowDivider : Control
 {
     public RowDivider() => IsTabStop = false;
+}
+
+/// <summary>
+/// 可点击排序的表头单元（SortHeaderCell）：当前排序列文字加深并显示方向箭头，悬停时文字加深。
+/// 点击后由页面调用 TableSort.Toggle 并更新各列的 IsActive / Ascending。
+/// </summary>
+public sealed partial class SortHeaderCell : Button
+{
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
+        nameof(Title), typeof(string), typeof(SortHeaderCell), new PropertyMetadata("", (d, _) => ((SortHeaderCell)d).Update()));
+
+    public static readonly DependencyProperty IsActiveProperty = DependencyProperty.Register(
+        nameof(IsActive), typeof(bool), typeof(SortHeaderCell), new PropertyMetadata(false, (d, _) => ((SortHeaderCell)d).Update()));
+
+    public static readonly DependencyProperty AscendingProperty = DependencyProperty.Register(
+        nameof(Ascending), typeof(bool), typeof(SortHeaderCell), new PropertyMetadata(true, (d, _) => ((SortHeaderCell)d).Update()));
+
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
+    public bool IsActive
+    {
+        get => (bool)GetValue(IsActiveProperty);
+        set => SetValue(IsActiveProperty, value);
+    }
+
+    public bool Ascending
+    {
+        get => (bool)GetValue(AscendingProperty);
+        set => SetValue(AscendingProperty, value);
+    }
+
+    /// <summary>首次点到这一列时的方向：文字默认升序，数量、时间默认降序。</summary>
+    public bool DefaultAscending { get; set; } = true;
+
+    private readonly TextBlock _text = new() { FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly CaralIcon _arrow = new() { Size = 10, Weight = 1.8, VerticalAlignment = VerticalAlignment.Center };
+    private bool _hover;
+
+    public SortHeaderCell()
+    {
+        Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _text, _arrow } };
+        PointerEntered += (_, _) => { _hover = true; Update(); };
+        PointerExited += (_, _) => { _hover = false; Update(); };
+        Update();
+    }
+
+    private void Update()
+    {
+        _text.Text = Title;
+        _arrow.Icon = Ascending ? "arrowUp" : "arrowDown";
+        _arrow.Visibility = IsActive ? Visibility.Visible : Visibility.Collapsed;
+        var brush = Ui.Brush(IsActive || _hover ? "CaralText" : "CaralText3");
+        _text.Foreground = brush;
+        _arrow.Foreground = brush;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, Title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(this, IsActive ? (Ascending ? "ascending" : "descending") : "");
+    }
 }

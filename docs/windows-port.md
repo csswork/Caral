@@ -70,7 +70,15 @@
 | 设置 | 语言、外观、开机自启（HKCU Run 键，带 `--hidden` 只进通知区域）、关闭到通知区域、自动连接、接管方式、端口、局域网、局域网同步（配对/同步/取消配对）、内核版本、数据目录 |
 | 欢迎页 | 没有订阅时显示；提示可与 Mac 版局域网配对同步订阅 |
 
-其他：Mica 背景、自绘标题栏；**单实例**（`AppInstance.FindOrRegisterForKey`，再次启动会唤起已运行的窗口）；**通知区域图标**（H.NotifyIcon，左键打开、右键连接/模式/退出）；关闭窗口默认缩到通知区域，「退出」才断开并恢复系统代理。
+**设计语言与 macOS / 安卓版一致**（2026-12-07 重做）：窗口外框、标题栏按钮、对话框、右键菜单、开关、下拉框等保持 Windows 原生；内容区照 macOS 版的设计规范：
+
+- `Theme/Colors.xaml`：夜紫 + 奶油两套色板（与 `Theme.swift` 同值），系统强调色换成品牌紫。页面只用 `Caral*` 画刷，代码里用 `Ui.Brush(...)` 按当前主题取色。
+- `Theme/Styles.xaml`：文字层级、卡片、主/次/图标/链接按钮、导航项、开关与输入框，以及复用控件的模板。
+- `Controls/`：`CaralIcon`（与 Mac/安卓同一套 24 网格描边图标，`scripts/icon/make-windows-icons.py` 从安卓 `Icons.kt` 生成 `IconData.g.cs`）、`IconTile`、`SettingRow`、`Badge`、`SelectCard`、`SelectionMark`、`Bar`、`Segmented`（反色选中块）、`RowDivider`、`SortHeaderCell`（可点击排序的表头，排序逻辑在 `Caral.Core/TableSort.cs`）。
+- 主窗口为 Mac 式侧边栏：品牌标识、导航（选中为反色块）、底部状态小卡片。
+- 国旗：Windows 自带的 Segoe UI Emoji 不显示国旗，打包了 Twemoji Mozilla 字体（`Assets/Fonts/`，Apache 2.0 + CC-BY 4.0）作为 emoji 回退字体（`CaralFontFamily`）。
+
+其他：自绘标题栏；**单实例**（`AppInstance.FindOrRegisterForKey`，再次启动会唤起已运行的窗口）；**通知区域图标**（H.NotifyIcon，左键打开、右键连接/模式/退出）；关闭窗口默认缩到通知区域，「退出」才断开并恢复系统代理。
 
 图标由 macOS 版已有的品牌标志 `Brand/logo.png` 转换而来（`scripts/icon/make-windows-icon.py`，只换格式不改设计）。
 
