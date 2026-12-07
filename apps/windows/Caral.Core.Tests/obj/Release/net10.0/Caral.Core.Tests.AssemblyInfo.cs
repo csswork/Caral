@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Caral")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("0.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.1.0+2adfc58015f2aca490b7ef2bb5874b4e2136bc64")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.1.0+142c1a37129c8be70ea1041290dabee46c70eddc")]
 [assembly: System.Reflection.AssemblyProductAttribute("Caral")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Caral.Core.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("0.1.0.0")]

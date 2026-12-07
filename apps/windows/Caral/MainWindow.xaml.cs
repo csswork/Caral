@@ -26,7 +26,12 @@ public sealed partial class MainWindow : Window
         // AppWindow 的尺寸是物理像素：按窗口所在显示器的缩放比例换算
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
-        AppWindow.Resize(new SizeInt32((int)(1120 * scale), (int)(780 * scale)));
+        // 小屏幕（如 1366×768 的笔记本）上不超出工作区、不盖住任务栏，并居中
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var margin = (int)(24 * scale);
+        var w = Math.Min((int)(1120 * scale), work.Width - margin);
+        var h = Math.Min((int)(780 * scale), work.Height - margin);
+        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.PreferredMinimumWidth = 760;
@@ -99,11 +104,14 @@ public sealed partial class MainWindow : Window
 
     private void BuildNav()
     {
+        // 清空和重建导航项时 NavigationView 会触发选中变化，不能当成用户点击去切换页面
+        _syncingNav = true;
         Nav.MenuItems.Clear();
         Nav.FooterMenuItems.Clear();
         foreach (var (tab, key, glyph) in Items)
             Nav.MenuItems.Add(new NavigationViewItem { Content = L.T(key), Tag = tab, Icon = new FontIcon { Glyph = glyph } });
         Nav.FooterMenuItems.Add(new NavigationViewItem { Content = L.T("nav.settings"), Tag = Tab.Settings, Icon = new FontIcon { Glyph = "" } });
+        _syncingNav = false;
     }
 
     /// <summary>切换语言：重建导航文字并重新加载当前页面（页面里的文字在加载时取值）。</summary>

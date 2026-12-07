@@ -86,6 +86,8 @@ if (-not (Test-Path (Join-Path $Win "Caral.Core\Ffi\CaralFfi.cs"))) {
 Write-Host "==> 单元测试（逻辑层 + C# 绑定，加载本机的 caral_ffi.dll）"
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "target\release") | Out-Null
 Copy-Item (Join-Path $Native "caral_ffi.dll") (Join-Path $Root "target\release\caral_ffi.dll") -Force
+# 测试不传资源目录，核心只会去编译时的开发目录找内核；从 macOS 交叉编译的 DLL 记的是 Mac 上的路径，这里直接指定
+$env:CARAL_MIHOMO = Join-Path $Native "mihomo.exe"
 # 在 apps\windows 下运行：那里的 global.json 指定了 SDK 版本与测试运行器
 Push-Location $Win
 try {

@@ -48,6 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -204,6 +205,7 @@ fun InputField(
     singleLine: Boolean = true,
     onDone: (() -> Unit)? = null,
     textStyle: TextStyle = TextStyle(fontSize = FontSize.body),
+    keyboardType: KeyboardType = KeyboardType.Text,
 ) {
     val c = Theme.colors
     Row(
@@ -220,7 +222,7 @@ fun InputField(
             BasicTextField(
                 value, onValueChange, singleLine = singleLine, textStyle = textStyle.copy(color = c.text),
                 cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
                 keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
             )
         }

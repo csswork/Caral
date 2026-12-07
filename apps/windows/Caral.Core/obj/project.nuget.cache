@@ -1,11 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "oJgscui+UFI=",
+  "dgSpecHash": "b3joyyXt4EM=",
   "success": true,
   "projectFilePath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj",
   "expectedPackageFiles": [
-    "/Users/haibo/.nuget/packages/communitytoolkit.mvvm/8.4.2/communitytoolkit.mvvm.8.4.2.nupkg.sha512",
-    "/Users/haibo/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.15/microsoft.windowsdesktop.app.ref.10.0.15.nupkg.sha512"
+    "/Users/haibo/.nuget/packages/communitytoolkit.mvvm/8.4.2/communitytoolkit.mvvm.8.4.2.nupkg.sha512"
   ],
   "logs": []
 }

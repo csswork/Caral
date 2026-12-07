@@ -5,6 +5,10 @@ import SwiftUI
 /// 设备之间端到端加密直连，不经过任何服务器。
 struct LanSyncSection: View {
     @Environment(AppModel.self) private var model
+    /// 正在输入配对码的设备（同一时间只有一台）
+    @State private var enteringFor: String?
+    /// 点「输入配对码」后、还不能直接输入时的说明（没发现设备 / 发现了多台）
+    @State private var enterHint: String?
 
     var body: some View {
         let info = model.lanInfo
@@ -16,7 +20,7 @@ struct LanSyncSection: View {
                 ))
                 if let info, info.enabled {
                     RowDivider()
-                    ThisDeviceRow(info: info)
+                    ThisDeviceRow(info: info) { enterCode(info) }
                     if let code = info.pairingCode {
                         PairingCodeBox(code: code, secsLeft: info.pairingSecsLeft)
                             .padding(.horizontal, Space.xl)
@@ -25,6 +29,9 @@ struct LanSyncSection: View {
                         notice(L("lan.pair_failed_here"), color: Theme.red)
                     } else if let name = info.justPaired {
                         notice(L("lan.paired_with", name), color: Theme.mint)
+                    }
+                    if let hint = enterHint, info.pairingCode == nil {
+                        notice(hint, color: Theme.text2)
                     }
 
                     RowDivider(inset: 0)
@@ -38,7 +45,10 @@ struct LanSyncSection: View {
                         .padding(.vertical, Space.l)
                     } else {
                         ForEach(info.devices, id: \.id) { d in
-                            DeviceRow(device: d)
+                            DeviceRow(device: d, entering: Binding(
+                                get: { enteringFor == d.id },
+                                set: { enteringFor = $0 ? d.id : nil; if $0 { enterHint = nil } }
+                            ))
                             if d.id != info.devices.last?.id { RowDivider(inset: Space.xl) }
                         }
                     }
@@ -63,6 +73,26 @@ struct LanSyncSection: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
         }
         .onAppear { model.refreshLan() }
+        .onChange(of: model.lanInfo?.devices.filter { !$0.paired && $0.online }.map(\.id)) { _, ids in
+            // 设备出现或配对完成后，之前的说明就过时了
+            if enterHint != nil, let ids, ids.count == 1 { enterHint = nil; enteringFor = ids[0] }
+        }
+    }
+
+    /// 「输入配对码」：附近只有一台未配对的设备时直接输入；否则说明下一步怎么做
+    private func enterCode(_ info: LanSyncInfo) {
+        let candidates = info.devices.filter { !$0.paired && $0.online }
+        switch candidates.count {
+        case 0:
+            enteringFor = nil
+            enterHint = L("lan.enter_code_none")
+        case 1:
+            enterHint = nil
+            enteringFor = candidates[0].id
+        default:
+            enteringFor = nil
+            enterHint = L("lan.enter_code_choose")
+        }
     }
 
     private func notice(_ text: String, color: Color) -> some View {
@@ -79,6 +109,7 @@ struct LanSyncSection: View {
 private struct ThisDeviceRow: View {
     @Environment(AppModel.self) private var model
     let info: LanSyncInfo
+    let onEnterCode: () -> Void
 
     var body: some View {
         HStack(spacing: Space.l) {
@@ -92,6 +123,9 @@ private struct ThisDeviceRow: View {
             }
             Spacer()
             if info.pairingCode == nil {
+                Button(action: onEnterCode) { IconLabel(icon: .hash, text: L("lan.enter_code_button")) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .help(L("lan.enter_code_help"))
                 Button { model.beginLanPairing() } label: { IconLabel(icon: .plus, text: L("lan.pair_new")) }
                     .buttonStyle(SecondaryButtonStyle())
                     .help(L("lan.pair_new_help"))
@@ -145,7 +179,7 @@ private struct PairingCodeBox: View {
 private struct DeviceRow: View {
     @Environment(AppModel.self) private var model
     let device: LanDeviceInfo
-    @State private var entering = false
+    @Binding var entering: Bool
     @State private var code = ""
     @State private var confirmUnpair = false
 
@@ -204,6 +238,7 @@ private struct DeviceRow: View {
         }
         .padding(.horizontal, Space.xl)
         .padding(.vertical, Space.l)
+        .onChange(of: entering) { _, on in if on { code = "" } }
         .alert(L("lan.unpair_confirm", d.name), isPresented: $confirmUnpair) {
             Button(L("lan.unpair"), role: .destructive) { model.unpairLan(d.id) }
             Button(L("common.cancel"), role: .cancel) {}

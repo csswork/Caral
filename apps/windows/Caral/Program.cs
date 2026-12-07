@@ -24,11 +24,12 @@ public static class Program
         }
         key.Activated += (_, _) => App.Instance?.ShowFromOtherInstance();
 
-        Application.Start(_ =>
+        // 只有一个参数时 lambda 里的 _ 是参数名而不是丢弃符，所以这里起个名字
+        Application.Start(p =>
         {
             var ctx = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(ctx);
-            _ = new App(args);
+            new App(args);
         });
         return 0;
     }

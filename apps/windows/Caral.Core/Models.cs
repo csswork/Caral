@@ -60,13 +60,22 @@ public sealed record SiteRow(TestSite Site, string Result, Quality Quality, bool
 
 public sealed record RuleRow(int Index, string Kind, string Payload, string Proxy, bool Custom);
 
-public sealed record ConnRow(ConnectionInfo Info, string Title, string Route, string Traffic, string Time, ConnectionState State)
+// 用只读属性的普通类而不是 record：XAML 编译器会为 record 的 init 属性生成赋值代码，编译不过
+public sealed class ConnRow(ConnectionInfo info, string title, string route, string traffic, string time, ConnectionState state) : IEquatable<ConnRow>
 {
+    public ConnectionInfo Info { get; } = info;
+    public string Title { get; } = title;
+    public string Route { get; } = route;
+    public string Traffic { get; } = traffic;
+    public string Time { get; } = time;
+    public ConnectionState State { get; } = state;
     public string Id => Info.Id;
 
-    // 只比较显示的内容：ConnectionInfo 里有数组，默认的记录相等性按引用比较，每次刷新都会判为变化
+    // 只比较显示的内容：ConnectionInfo 里有数组，按引用比较的话每次刷新都会判为变化
     public bool Equals(ConnRow? o) =>
         o is not null && Id == o.Id && Title == o.Title && Route == o.Route && Traffic == o.Traffic && Time == o.Time && State == o.State;
+
+    public override bool Equals(object? obj) => Equals(obj as ConnRow);
 
     public override int GetHashCode() => HashCode.Combine(Id, Title, Route, Traffic, Time, State);
 }

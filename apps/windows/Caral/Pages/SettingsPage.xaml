@@ -109,9 +109,13 @@
                     <StackPanel x:Name="LanPanel" Spacing="12" Visibility="Collapsed">
                         <Grid>
                             <TextBlock x:Name="ThisDevice" Style="{StaticResource CaptionStyle}" VerticalAlignment="Center" />
-                            <Button x:Name="PairNewButton" Content="{caral:Tr Key=lan.pair_new}" HorizontalAlignment="Right" Click="PairNew_Click" />
+                            <StackPanel x:Name="PairButtons" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="{caral:Tr Key=lan.enter_code_button}" ToolTipService.ToolTip="{caral:Tr Key=lan.enter_code_help}" Click="EnterCode_Click" />
+                                <Button Content="{caral:Tr Key=lan.pair_new}" ToolTipService.ToolTip="{caral:Tr Key=lan.pair_new_help}" Click="PairNew_Click" />
+                            </StackPanel>
                         </Grid>
                         <InfoBar x:Name="CodeBar" Severity="Success" IsClosable="True" IsOpen="False" Closed="CodeBar_Closed" />
+                        <InfoBar x:Name="EnterHint" Severity="Informational" IsClosable="True" IsOpen="False" />
                         <TextBlock x:Name="LanSearching" Text="{caral:Tr Key=lan.searching}" Style="{StaticResource CaptionStyle}" />
                         <ItemsControl x:Name="DeviceList">
                             <ItemsControl.ItemTemplate>

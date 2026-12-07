@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -151,7 +152,14 @@ private fun LanSyncSection() {
     val info = m.lanInfo
     var pairing by remember { mutableStateOf<LanDeviceInfo?>(null) }
     var unpairing by remember { mutableStateOf<LanDeviceInfo?>(null) }
+    // 点「输入配对码」后、还不能直接输入时的说明（没发现设备 / 发现了多台）
+    var enterHint by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { m.refreshLan() }
+    val candidates = info?.devices?.filter { !it.paired && it.online }.orEmpty()
+    // 点过「输入配对码」后正好发现一台设备：直接弹出输入框
+    LaunchedEffect(candidates.map { it.id }) {
+        if (enterHint != null && candidates.size == 1) { enterHint = null; pairing = candidates[0] }
+    }
     SectionLabel(L("lan.section"))
     Card(padding = 0.dp) {
         ToggleRow(IconName.SYNC, L("lan.enable"), L("lan.enable_hint"), info?.enabled == true) { m.setLanEnabled(it) }
@@ -162,7 +170,19 @@ private fun LanSyncSection() {
                     Text(L("lan.this_device", info.deviceName), fontSize = FontSize.body, color = c.text)
                     Text(L("lan.device_id", info.deviceId.take(8)), fontSize = FontSize.caption, color = c.text3, style = Type.mono)
                 }
-                if (info.pairingCode == null) SecondaryButton(L("lan.pair_new"), icon = IconName.PLUS) { m.beginLanPairing() }
+            }
+            if (info.pairingCode == null) {
+                // 手机屏幕窄：两个按钮单独一行
+                Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.xl, bottom = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    SecondaryButton(L("lan.enter_code_button"), icon = IconName.HASH) {
+                        when (candidates.size) {
+                            1 -> { enterHint = null; pairing = candidates[0] }
+                            0 -> enterHint = L("lan.enter_code_none")
+                            else -> enterHint = L("lan.enter_code_choose")
+                        }
+                    }
+                    SecondaryButton(L("lan.pair_new"), icon = IconName.PLUS) { enterHint = null; m.beginLanPairing() }
+                }
             }
             val code = info.pairingCode
             when {
@@ -180,12 +200,15 @@ private fun LanSyncSection() {
                 info.pairingFailed -> Text(L("lan.pair_failed_here"), fontSize = FontSize.footnote, color = c.red, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
                 info.justPaired != null -> Text(L("lan.paired_with", info.justPaired!!), fontSize = FontSize.footnote, color = c.mint, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
             }
+            enterHint?.takeIf { code == null }?.let {
+                Text(it, fontSize = FontSize.footnote, color = c.text2, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
+            }
             RowDivider()
             if (info.devices.isEmpty()) {
                 Text(L("lan.searching"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(Space.xl))
             }
             info.devices.forEachIndexed { i, d ->
-                DeviceRow(d, onPair = { pairing = d }, onSync = { m.syncLan(d.id) }, onUnpair = { unpairing = d })
+                DeviceRow(d, onPair = { enterHint = null; pairing = d }, onSync = { m.syncLan(d.id) }, onUnpair = { unpairing = d })
                 if (i != info.devices.lastIndex) RowDivider(Space.xl)
             }
             RowDivider()
@@ -203,7 +226,7 @@ private fun LanSyncSection() {
         AlertDialog(
             onDismissRequest = { pairing = null },
             title = { Text(L("lan.pair") + " · " + d.name) },
-            text = { InputField(input, { v -> input = v.filter(Char::isLetterOrDigit).take(12) }, L("lan.enter_code")) },
+            text = { InputField(input, { v -> input = v.filter(Char::isDigit).take(6) }, L("lan.enter_code"), keyboardType = KeyboardType.Number) },
             confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = { m.pairLan(d.id, input.trim()); pairing = null }) { Text(L("lan.pair")) } },
             dismissButton = { TextButton(onClick = { pairing = null }) { Text(L("common.cancel")) } },
         )

@@ -1,6 +1,6 @@
 //! 局域网同步与引擎的衔接：本机数据的导出与应用、配对、同步会话、后台服务。
 //!
-//! 同步的内容：自定义规则（含顺序）、订阅（名称与链接，对方自行下载内容）、当前订阅下的节点选择、
+//! 同步的内容：自定义规则（含顺序）、订阅（远程订阅传名称与链接，对方自行下载；没有链接的本地配置直接传内容）、当前订阅下的节点选择、
 //! 代理模式、AI 设置；AI 的 API Key 只有双方都打开「同步 API Key」时才会传。
 //! 不同步：端口、接管方式、连接记录、兜底域名统计。
 
@@ -31,6 +31,10 @@ const KEY_DEVICE: &str = "device-key";
 const KEY_STATE: &str = "state-key";
 /// 配对码有效期
 const PAIRING_SECS: u64 = 120;
+/// 本地配置（没有订阅链接）直接同步内容：单个超过这个大小的不同步
+const MAX_LOCAL_PROFILE: usize = 2 << 20;
+/// 所有本地配置内容合计的上限（一次同步的消息最多 8 MB）
+const MAX_LOCAL_PROFILES_TOTAL: usize = 5 << 20;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 /// 后台检查本机数据是否有变化的间隔
 const TICK_SECS: u64 = 20;
@@ -212,6 +216,11 @@ pub fn device_id(public_key: &[u8]) -> String {
 
 fn sub_key(url: &str) -> String {
     hex(&Sha256::digest(url.trim().as_bytes())[..8])
+}
+
+/// 本地配置按内容取键：两台设备导入同一份内容后键相同，不会来回产生副本；内容改了就是新键（旧的随之删除）
+fn local_sub_key(body: &str) -> String {
+    format!("file-{}", hex(&Sha256::digest(body.as_bytes())[..8]))
 }
 
 fn rule_key(r: &CustomRule) -> String {
@@ -804,13 +813,24 @@ impl Engine {
 
         let mut current_sub = None;
         let mut subs = HashMap::new();
-        for m in g.store.list().iter().filter(|m| m.remote) {
-            let Ok(Some(url)) = g.store.url(&m.id) else { continue };
-            let key = sub_key(&url);
+        let mut local_total = 0;
+        for m in g.store.list() {
+            let (key, value) = if m.remote {
+                let Ok(Some(url)) = g.store.url(&m.id) else { continue };
+                (sub_key(&url), json!({ "name": m.name, "url": url.trim() }))
+            } else {
+                // 没有链接的本地配置（如从配置文件导入的）：对方没法自己下载，直接传内容
+                let Ok(body) = std::fs::read_to_string(g.paths.profile_body(&m.id)) else { continue };
+                if body.len() > MAX_LOCAL_PROFILE || local_total + body.len() > MAX_LOCAL_PROFILES_TOTAL {
+                    continue;
+                }
+                local_total += body.len();
+                (local_sub_key(&body), json!({ "name": m.name, "body": body }))
+            };
             if g.store.current_id() == Some(m.id.as_str()) {
                 current_sub = Some(key.clone());
             }
-            items.insert(format!("sub:{key}"), json!({ "name": m.name, "url": url.trim() }));
+            items.insert(format!("sub:{key}"), value);
             subs.insert(key, (m.id.clone(), m.name.clone()));
         }
         if let Some(c) = &current_sub {
@@ -871,10 +891,10 @@ impl Engine {
             }
         }
 
-        // 订阅：新增的按链接下载，改名的同步名称；被删除的也删除（当前正在用的除外）
+        // 订阅：新增的远程订阅按链接下载、本地配置直接保存内容，改名的同步名称；被删除的也删除（当前正在用的除外）
         for (k, v) in st.live_with_prefix("sub:") {
             let key = &k[4..];
-            let (Some(name), Some(url)) = (v["name"].as_str(), v["url"].as_str()) else { continue };
+            let Some(name) = v["name"].as_str() else { continue };
             match local.subs.get(key) {
                 Some((id, n)) if n != name => {
                     if self.rename_subscription(id, name).is_ok() {
@@ -883,7 +903,15 @@ impl Engine {
                 }
                 Some(_) => {}
                 None => {
-                    if self.add_subscription(url, Some(name.to_owned())).is_ok() {
+                    let added = if let Some(url) = v["url"].as_str() {
+                        self.add_subscription(url, Some(name.to_owned())).is_ok()
+                    } else if let Some(body) = v["body"].as_str() {
+                        // 键必须与内容相符，否则本机导出时会得到另一个键，两边来回生成副本
+                        body.len() <= MAX_LOCAL_PROFILE && local_sub_key(body) == key && self.lan_add_local_profile(body, name).is_ok()
+                    } else {
+                        false
+                    };
+                    if added {
                         changed = true;
                     }
                 }
@@ -910,6 +938,13 @@ impl Engine {
             }
         }
         changed
+    }
+
+    /// 保存其他设备同步来的本地配置（内容原样保存，保证两边算出的键一致）
+    fn lan_add_local_profile(&self, body: &str, name: &str) -> Result<()> {
+        let incoming = crate::store::Incoming { name: name.to_owned(), ..Default::default() };
+        self.lock().store.add(body.as_bytes(), incoming)?;
+        Ok(())
     }
 
     // ---------- 测试 ----------
@@ -1038,6 +1073,47 @@ mod tests {
 
         a.lan_set_enabled(false, "").unwrap();
         assert_eq!(a.lan_port(), 0);
+    }
+
+    #[test]
+    fn local_profiles_sync_by_content() {
+        const BODY: &str = "proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\n";
+        let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (engine(da.path(), "Mac"), engine(db.path(), "PC"));
+        introduce(&a, &b);
+        let id_a = a.lan_info().device_id;
+        // A 上有一个没有订阅链接的本地配置（比如从配置文件导入的），而且不是当前订阅
+        a.lan_add_local_profile(BODY, "vps-tokyo").unwrap();
+        a.lan_add_local_profile(&BODY.replace("server: s", "server: t"), "备用").unwrap();
+        a.use_profile(&a.profiles()[0].id).unwrap();
+
+        let code = a.lan_begin_pairing().unwrap();
+        b.lan_pair(&id_a, &code).unwrap();
+        let names = |e: &Engine| {
+            let mut v: Vec<String> = e.profiles().into_iter().map(|p| p.name).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(names(&b), ["vps-tokyo", "备用"], "非当前的本地配置也要同步");
+        assert!(b.profiles().iter().all(|p| !p.remote));
+
+        // 再同步几次：两边按内容得到同一个键，不会来回生成副本
+        b.lan_sync(None).unwrap();
+        a.lan_sync(None).unwrap();
+        assert_eq!((a.profiles().len(), b.profiles().len()), (2, 2));
+
+        // 改名与删除都会同步
+        let backup = b.profiles().into_iter().find(|p| p.name == "备用").unwrap();
+        b.rename_subscription(&backup.id, "备用 2").unwrap();
+        b.lan_sync(None).unwrap();
+        assert_eq!(names(&a), ["vps-tokyo", "备用 2"]);
+        // 正在使用的订阅不会被同步删除，所以先让 B 用另一个
+        b.use_profile(&b.profiles().into_iter().find(|p| p.name == "vps-tokyo").unwrap().id).unwrap();
+        b.lan_sync(None).unwrap();
+        let backup_a = a.profiles().into_iter().find(|p| p.name == "备用 2").unwrap();
+        a.remove_subscription(&backup_a.id).unwrap();
+        a.lan_sync(None).unwrap();
+        assert_eq!(names(&b), ["vps-tokyo"]);
     }
 
     /// 真实 mDNS：同一台机器上的两个实例互相发现、配对并同步。需要本地网络权限，默认不运行：

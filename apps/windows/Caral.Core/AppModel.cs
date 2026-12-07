@@ -658,13 +658,19 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public IReadOnlyList<LanDeviceRow> LanDeviceRows => (LanInfo?.Devices ?? []).Select(d =>
     {
+        // 与 macOS 版相同的优先级：进行中 > 错误 > 未配对的操作提示 > 上次同步
+        var busy = d.Syncing || _lanBusy.Contains(d.Id);
         string detail;
-        if (d.ErrorCode is { } code)
+        if (busy) detail = L.T(d.Paired ? "lan.syncing" : "lan.pairing");
+        else if (d.ErrorCode is { } code)
             detail = Localizer.Shared.Has($"error.{code}") ? L.T($"error.{code}", d.ErrorDetail) : d.ErrorDetail;
-        else if (d.Syncing) detail = L.T("lan.syncing");
-        else if (d.LastSync is { } t) detail = L.T("lan.last_sync", Fmt.Relative(t));
-        else detail = L.T(d.Online ? "lan.never_synced" : "lan.offline");
-        return new LanDeviceRow(d, detail, _lanBusy.Contains(d.Id));
+        else if (!d.Paired) detail = L.T("lan.nearby_hint");
+        else
+        {
+            var last = d.LastSync is { } t ? L.T("lan.last_sync", Fmt.Relative(t)) : L.T("lan.never_synced");
+            detail = d.Online ? last : $"{L.T("lan.offline")} · {last}";
+        }
+        return new LanDeviceRow(d, detail, busy);
     }).ToList();
 
     private void ApplyLan(LanSyncInfo info)

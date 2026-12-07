@@ -1,6 +1,6 @@
 # Caral Windows 移植方案
 
-> 状态：M0（平台层）、M1（逻辑层）已完成并在 macOS 上验证；M2（WinUI 3 界面）代码已写完，**尚未在 Windows 上编译运行过**。
+> 状态：M0（平台层）、M1（逻辑层）已完成；M2（WinUI 3 界面）已在 Windows 11 ARM64 虚拟机（UTM）里编译通过并启动，单元测试 11/11 通过（2026-12-07）。接入真实订阅后的连接联调待做。
 > 2026-12-06，基于 mihomo v1.19.34、Windows App SDK 2.7.0、.NET 10。
 
 ## 1. 目标与范围
@@ -56,7 +56,7 @@
 - **`Caral.Core`**（`apps/windows/Caral.Core`，net10.0）：`AppModel`（对应 macOS / 安卓的 AppModel，CommunityToolkit.Mvvm）、`Localizer`（与另外两端同一套语言包和回退规则）、`Fmt`、`NodeFlag`。界面绑定的「行」（`NodeRow`、`ProfileRow`、`ConnRow`…）在这里把显示文字算好，XAML 只绑定字符串和布尔值。
 - **`Caral.Core.Tests`**：xunit v3，直接加载本机构建的 Rust 核心——在 Mac 上就能验证 C# 绑定与核心接口对得上：引擎启动、设置读写、错误码 → 本地化文案、hosts 解析、AppModel 状态流转等 11 个测试。
 
-## 5. WinUI 3 界面（M2，代码已完成，待 Windows 上验证）
+## 5. WinUI 3 界面（M2，已在 Windows 上编译运行）
 
 `apps/windows/Caral`：
 
@@ -133,14 +133,21 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 |---|---|---|
 | M0 | Rust 平台层：命名管道、WinINet、凭据管理器、Job 对象；交叉编译 | ✅ 2026-12-06 |
 | M1 | C# 绑定、`Caral.Core` 逻辑层与单元测试 | ✅ 2026-12-06 |
-| M2 | WinUI 3 界面、通知区域、单实例、开机自启；GitHub Actions 构建 | 🟡 代码完成，待 CI 首次编译与 Windows 上联调 |
+| M2 | WinUI 3 界面、通知区域、单实例、开机自启；GitHub Actions 构建 | 🟡 2026-12-07 在 Windows 11 ARM64 上编译运行；待 CI 首次编译与真实订阅联调 |
 | M3 | 虚拟网卡：Windows 服务形式的特权助手（复用 `caral-helper` 协议，命名管道 + 只接受本机当前用户），wintun | ⬜ |
 | M4 | 打包与更新：MSIX 或安装程序、代码签名、自动更新 | ⬜ |
 | M5 | 补齐界面：AI 判断、hosts 方案（依赖 M3）、兜底域名、代理排除列表 | ⬜ |
 
 ## 8. 待 Windows 上验证的点
 
-- WinUI 工程首次编译：XAML 与 x:Bind 的编译错误只能在 Windows 上发现（界面工程暂时关闭了「警告即错误」）。
+已验证（2026-12-07，Windows 11 ARM64 虚拟机，.NET SDK 10.0.404）：逻辑层测试加载 ARM64 版 `caral_ffi.dll` 全部通过；WinUI 工程编译、发布、启动正常，中文界面、欢迎页、导航、设置页显示正常，窗口在 1024×768 小屏上不超出工作区。首次编译修掉的问题：
+
+- 单参数 lambda 里的 `_` 是参数名而不是丢弃符（`Program.cs`）。
+- XAML 编译器会为 record 的 init 属性生成赋值代码：`ConnRow` 改为只读属性的普通类。
+- 测试不传资源目录时，交叉编译的 DLL 只会去 Mac 上的开发目录找内核：`build-windows.ps1` 用 `CARAL_MIHOMO` 指定。
+
+仍待验证：
+
 - H.NotifyIcon 在非打包应用里用 `ms-appx:///Assets/Caral.ico` 加载图标。
 - 命名管道连接 mihomo 控制接口的实际表现（并发请求时 `ERROR_PIPE_BUSY` 的重试、流式接口的读超时）。
 - WinINet 设置后 Edge / Chrome 是否立即生效；断开后是否正确恢复原有的「自动检测」设置。

@@ -46,7 +46,7 @@ public sealed partial class SettingsPage : CaralPage
             AutoConnectSwitch.IsOn = s.AutoConnect;
             AllowLanSwitch.IsOn = s.AllowLan;
             TakeOverButtons.SelectedIndex = s.TakeOver == TakeOver.PortOnly ? 1 : 0;
-            if (FocusManager.GetFocusedElement(XamlRoot) != PortBox) PortBox.Value = s.MixedPort;
+            if (!ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), PortBox)) PortBox.Value = s.MixedPort;
             PortDetail.Text = L.T("take.port_detail", s.MixedPort);
             var lan = Model.LanAddresses();
             AllowLanHint.Text = s.AllowLan && lan.Count > 0
@@ -62,6 +62,8 @@ public sealed partial class SettingsPage : CaralPage
         {
             ThisDevice.Text = L.T("lan.this_device", info.DeviceName);
             CodeBar.IsOpen = info.PairingCode is not null;
+            PairButtons.Visibility = Ui.Show(info.PairingCode is null);
+            if (info.PairingCode is not null) EnterHint.IsOpen = false;
             CodeBar.Title = info.PairingCode is { } code ? $"{L.T("lan.code_title")}  {code}" : "";
             CodeBar.Message = L.T("lan.code_hint", info.PairingSecsLeft);
             var rows = Model.LanDeviceRows;
@@ -128,6 +130,27 @@ public sealed partial class SettingsPage : CaralPage
 
     private void PairNew_Click(object sender, RoutedEventArgs e) => _ = Model.BeginLanPairing();
 
+    /// 「输入配对码」：附近只有一台未配对的设备时直接输入；否则说明下一步怎么做
+    private async void EnterCode_Click(object sender, RoutedEventArgs e)
+    {
+        var candidates = Model.LanInfo?.Devices.Where(d => !d.Paired && d.Online).ToList() ?? [];
+        if (candidates.Count == 1)
+        {
+            EnterHint.IsOpen = false;
+            await EnterCodeFor(candidates[0]);
+            return;
+        }
+        EnterHint.Message = L.T(candidates.Count == 0 ? "lan.enter_code_none" : "lan.enter_code_choose");
+        EnterHint.IsOpen = true;
+    }
+
+    private async Task EnterCodeFor(LanDeviceInfo d)
+    {
+        var code = await Prompt($"{L.T("lan.pair")} · {d.Name}", "", L.T("lan.enter_code"));
+        var digits = new string((code ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (digits.Length > 0) _ = Model.PairLan(d.Id, digits);
+    }
+
     private void CodeBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         if (args.Reason == InfoBarCloseReason.CloseButton) _ = Model.CancelLanPairing();
@@ -137,9 +160,9 @@ public sealed partial class SettingsPage : CaralPage
 
     private async void Pair_Click(object sender, RoutedEventArgs e)
     {
-        if (IdOf(sender) is not { } id) return;
-        var code = await Prompt(L.T("lan.pair"), "", L.T("lan.enter_code"));
-        if (!string.IsNullOrWhiteSpace(code)) _ = Model.PairLan(id, code);
+        if (IdOf(sender) is not { } id || Model.LanInfo?.Devices.FirstOrDefault(d => d.Id == id) is not { } d) return;
+        EnterHint.IsOpen = false;
+        await EnterCodeFor(d);
     }
 
     private void Sync_Click(object sender, RoutedEventArgs e)
