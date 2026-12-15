@@ -438,6 +438,16 @@
                             <c:SettingRow Icon="bolt" Title="{caral:Tr Key=smart.auto_best}" Hint="{caral:Tr Key=smart.auto_best_hint}">
                                 <ToggleSwitch x:Name="AutoBestSwitch" Style="{StaticResource CaralToggle}" Toggled="AutoBest_Toggled" />
                             </c:SettingRow>
+                            <StackPanel x:Name="RememberBox">
+                                <c:RowDivider />
+                                <c:SettingRow Icon="wifi" Title="{caral:Tr Key=smart.remember}" Hint="{caral:Tr Key=smart.remember_hint}">
+                                    <ToggleSwitch x:Name="RememberSwitch" Style="{StaticResource CaralToggle}" Toggled="Remember_Toggled" />
+                                </c:SettingRow>
+                                <StackPanel x:Name="NetworksBox" Orientation="Horizontal" Spacing="12" Padding="60,0,16,12" Visibility="Collapsed">
+                                    <TextBlock x:Name="NetworksText" Style="{StaticResource CaralFootnote2}" VerticalAlignment="Center" />
+                                    <Button Style="{StaticResource CaralLinkButton}" Content="{caral:Tr Key=smart.clear}" Click="ClearNetworks_Click" />
+                                </StackPanel>
+                            </StackPanel>
                             <c:RowDivider />
                             <c:SettingRow Icon="shieldCheck" Title="{caral:Tr Key=smart.failover}" Hint="{caral:Tr Key=smart.failover_hint}">
                                 <ToggleSwitch x:Name="FailoverSwitch" Style="{StaticResource CaralToggle}" Toggled="Failover_Toggled" />

@@ -32,6 +32,21 @@ struct SmartRoutingView: View {
                     ToggleRow(icon: .bolt, title: L("smart.auto_best"), hint: L("smart.auto_best_hint"), isOn: Binding(
                         get: { model.smart.autoBest }, set: { on in model.saveSmart { $0.autoBest = on } }
                     ))
+                    if model.smart.autoBest {
+                        RowDivider()
+                        ToggleRow(icon: .wifi, title: L("smart.remember"), hint: L("smart.remember_hint"), isOn: Binding(
+                            get: { model.smart.remember }, set: { on in model.saveSmart { $0.remember = on } }
+                        ))
+                        if model.smart.remember, model.smartStatus.networks > 0 {
+                            HStack(spacing: Space.l) {
+                                Text(L("smart.remembered", model.smartStatus.networks)).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
+                                Button(L("smart.clear")) { model.clearNetworkMemory() }.buttonStyle(LinkButtonStyle())
+                                Spacer()
+                            }
+                            .padding(.leading, Space.xl + ControlHeight.regular + Space.l)
+                            .padding(.bottom, Space.l)
+                        }
+                    }
                     RowDivider()
                     ToggleRow(icon: .shieldCheck, title: L("smart.failover"), hint: L("smart.failover_hint"), isOn: Binding(
                         get: { model.smart.failover }, set: { on in model.saveSmart { $0.failover = on } }
@@ -484,6 +499,7 @@ private struct SwitchEventsCard: View {
         case .slow: (.bolt, Theme.amber, "smart.reason_slow")
         case .faster: (.route, Theme.accentText, "smart.reason_faster")
         case .recovered: (.checkCircle, Theme.mint, "smart.reason_recovered")
+        case .remembered: (.wifi, Theme.accentText, "smart.reason_remembered")
         case .region: (.route, Theme.accentText, "smart.reason_region")
         case .manual: (.route, Theme.accentText, "smart.reason_manual")
         }

@@ -19,10 +19,11 @@ use caral_profile::sanitize::MULTI_SLOTS;
 
 use super::smart::{self, SpeedSource};
 use super::{Engine, Inner, MultiRoute, ProxyMode, SpeedRoute, is_internal_group};
-use crate::autoselect::{Budget, Failures, SlowWatch, Streaks, Verdict, judge, speed_allows};
+use crate::autoselect::{Budget, Failures, SlowWatch, Streaks, Verdict, judge, much_faster, speed_allows};
 use crate::connections::{ConnStore, LiveUse};
 use crate::controller::Controller;
 use crate::error::Result;
+use crate::netmemory::NetMemory;
 use crate::paths::write_private;
 use crate::region;
 
@@ -57,6 +58,8 @@ pub enum SwitchReason {
     Faster,
     /// 原节点恢复，换回去
     Recovered,
+    /// 重新连接或换了网络，用回上次在这个网络里最快的节点
+    Remembered,
     /// 用户改了自动选择的国家
     Region,
     /// 用户手动选择，或关闭自动选路后恢复
@@ -107,6 +110,8 @@ pub struct SmartStatus {
     pub rescued: u32,
     /// 多节点并行正在使用的节点
     pub parallel: Vec<String>,
+    /// 记住了多少个网络
+    pub networks: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -148,6 +153,7 @@ struct Cfg {
     active: bool,
     auto_best: bool,
     failover: bool,
+    remember: bool,
     profile: String,
     main: String,
     port: u16,
@@ -177,6 +183,9 @@ pub(super) struct Shared {
     path: PathBuf,
     /// 多节点并行正在使用的节点
     parallel: Mutex<Vec<String>>,
+    memory: Mutex<NetMemory>,
+    /// 换过几次网络，后台线程据此察觉
+    network_changes: AtomicU64,
     /// 状态变化计数，界面据此决定是否重新读取
     generation: AtomicU64,
     pub(super) timing: Mutex<Timing>,
@@ -201,9 +210,15 @@ impl Shared {
             log: Mutex::new(log),
             path,
             parallel: Mutex::default(),
+            memory: Mutex::new(NetMemory::load(root)),
+            network_changes: AtomicU64::new(0),
             generation: AtomicU64::new(0),
             timing: Mutex::default(),
         }
+    }
+
+    pub(super) fn forget_profile(&self, id: &str) {
+        lock(&self.memory).forget_profile(id);
     }
 
     fn touch(&self) {
@@ -267,6 +282,9 @@ impl Shared {
         drop(overlay);
         drop(now);
         crate::applog::log(format!("自动选路：切换节点（{:?}）", s.reason));
+        if cfg.remember && !s.temporary {
+            lock(&self.memory).remember(&cfg.profile, &s.group, &s.to, smart::unix_now());
+        }
         self.record(&s.group, &s.from, &s.to, s.reason);
         true
     }
@@ -320,6 +338,7 @@ impl Engine {
         c.active = c.on;
         c.auto_best = s.smart.auto_best;
         c.failover = s.smart.failover;
+        c.remember = s.smart.auto_best && s.smart.remember;
         c.main = custom::main_group(&p).unwrap_or_default();
         c.port = s.mixed_port;
         c.test_url = s.test_url.clone();
@@ -370,6 +389,38 @@ impl Engine {
         }
     }
 
+    /// 用户采用了测速结果：在这个网络里也记住它。固定的节点不记，那是用户自己的选择。
+    pub(super) fn remember_choice(g: &Inner, group: &str, node: &str) {
+        let s = &g.settings;
+        let Some(id) = g.store.current_id().filter(|_| s.smart.enabled && s.smart.auto_best && s.smart.remember) else { return };
+        let pinned = s.smart_groups.get(id).and_then(|p| p.get(group)).is_some_and(|p| p.pinned);
+        let is_node = g.store.load(id).is_ok_and(|p| p.seq("proxies").iter().any(|v| v["name"].as_str() == Some(node)));
+        if !pinned && is_node {
+            lock(&g.auto.memory).remember(id, group, node, smart::unix_now());
+        }
+    }
+
+    /// 界面层告知当前网络的特征（网关等；没有网络时传空）。只保存哈希。
+    pub fn set_network(&self, id: &str) {
+        let auto = self.lock().auto.clone();
+        if lock(&auto.memory).set_current(id.trim()) {
+            auto.network_changes.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn current_network(&self) -> String {
+        let auto = self.lock().auto.clone();
+        let m = lock(&auto.memory);
+        m.current().to_owned()
+    }
+
+    /// 忘掉所有网络的最快节点。
+    pub fn clear_network_memory(&self) {
+        let auto = self.lock().auto.clone();
+        lock(&auto.memory).clear();
+        auto.touch();
+    }
+
     /// 设置一个分组由自动选路管理（可指定国家），或固定在用户所选的节点。
     pub fn set_group_policy(&self, group: &str, policy: GroupPolicy) -> Result<()> {
         let mut g = self.lock();
@@ -406,13 +457,14 @@ impl Engine {
         };
         let log = lock(&auto.log);
         let now = smart::unix_now();
-        use SwitchReason::{Failed, Faster, Recovered, Region, Slow};
+        use SwitchReason::{Failed, Faster, Recovered, Region, Remembered, Slow};
         SmartStatus {
             groups,
-            events: log.events.iter().rev().filter(|e| matches!(e.reason, Failed | Slow | Faster | Recovered | Region)).take(50).cloned().collect(),
+            events: log.events.iter().rev().filter(|e| matches!(e.reason, Failed | Slow | Faster | Recovered | Remembered | Region)).take(50).cloned().collect(),
             timeline: timeline(&log.events, now),
             rescued: log.events.iter().filter(|e| e.at > now - DAY && matches!(e.reason, Failed | Slow)).count() as u32,
             parallel: lock(&auto.parallel).clone(),
+            networks: lock(&auto.memory).count() as u32,
         }
     }
 
@@ -433,6 +485,7 @@ impl Engine {
     }
 
     pub(super) fn spawn_auto(&self, auto: Arc<Shared>, ctl: Controller, stop: Arc<AtomicBool>) {
+        let changes = auto.network_changes.load(Ordering::Relaxed);
         let w = Worker {
             ctl,
             stop,
@@ -449,6 +502,8 @@ impl Engine {
             quiet_until: None,
             started: false,
             multi: MultiState::default(),
+            network: changes,
+            recall: None,
         };
         std::thread::Builder::new().name("caral-auto".into()).spawn(move || w.run()).expect("创建自动选路线程失败");
     }
@@ -592,6 +647,10 @@ struct Worker {
     quiet_until: Option<Instant>,
     started: bool,
     multi: MultiState,
+    /// 已经处理到第几次网络变化
+    network: u64,
+    /// 要用回记住的节点：从什么时候开始等的
+    recall: Option<Instant>,
 }
 
 impl Worker {
@@ -614,6 +673,7 @@ impl Worker {
                 self.groups.clear();
                 self.epoch = 0;
                 self.step_multi(&cfg, &[], &t); // 清掉界面上的节点
+                self.recall = None;
                 continue;
             }
             if cfg.epoch != self.epoch || self.topo_at.is_none_or(|at| now.saturating_duration_since(at) > Duration::from_secs(60)) {
@@ -625,6 +685,11 @@ impl Worker {
                 log.alive = smart::unix_now();
                 self.auto.save_log(&log);
             }
+            let changes = self.auto.network_changes.load(Ordering::Relaxed);
+            if changes != self.network {
+                self.network = changes;
+                self.network_changed(now, &t);
+            }
             let (fails, live) = {
                 let mut c = lock(&self.conns);
                 (c.take_dial_fails(), c.live_use())
@@ -634,6 +699,9 @@ impl Worker {
             }
             if self.quiet_until.is_some_and(|q| now < q) {
                 continue;
+            }
+            if self.recall.is_some() {
+                self.recall_nodes(&cfg, now);
             }
             for f in fails {
                 if cfg.multi.as_ref().is_some_and(|m| m.group == f.group) {
@@ -680,7 +748,67 @@ impl Worker {
             && let Some(leaf) = self.topo.leaf.get(&cfg.main)
         {
             self.started = true;
+            self.recall = Some(now);
             self.auto.record(leaf, "", &self.topo.now[leaf], SwitchReason::Start);
+        }
+    }
+
+    /// 换了网络：之前测的延迟、冷却都不算数，各节点重新摸底。
+    fn network_changed(&mut self, now: Instant, t: &Timing) {
+        self.known.clear();
+        self.cooldown.clear();
+        self.multi = MultiState::default();
+        for g in self.groups.values_mut() {
+            let drain = g.drain.take();
+            *g = GroupState::new(&g.node.clone(), now, t);
+            g.drain = drain;
+        }
+        // 刚连上新网络时普遍连不通，先等一下
+        self.quiet_until = Some(now + Duration::from_secs(3));
+        self.recall = Some(now);
+    }
+
+    /// 用回上次在这个网络里最快的节点。网络还没就绪时稍后再试，最多等半分钟。
+    fn recall_nodes(&mut self, cfg: &Cfg, now: Instant) {
+        let waited = self.recall.map_or(Duration::ZERO, |s| now.saturating_duration_since(s));
+        let (network, wanted) = {
+            let m = lock(&self.auto.memory);
+            let at = smart::unix_now();
+            let wanted: Vec<(String, String)> =
+                self.topo.now.keys().filter_map(|g| Some((g.clone(), m.recall(&cfg.profile, g, at)?.to_owned()))).collect();
+            (m.current().to_owned(), wanted)
+        };
+        // 刚启动时界面层可能还没告知是哪个网络
+        if network.is_empty() && waited < Duration::from_secs(5) {
+            return;
+        }
+        let mut retry = false;
+        for (group, node) in wanted.into_iter().filter(|_| cfg.remember) {
+            let policy = cfg.policies.get(&group).cloned().unwrap_or_default();
+            let current = self.topo.now[&group].clone();
+            if policy.pinned || node == current {
+                continue;
+            }
+            let base = lock(&self.auto.overlay).get(&group).map_or_else(|| cfg.selections.get(&group).unwrap_or(&current).clone(), |o| o.base.clone());
+            if !self.scope(&group, &base, &policy.region).contains(&node) {
+                continue; // 订阅里没有了，或不在现在允许的范围里
+            }
+            let results = self.delay(cfg, &[current.clone(), node.clone()], 3000);
+            self.known.extend(results.iter().cloned());
+            let of = |n: &str| results.iter().find(|(r, _)| r == n).and_then(|(_, d)| *d);
+            match (of(&current), of(&node)) {
+                (None, None) => retry = true,
+                (Some(c), Some(d)) if much_faster(d, c) => {} // 现在明显不如当前节点
+                (_, Some(_)) => {
+                    self.switch(cfg, &group, &current, &node, SwitchReason::Remembered, false);
+                }
+                _ => {}
+            }
+        }
+        if retry && waited < Duration::from_secs(30) {
+            self.quiet_until = Some(now + Duration::from_secs(2));
+        } else {
+            self.recall = None;
         }
     }
 
@@ -992,12 +1120,17 @@ impl Worker {
         self.known.extend(results.iter().cloned());
         let now = Instant::now();
         let current = results.iter().find(|(n, _)| n == node).and_then(|(_, d)| *d);
-        let speeds = self.speed.recent_speeds(&cfg.profile);
+        let network = lock(&self.auto.memory).current().to_owned();
+        let speeds = self.speed.recent_speeds(&cfg.profile, &network);
         let others: Vec<(String, u32)> = results.iter().filter(|(n, _)| n != node && speed_allows(&speeds, node, n)).filter_map(|(n, d)| Some((n.clone(), (*d)?))).collect();
         let g = self.groups.get_mut(name).unwrap();
         // 当前节点这轮没测通：交给故障检查处理
         let pick = current.and_then(|c| g.streaks.round(c, &others));
         g.next_round = now + if g.streaks.pending() { t.recheck } else { t.round };
+        // 没有更快的：现在这个就是这个网络里最快的
+        if current.is_some() && !g.streaks.pending() && cfg.remember {
+            lock(&self.auto.memory).remember(&cfg.profile, name, node, smart::unix_now());
+        }
         if let Some(to) = pick
             && g.switches.available(now)
             && let Some((current, other)) = self.sample(cfg, [node, &to], |_| false)
@@ -1026,6 +1159,10 @@ impl Worker {
         g.next_round = now + t.round;
         g.used = Some(now);
         g.screened = true;
+        if reason == SwitchReason::Remembered {
+            // 只是用回上次的结果，范围内其他节点还没测过，很快再比一轮
+            (g.since, g.screened, g.next_round) = (None, false, now + t.recheck);
+        }
         if let Some(old) = old {
             g.switches = old.switches;
         }

@@ -571,6 +571,11 @@ impl Engine {
         };
         let mut first_err = None;
         for p in peers {
+            // 后台可能正在与它同步，但带的是之前的内容：等它结束再同步一次，刚做的改动才会送到
+            let start = Instant::now();
+            while self.lan().syncing.contains(&p.id) && start.elapsed() < Duration::from_secs(15) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
             if let Err(e) = self.lan_sync_peer(&p) {
                 first_err.get_or_insert(e);
             }

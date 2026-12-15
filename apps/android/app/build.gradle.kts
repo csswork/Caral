@@ -9,8 +9,8 @@ android {
         applicationId = "app.caral"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "1.0.0"
         // M0 只打 arm64（真机与 Apple 芯片上的模拟器）
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -21,7 +21,13 @@ android {
     }
     // mihomo 内核以 libmihomo.so 的名义放在原生库目录里，安装时必须解压出来才能执行
     packaging { jniLibs { useLegacyPackaging = true } }
-    buildTypes { release { isMinifyEnabled = false } }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            // 发布版不可调试；沿用之前各版本的签名，老用户才能直接覆盖升级
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))

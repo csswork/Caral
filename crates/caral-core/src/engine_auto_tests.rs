@@ -310,3 +310,51 @@ fn spreads_downloads_of_chosen_sites_over_nodes() {
     r.e.set_smart_settings(SmartSettings { parallel: false, ..r.e.smart_settings() }).unwrap();
     r.wait(5, "关闭", |r| r.e.smart_status().parallel.is_empty());
 }
+
+#[test]
+fn recalls_fastest_node_of_each_network() {
+    let timing = Timing { round: ms(1000), recheck: ms(500), ..failures_only() };
+    let Some(r) = Rig::new(17877, SmartSettings::default(), timing) else { return };
+    r.e.set_network("wifi|192.168.1.1");
+    r.nodes[0].delay_ms.store(250, Ordering::SeqCst);
+    r.nodes[2].delay_ms.store(250, Ordering::SeqCst);
+    r.browse();
+    r.wait(30, "家里换到更快的节点", |r| r.now() == "香港 02");
+    assert_eq!(r.e.smart_status().networks, 1);
+
+    // 断开重连：App 重启后内存里的选择已丢失，直接用回记住的节点，不用重新比较几轮
+    r.e.disconnect().unwrap();
+    lock(&r.e.lock().auto.overlay).clear();
+    *lock(&r.e.lock().auto.timing) = failures_only();
+    r.e.lock().settings.selections.insert("主".into(), "香港 01".into());
+    r.e.connect().unwrap();
+    r.wait(12, "重连后用回记住的节点", |r| r.now() == "香港 02");
+    assert_eq!(r.reasons()[0], SwitchReason::Remembered);
+
+    // 换到新网络：没有记录，保持不动；在这里采用另一个节点
+    r.e.set_network("cell|46000");
+    std::thread::sleep(ms(5000));
+    assert_eq!(r.now(), "香港 02");
+    r.nodes[2].delay_ms.store(0, Ordering::SeqCst);
+    r.e.select_keep_auto("主", "香港 03").unwrap();
+    assert_eq!(r.e.smart_status().networks, 2);
+    // 回到家里的网络：换回家里最快的；再切到流量：换回流量下最快的
+    r.e.set_network("wifi|192.168.1.1");
+    r.wait(12, "回到家里", |r| r.now() == "香港 02");
+    r.e.set_network("cell|46000");
+    r.wait(12, "回到流量", |r| r.now() == "香港 03");
+
+    // 记住的节点坏了就不用它
+    r.kill(1, true);
+    r.e.set_network("wifi|192.168.1.1");
+    std::thread::sleep(ms(8000));
+    assert_ne!(r.now(), "香港 02");
+    r.kill(1, false);
+    // 固定的节点不受影响；关闭后不再恢复
+    r.e.select("主", "香港 01").unwrap();
+    r.e.set_network("cell|46000");
+    std::thread::sleep(ms(6000));
+    assert_eq!(r.now(), "香港 01");
+    r.e.clear_network_memory();
+    assert_eq!(r.e.smart_status().networks, 0);
+}

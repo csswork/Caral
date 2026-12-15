@@ -444,6 +444,8 @@ pub struct SmartSettingsInfo {
     pub auto_best: bool,
     /// 故障切换：节点连不上时换到备用节点
     pub failover: bool,
+    /// 记住每个网络里最快的节点，重新连接或换网络时直接用
+    pub remember: bool,
     /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
     pub parallel: bool,
     pub parallel_sites: Vec<String>,
@@ -508,6 +510,7 @@ pub enum SwitchReason {
     Slow,
     Faster,
     Recovered,
+    Remembered,
     Region,
     Manual,
 }
@@ -541,6 +544,8 @@ pub struct SmartStatusInfo {
     pub rescued: u32,
     /// 多节点并行正在使用的节点
     pub parallel: Vec<String>,
+    /// 记住了多少个网络
+    pub networks: u32,
 }
 
 fn reason_out(r: core::SwitchReason) -> SwitchReason {
@@ -549,6 +554,7 @@ fn reason_out(r: core::SwitchReason) -> SwitchReason {
         core::SwitchReason::Slow => SwitchReason::Slow,
         core::SwitchReason::Faster => SwitchReason::Faster,
         core::SwitchReason::Recovered => SwitchReason::Recovered,
+        core::SwitchReason::Remembered => SwitchReason::Remembered,
         core::SwitchReason::Region => SwitchReason::Region,
         // 连接、断开只用于时间线，不会出现在切换记录里
         core::SwitchReason::Manual | core::SwitchReason::Start | core::SwitchReason::Stop => SwitchReason::Manual,
@@ -556,7 +562,7 @@ fn reason_out(r: core::SwitchReason) -> SwitchReason {
 }
 
 fn smart_out(s: core::SmartSettings) -> SmartSettingsInfo {
-    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
+    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, remember: s.remember, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
 }
 
 fn report_out(r: core::SpeedReport) -> SpeedReportInfo {
@@ -1089,6 +1095,7 @@ impl CaralEngine {
             enabled: settings.enabled,
             auto_best: settings.auto_best,
             failover: settings.failover,
+            remember: settings.remember,
             parallel: settings.parallel,
             parallel_sites: settings.parallel_sites,
             speed_url: settings.speed_url,
@@ -1121,6 +1128,7 @@ impl CaralEngine {
                 .collect(),
             rescued: s.rescued,
             parallel: s.parallel,
+            networks: s.networks,
         }
     }
 
@@ -1132,6 +1140,16 @@ impl CaralEngine {
     /// 采用测速结果：换到这个节点，但该分组仍可自动选择（列表里点选用 `select`，表示固定）。
     pub fn select_keep_auto(&self, group: String, node: String) -> R<()> {
         Ok(self.engine.select_keep_auto(&group, &node)?)
+    }
+
+    /// 告知当前网络的特征（网关等，不要包含 Wi-Fi 名称；没有网络时传空）。只保存加盐哈希。
+    pub fn set_network(&self, id: String) {
+        self.engine.set_network(&id);
+    }
+
+    /// 忘掉所有网络的最快节点。
+    pub fn clear_network_memory(&self) {
+        self.engine.clear_network_memory();
     }
 
     /// 清空切换记录与时间线。

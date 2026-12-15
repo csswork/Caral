@@ -40,6 +40,7 @@ class CaralApp : Application() {
         instance = this
         app.caral.ui.Localizer.init(this)
         AppModel.init(this)
+        NetworkWatcher(this) { engine.setNetwork(it) }.start()
         // 上次开着局域网同步时，引擎启动后会自动恢复，这里补上组播锁
         Thread { if (engine.lanInfo().enabled) multicast.acquire() }.start()
         getSystemService(NotificationManager::class.java).createNotificationChannel(

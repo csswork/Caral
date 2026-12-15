@@ -109,8 +109,8 @@ object AppModel {
 
     /** 智能选路 */
     var nodesPane by mutableStateOf(NodesPane.LIST)
-    var smart by mutableStateOf(SmartSettingsInfo(false, true, true, false, emptyList(), ""))
-    var smartStatus by mutableStateOf(SmartStatusInfo(emptyList(), emptyList(), emptyList(), 0u, emptyList()))
+    var smart by mutableStateOf(SmartSettingsInfo(false, true, true, true, false, emptyList(), ""))
+    var smartStatus by mutableStateOf(SmartStatusInfo(emptyList(), emptyList(), emptyList(), 0u, emptyList(), 0u))
     private var smartGeneration: ULong? = null
     var savingSmart by mutableStateOf(false)
     /** 节点列表只显示这个地区（* = 全部） */
@@ -335,6 +335,8 @@ object AppModel {
 
     /** 采用测速结果：不算固定节点，之后仍可自动切换。 */
     fun useFastest(group: String, node: String) = perform({ it.selectKeepAuto(group, node); it.groups() }) { applyGroups(it) }
+
+    fun clearNetworkMemory() = perform({ it.clearNetworkMemory(); it.smartStatus() }) { smartStatus = it }
 
     fun clearSmartLog() = perform({ it.clearSmartLog(); it.smartStatus() }) { smartStatus = it }
 

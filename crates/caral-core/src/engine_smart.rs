@@ -49,6 +49,8 @@ pub struct SmartSettings {
     pub auto_best: bool,
     /// 故障切换：节点连不上时换到备用节点
     pub failover: bool,
+    /// 记住每个网络里最快的节点，重新连接或换网络时直接用
+    pub remember: bool,
     /// 多节点并行：`parallel_sites` 的连接轮流分给几个节点
     pub parallel: bool,
     /// 使用多节点并行的网站域名（含子域名）
@@ -59,7 +61,7 @@ pub struct SmartSettings {
 
 impl Default for SmartSettings {
     fn default() -> Self {
-        Self { enabled: false, auto_best: true, failover: true, parallel: false, parallel_sites: Vec::new(), speed_url: DEFAULT_SPEED_URL.into() }
+        Self { enabled: false, auto_best: true, failover: true, remember: true, parallel: false, parallel_sites: Vec::new(), speed_url: DEFAULT_SPEED_URL.into() }
     }
 }
 
@@ -83,6 +85,9 @@ pub struct SpeedReport {
     #[serde(default)]
     pub region: String,
     pub tested_at: i64,
+    /// 在哪个网络里测的（哈希）
+    #[serde(default)]
+    pub network: String,
     /// 参与延迟初筛的节点数
     pub screened: u32,
     /// 实测下载的节点，按速度从快到慢，失败的在最后
@@ -129,11 +134,11 @@ impl Runtime {
         Self { busy: AtomicBool::new(false), cancel: AtomicBool::new(false), progress: Mutex::default(), reports: Mutex::new(reports), path }
     }
 
-    /// 24 小时内实测过的下载速度（节点 → 字节/秒），同一节点取最近一次。
-    pub(super) fn recent_speeds(&self, profile: &str) -> std::collections::HashMap<String, u64> {
+    /// 24 小时内在这个网络里实测过的下载速度（节点 → 字节/秒），同一节点取最近一次。
+    pub(super) fn recent_speeds(&self, profile: &str, network: &str) -> std::collections::HashMap<String, u64> {
         let since = unix_now() - 86_400;
         let reports = self.reports.lock().unwrap_or_else(|e| e.into_inner());
-        let recent = reports.iter().rev().filter(|r| r.profile_id == profile && r.tested_at > since);
+        let recent = reports.iter().rev().filter(|r| r.profile_id == profile && r.network == network && r.tested_at > since);
         recent.flat_map(|r| &r.nodes).map(|n| (n.name.clone(), n.speed.unwrap_or(0))).collect()
     }
 
@@ -523,6 +528,7 @@ impl Engine {
             group: c.group,
             region: region.to_owned(),
             tested_at: unix_now(),
+            network: self.current_network(),
             screened: c.nodes.len() as u32,
             nodes,
             bytes,

@@ -61,8 +61,18 @@ Paste a subscription link and you are connected. Caral hides ports, cores and ru
 - **One-step import from Clash Verge** — nodes and links come over, Clash Verge is left untouched.
 - References in the subscription are validated and the runtime config is generated safely; oversized or malformed subscriptions are rejected with a clear error.
 
-### Nodes
+### Smart routing
 
+- **Auto-select**: switches when the current node slows down or another stays clearly faster, optionally within one country or region.
+- **Failover**: moves to a backup node within seconds when a node stops working, without cutting downloads in progress. Stays put when your own connection is down.
+- **Find the fastest node**: compares real download speed and lets you switch in one click.
+- **Parallel nodes**: chosen download sites use 2–3 nodes at once for faster multi-connection downloads.
+- **Remembers each network**: keeps the fastest node for home, office and mobile data separately. Wi-Fi names are never read.
+- 24-hour timeline and switch history. Every feature has its own switch, and the master switch is off by default.
+
+### Routes
+
+- Nodes grouped by country or region; filter to one with a click.
 - Grouped node list with country flags, protocol and color-coded latency.
 - List or grid layout with adjustable card size, search, sort by latency.
 - Test one node or the whole group; quick node switching from the menu bar.

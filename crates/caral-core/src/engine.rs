@@ -1241,6 +1241,7 @@ impl Engine {
             .selections
             .insert(group.to_owned(), node.to_owned());
         Self::note_manual_select(&g, group, from, node);
+        Self::remember_choice(&g, group, node);
         Self::sync_auto(&g, g.running.is_some());
         Self::save_settings(&g)
     }
@@ -1509,6 +1510,7 @@ impl Engine {
         g.store.remove(id)?;
         g.settings.saved_selections.remove(id);
         g.settings.smart_groups.remove(id);
+        g.auto.forget_profile(id);
         if was_current {
             // 删掉的是当前订阅：它的选择不再需要，换上新的当前订阅自己的选择
             g.settings.selections.clear();

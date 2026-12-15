@@ -1031,6 +1031,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1246,6 +1250,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_caral_ffi_fn_method_caralengine_clear_fallback_domains(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_clear_network_memory(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1730,6 +1745,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_caral_ffi_fn_method_caralengine_set_mode(ulong @ptr,RustBuffer @mode,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_network(ulong @ptr,RustBuffer @id,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2884,6 +2910,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_clear_network_memory(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_clear_smart_log(
     );
 
@@ -3368,6 +3405,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_network(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_set_proxy_bypass(
     );
 
@@ -3803,6 +3851,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_clear_network_memory();
+            if (checksum != 40505) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_clear_network_memory` checksum `40505`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_clear_smart_log();
             if (checksum != 48685) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_clear_smart_log` checksum `48685`, library returned `{checksum}`");
@@ -4064,6 +4118,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_mode();
             if (checksum != 26961) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_mode` checksum `26961`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_network();
+            if (checksum != 5959) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_network` checksum `5959`, library returned `{checksum}`");
             }
         }
         {
@@ -4607,6 +4667,10 @@ public interface ICaralEngine {
     /// <exception cref="CaralException"></exception>
     void ClearFallbackDomains();
     /// <summary>
+    /// 忘掉所有网络的最快节点。
+    /// </summary>
+    void ClearNetworkMemory();
+    /// <summary>
     /// 清空切换记录与时间线。
     /// </summary>
     void ClearSmartLog();
@@ -4751,6 +4815,10 @@ public interface ICaralEngine {
     void SetGroupPolicy(string @group, bool @pinned, string @region);
     /// <exception cref="CaralException"></exception>
     void SetMode(ProxyMode @mode);
+    /// <summary>
+    /// 告知当前网络的特征（网关等，不要包含 Wi-Fi 名称；没有网络时传空）。只保存加盐哈希。
+    /// </summary>
+    void SetNetwork(string @id);
     /// <exception cref="CaralException"></exception>
     ProxyBypassInfo SetProxyBypass(string[] @custom, bool @includeDefaults, bool @hostsDirect);
     /// <exception cref="CaralException"></exception>
@@ -5061,6 +5129,18 @@ public class CaralEngine : ICaralEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_clear_fallback_domains(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 忘掉所有网络的最快节点。
+    /// </summary>
+    public void ClearNetworkMemory() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_clear_network_memory(thisPtr,  ref _status)
 ));
     }
     
@@ -5536,6 +5616,18 @@ public class CaralEngine : ICaralEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_mode(thisPtr, FfiConverterTypeProxyMode.INSTANCE.Lower(@mode), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 告知当前网络的特征（网关等，不要包含 Wi-Fi 名称；没有网络时传空）。只保存加盐哈希。
+    /// </summary>
+    public void SetNetwork(string @id) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_network(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
 ));
     }
     
@@ -7682,6 +7774,9 @@ class FfiConverterTypeSmartGroupInfo: FfiConverterRustBuffer<SmartGroupInfo> {
 /// <param name="Failover">
 /// 故障切换：节点连不上时换到备用节点
 /// </param>
+/// <param name="Remember">
+/// 记住每个网络里最快的节点，重新连接或换网络时直接用
+/// </param>
 /// <param name="Parallel">
 /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
 /// </param>
@@ -7695,6 +7790,10 @@ public record SmartSettingsInfo (
     /// 故障切换：节点连不上时换到备用节点
     /// </summary>
     bool Failover, 
+    /// <summary>
+    /// 记住每个网络里最快的节点，重新连接或换网络时直接用
+    /// </summary>
+    bool Remember, 
     /// <summary>
     /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
     /// </summary>
@@ -7712,6 +7811,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             Enabled: FfiConverterBoolean.INSTANCE.Read(stream),
             AutoBest: FfiConverterBoolean.INSTANCE.Read(stream),
             Failover: FfiConverterBoolean.INSTANCE.Read(stream),
+            Remember: FfiConverterBoolean.INSTANCE.Read(stream),
             Parallel: FfiConverterBoolean.INSTANCE.Read(stream),
             ParallelSites: FfiConverterSequenceString.INSTANCE.Read(stream),
             SpeedUrl: FfiConverterString.INSTANCE.Read(stream)
@@ -7723,6 +7823,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Enabled)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.AutoBest)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Failover)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Remember)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Parallel)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.ParallelSites)
             + FfiConverterString.INSTANCE.AllocationSize(value.SpeedUrl);
@@ -7732,6 +7833,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             FfiConverterBoolean.INSTANCE.Write(value.Enabled, stream);
             FfiConverterBoolean.INSTANCE.Write(value.AutoBest, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Failover, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Remember, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Parallel, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.ParallelSites, stream);
             FfiConverterString.INSTANCE.Write(value.SpeedUrl, stream);
@@ -7752,6 +7854,9 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
 /// <param name="Parallel">
 /// 多节点并行正在使用的节点
 /// </param>
+/// <param name="Networks">
+/// 记住了多少个网络
+/// </param>
 public record SmartStatusInfo (
     SmartGroupInfo[] Groups, 
     /// <summary>
@@ -7769,7 +7874,11 @@ public record SmartStatusInfo (
     /// <summary>
     /// 多节点并行正在使用的节点
     /// </summary>
-    string[] Parallel
+    string[] Parallel, 
+    /// <summary>
+    /// 记住了多少个网络
+    /// </summary>
+    uint Networks
 ) {
 }
 
@@ -7782,7 +7891,8 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
             Events: FfiConverterSequenceTypeSwitchEventInfo.INSTANCE.Read(stream),
             Timeline: FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.Read(stream),
             Rescued: FfiConverterUInt32.INSTANCE.Read(stream),
-            Parallel: FfiConverterSequenceString.INSTANCE.Read(stream)
+            Parallel: FfiConverterSequenceString.INSTANCE.Read(stream),
+            Networks: FfiConverterUInt32.INSTANCE.Read(stream)
         );
     }
 
@@ -7792,7 +7902,8 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
             + FfiConverterSequenceTypeSwitchEventInfo.INSTANCE.AllocationSize(value.Events)
             + FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.AllocationSize(value.Timeline)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.Rescued)
-            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Parallel);
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Parallel)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Networks);
     }
 
     public override void Write(SmartStatusInfo value, BigEndianStream stream) {
@@ -7801,6 +7912,7 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
             FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.Write(value.Timeline, stream);
             FfiConverterUInt32.INSTANCE.Write(value.Rescued, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.Parallel, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Networks, stream);
     }
 }
 
@@ -8646,6 +8758,7 @@ public enum SwitchReason: int {
     Slow,
     Faster,
     Recovered,
+    Remembered,
     Region,
     Manual
 }
@@ -8660,8 +8773,9 @@ class FfiConverterTypeSwitchReason: FfiConverterRustBuffer<SwitchReason> {
             case 2: return SwitchReason.Slow;
             case 3: return SwitchReason.Faster;
             case 4: return SwitchReason.Recovered;
-            case 5: return SwitchReason.Region;
-            case 6: return SwitchReason.Manual;
+            case 5: return SwitchReason.Remembered;
+            case 6: return SwitchReason.Region;
+            case 7: return SwitchReason.Manual;
             default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSwitchReason.Read()", value));
         }
     }
@@ -8676,8 +8790,9 @@ class FfiConverterTypeSwitchReason: FfiConverterRustBuffer<SwitchReason> {
             case SwitchReason.Slow: stream.WriteInt(2); break;
             case SwitchReason.Faster: stream.WriteInt(3); break;
             case SwitchReason.Recovered: stream.WriteInt(4); break;
-            case SwitchReason.Region: stream.WriteInt(5); break;
-            case SwitchReason.Manual: stream.WriteInt(6); break;
+            case SwitchReason.Remembered: stream.WriteInt(5); break;
+            case SwitchReason.Region: stream.WriteInt(6); break;
+            case SwitchReason.Manual: stream.WriteInt(7); break;
             default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSwitchReason.Write()", value));
         }
     }

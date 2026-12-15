@@ -206,6 +206,12 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public void NetworkIdentityIsStable()
+    {
+        Assert.Equal(NetworkIdentity.Current(), NetworkIdentity.Current());
+    }
+
+    [Fact]
     public void LaysOutTimeline()
     {
         const long now = 1_000_000, day = 86_400;

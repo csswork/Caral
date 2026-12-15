@@ -100,8 +100,8 @@ final class AppModel {
     var testingNodes: Set<String> = []
 
     /// 智能选路
-    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, parallel: false, parallelSites: [], speedUrl: "")
-    var smartStatus = SmartStatusInfo(groups: [], events: [], timeline: [], rescued: 0, parallel: [])
+    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, remember: true, parallel: false, parallelSites: [], speedUrl: "")
+    var smartStatus = SmartStatusInfo(groups: [], events: [], timeline: [], rescued: 0, parallel: [], networks: 0)
     private var smartGeneration: UInt64?
     var savingSmart = false
     /// 节点页当前显示的标签
@@ -266,13 +266,19 @@ final class AppModel {
         }
     }
 
+    /// 每秒一次：告知当前网络（没变时核心不做任何事），返回自动选路的状态计数。
+    private nonisolated static func smartTick(_ e: CaralEngine) -> UInt64 {
+        e.setNetwork(id: NetworkIdentity.current())
+        return e.smartGeneration()
+    }
+
     private func tick() {
         guard !ticking else { return }
         ticking = true
         let wantConnections = tab == .connections
         // 局域网同步开着，或在设置页时，跟进同步状态（其他设备的改动会在这里被发现）
         let wantLan = lanInfo?.enabled == true || tab == .settings
-        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil, $0.smartGeneration()) }) { s, t, c, lan, generation in
+        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil, AppModel.smartTick($0)) }) { s, t, c, lan, generation in
             let wasConnected = self.connected
             self.status = s
             self.traffic = t
@@ -458,6 +464,10 @@ final class AppModel {
     /// 采用测速结果：不算固定节点，之后仍可自动切换。
     func useFastest(group: String, node: String) {
         perform({ e in try e.selectKeepAuto(group: group, node: node) }) { _ in self.refreshGroups() }
+    }
+
+    func clearNetworkMemory() {
+        perform({ e in e.clearNetworkMemory(); return e.smartStatus() }) { self.smartStatus = $0 }
     }
 
     func clearSmartLog() {

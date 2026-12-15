@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "caral-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "caral-helper",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "caral-ffi"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "caral-core",
  "thiserror",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "caral-profile"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "percent-encoding",

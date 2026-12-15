@@ -221,12 +221,16 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         {
             var wantConnections = Tab == Tab.Connections;
             var wantLan = LanInfo?.Enabled == true || Tab == Tab.Settings;
-            var (s, t, c, lan, generation) = await Task.Run(() => (
+            var (s, t, c, lan, generation) = await Task.Run(() =>
+            {
+                engine.SetNetwork(NetworkIdentity.Current()); // 没变时核心不做任何事
+                return (
                 engine.Status(),
                 engine.Traffic(),
                 wantConnections ? engine.Connections() : null,
                 wantLan ? engine.LanInfo() : null,
-                engine.SmartGeneration()));
+                engine.SmartGeneration());
+            });
             var was = Connected;
             Status = s;
             Traffic = t;

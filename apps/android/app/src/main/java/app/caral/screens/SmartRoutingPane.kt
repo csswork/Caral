@@ -74,6 +74,18 @@ fun SmartRoutingPane() {
                 ToggleRow(IconName.BOLT, L("smart.auto_best"), L("smart.auto_best_hint"), m.smart.autoBest, enabled = !m.savingSmart) { on ->
                     m.saveSmart(m.smart.copy(autoBest = on))
                 }
+                if (m.smart.autoBest) {
+                    RowDivider()
+                    ToggleRow(IconName.WIFI, L("smart.remember"), L("smart.remember_hint"), m.smart.remember, enabled = !m.savingSmart) { on ->
+                        m.saveSmart(m.smart.copy(remember = on))
+                    }
+                    if (m.smart.remember && m.smartStatus.networks > 0u) {
+                        Row(Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l), verticalAlignment = Alignment.CenterVertically) {
+                            Text(L("smart.remembered", m.smartStatus.networks), fontSize = FontSize.footnote, color = Theme.colors.text2, modifier = Modifier.weight(1f))
+                            LinkButton(L("smart.clear")) { m.clearNetworkMemory() }
+                        }
+                    }
+                }
                 RowDivider()
                 ToggleRow(IconName.SHIELD_CHECK, L("smart.failover"), L("smart.failover_hint"), m.smart.failover, enabled = !m.savingSmart) { on ->
                     m.saveSmart(m.smart.copy(failover = on))
@@ -268,6 +280,7 @@ private fun reasonText(r: SwitchReason) = L(
         SwitchReason.SLOW -> "smart.reason_slow"
         SwitchReason.FASTER -> "smart.reason_faster"
         SwitchReason.RECOVERED -> "smart.reason_recovered"
+        SwitchReason.REMEMBERED -> "smart.reason_remembered"
         SwitchReason.REGION -> "smart.reason_region"
         SwitchReason.MANUAL -> "smart.reason_manual"
     },

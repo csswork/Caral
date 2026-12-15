@@ -2,6 +2,7 @@
 # 构建安卓 App：Rust 核心（arm64）→ Kotlin 绑定 → 安卓内核 → APK
 #   scripts/build-android.sh            构建 debug APK
 #   scripts/build-android.sh --install  构建后安装到已连接的设备 / 模拟器并启动
+#   scripts/build-android.sh --release  构建发布用的 APK（不可调试）
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,8 +43,13 @@ cp "$ROOT/apps/macos/Sources/Caral/Brand/logo.png" "$APP_DIR/app/src/main/res/dr
 
 echo "==> 4/4 打包 APK"
 [ -f "$APP_DIR/local.properties" ] || echo "sdk.dir=$SDK" > "$APP_DIR/local.properties"
-(cd "$APP_DIR" && ./gradlew -q assembleDebug)
-APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+if [ "${1:-}" = "--release" ]; then
+  (cd "$APP_DIR" && ./gradlew -q assembleRelease)
+  APK="$APP_DIR/app/build/outputs/apk/release/app-release.apk"
+else
+  (cd "$APP_DIR" && ./gradlew -q assembleDebug)
+  APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+fi
 du -h "$APK" | awk '{print "完成：" $2 "（" $1 "）"}'
 
 if [ "${1:-}" = "--install" ]; then

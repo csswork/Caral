@@ -13,6 +13,7 @@ pub mod helper;
 pub mod hosts;
 mod legacy;
 mod mihomo;
+mod netmemory;
 pub mod paths;
 pub mod platform;
 mod region;

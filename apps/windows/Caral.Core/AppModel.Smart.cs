@@ -18,7 +18,7 @@ public sealed record SwitchRow(string Title, string Detail, SwitchReason Reason)
 /// <summary>智能选路：总开关与「找最快节点」，对应 macOS 版 SmartRoutingView.swift。</summary>
 public sealed partial class AppModel
 {
-    [ObservableProperty] public partial SmartSettingsInfo Smart { get; private set; } = new(false, true, true, false, [], "");
+    [ObservableProperty] public partial SmartSettingsInfo Smart { get; private set; } = new(false, true, true, true, false, [], "");
     [ObservableProperty] public partial bool SavingSmart { get; private set; }
     [ObservableProperty] public partial bool FindingFastest { get; private set; }
     [ObservableProperty] public partial SpeedProgressInfo? SpeedProgress { get; private set; }
@@ -79,7 +79,7 @@ public sealed partial class AppModel
         return rows;
     }
 
-    [ObservableProperty] public partial SmartStatusInfo SmartStatus { get; private set; } = new([], [], [], 0, []);
+    [ObservableProperty] public partial SmartStatusInfo SmartStatus { get; private set; } = new([], [], [], 0, [], 0);
     private ulong? _smartGeneration;
 
     /// <summary>自动优选是否生效（总开关与功能开关都开着）。</summary>
@@ -108,6 +108,10 @@ public sealed partial class AppModel
 
     /// <summary>采用测速结果：不算固定节点，之后仍可自动切换。</summary>
     public Task UseFastest(string group, string node) => Perform(e => { e.SelectKeepAuto(group, node); return e.Groups(); }, ApplyGroups);
+
+    public Task ClearNetworkMemory() => Perform(e => { e.ClearNetworkMemory(); return e.SmartStatus(); }, s => SmartStatus = s);
+
+    public string NetworksText => SmartStatus.Networks == 0 ? "" : L.T("smart.remembered", SmartStatus.Networks);
 
     public Task ClearSmartLog() => Perform(e => { e.ClearSmartLog(); return e.SmartStatus(); }, s => SmartStatus = s);
 

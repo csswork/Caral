@@ -37,10 +37,14 @@ public sealed partial class NodesPage
         AutoBestSwitch.IsOn = Model.Smart.AutoBest;
         FailoverSwitch.IsOn = Model.Smart.Failover;
         ParallelSwitch.IsOn = Model.Smart.Parallel;
+        RememberSwitch.IsOn = Model.Smart.Remember;
         var policy = Model.SmartGroupOf(Model.CurrentGroup);
         GroupAutoSwitch.IsOn = policy is { Pinned: false };
         _syncingSmart = false;
-        SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = ParallelSwitch.IsEnabled = !Model.SavingSmart;
+        SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = ParallelSwitch.IsEnabled = RememberSwitch.IsEnabled = !Model.SavingSmart;
+        RememberBox.Visibility = Ui.Show(Model.Smart.AutoBest);
+        NetworksText.Text = Model.NetworksText;
+        NetworksBox.Visibility = Ui.Show(Model.Smart.Remember && Model.SmartStatus.Networks > 0);
         SmartFeatures.Visibility = Ui.Show(Model.Smart.Enabled);
         RefreshParallel();
         RefreshCurrent(policy is not null);
@@ -139,6 +143,7 @@ public sealed partial class NodesPage
         {
             Caral.Ffi.SwitchReason.Failed or Caral.Ffi.SwitchReason.Slow => ("bolt", "CaralAmber"),
             Caral.Ffi.SwitchReason.Recovered => ("checkCircle", "CaralMint"),
+            Caral.Ffi.SwitchReason.Remembered => ("wifi", "CaralAccentText"),
             _ => ("route", "CaralAccentText"),
         };
         var grid = new Grid { ColumnSpacing = 12, MinHeight = 28 };
@@ -224,6 +229,13 @@ public sealed partial class NodesPage
         }
         ParallelMoreBox.Visibility = Ui.Show(ParallelMore.Children.Count > 0);
     }
+
+    private void Remember_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingSmart) _ = Model.SaveSmart(Model.Smart with { Remember = RememberSwitch.IsOn });
+    }
+
+    private void ClearNetworks_Click(object sender, RoutedEventArgs e) => _ = Model.ClearNetworkMemory();
 
     private void Parallel_Toggled(object sender, RoutedEventArgs e)
     {
