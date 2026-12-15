@@ -168,6 +168,8 @@ pub struct ProxyNode {
     pub kind: String,
     /// nil = 未测速；0 = 超时
     pub delay_ms: Option<u32>,
+    /// 所属地区：国家代码，识别不出为 `other`；不是代理节点时为空
+    pub region: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -434,6 +436,145 @@ pub struct AppSettings {
     pub auto_connect: bool,
 }
 
+/// 智能选路的设置。`speed_url` 传空字符串表示恢复默认测速地址。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SmartSettingsInfo {
+    pub enabled: bool,
+    /// 自动优选：变慢或有明显更快的节点时自动切换
+    pub auto_best: bool,
+    /// 故障切换：节点连不上时换到备用节点
+    pub failover: bool,
+    /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
+    pub parallel: bool,
+    pub parallel_sites: Vec<String>,
+    pub speed_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SpeedNodeInfo {
+    pub name: String,
+    /// 测速时正在使用的节点
+    pub current: bool,
+    pub delay_ms: Option<u32>,
+    /// 字节/秒；失败时为空
+    pub speed: Option<u64>,
+}
+
+/// 一次「找最快节点」的结果，`nodes` 按速度从快到慢。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SpeedReportInfo {
+    /// 切换节点时要操作的分组
+    pub group: String,
+    /// 测速时指定的地区范围，取值见 `find_fastest`
+    pub region: String,
+    pub tested_at: i64,
+    pub screened: u32,
+    pub nodes: Vec<SpeedNodeInfo>,
+    pub bytes: u64,
+    /// 测速期间网络波动大，结果仅供参考
+    pub unstable: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SpeedStage {
+    Idle,
+    Screening,
+    Downloading,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SpeedProgressInfo {
+    pub stage: SpeedStage,
+    pub done: u32,
+    pub total: u32,
+    pub node: String,
+}
+
+/// 一个手动分组的自动选路状态。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SmartGroupInfo {
+    pub name: String,
+    /// 用户固定了节点，不自动择优
+    pub pinned: bool,
+    /// 自动选择的范围：空 = 所选节点的地区，`*` = 全部，其余为国家代码
+    pub region: String,
+    /// 固定的节点出了故障，正在临时使用备用节点
+    pub temporary: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SwitchReason {
+    Failed,
+    Slow,
+    Faster,
+    Recovered,
+    Region,
+    Manual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SwitchEventInfo {
+    pub at: i64,
+    pub group: String,
+    pub from_node: String,
+    pub to_node: String,
+    pub reason: SwitchReason,
+}
+
+/// 时间线上的一段：这段时间用的是哪个节点。`rescued` 表示因故障或变慢换过来的。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TimelineSegmentInfo {
+    pub node: String,
+    pub start: i64,
+    pub end: i64,
+    pub rescued: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SmartStatusInfo {
+    pub groups: Vec<SmartGroupInfo>,
+    /// 最近的自动切换，最新的在前
+    pub events: Vec<SwitchEventInfo>,
+    /// 主分组最近 24 小时的节点使用情况
+    pub timeline: Vec<TimelineSegmentInfo>,
+    /// 最近 24 小时避开的故障与变慢次数
+    pub rescued: u32,
+    /// 多节点并行正在使用的节点
+    pub parallel: Vec<String>,
+}
+
+fn reason_out(r: core::SwitchReason) -> SwitchReason {
+    match r {
+        core::SwitchReason::Failed => SwitchReason::Failed,
+        core::SwitchReason::Slow => SwitchReason::Slow,
+        core::SwitchReason::Faster => SwitchReason::Faster,
+        core::SwitchReason::Recovered => SwitchReason::Recovered,
+        core::SwitchReason::Region => SwitchReason::Region,
+        // 连接、断开只用于时间线，不会出现在切换记录里
+        core::SwitchReason::Manual | core::SwitchReason::Start | core::SwitchReason::Stop => SwitchReason::Manual,
+    }
+}
+
+fn smart_out(s: core::SmartSettings) -> SmartSettingsInfo {
+    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
+}
+
+fn report_out(r: core::SpeedReport) -> SpeedReportInfo {
+    SpeedReportInfo {
+        group: r.group,
+        region: r.region,
+        tested_at: r.tested_at,
+        screened: r.screened,
+        nodes: r
+            .nodes
+            .into_iter()
+            .map(|n| SpeedNodeInfo { name: n.name, current: n.current, delay_ms: n.delay_ms, speed: n.speed })
+            .collect(),
+        bytes: r.bytes,
+        unstable: r.unstable,
+    }
+}
+
 fn mode_in(m: ProxyMode) -> core::ProxyMode {
     match m {
         ProxyMode::Rule => core::ProxyMode::Rule,
@@ -549,6 +690,7 @@ fn groups_out(gs: Vec<core::Group>) -> Vec<ProxyGroup> {
                     name: n.name,
                     kind: n.kind,
                     delay_ms: n.delay_ms,
+                    region: n.region,
                 })
                 .collect(),
         })
@@ -933,6 +1075,97 @@ impl CaralEngine {
 
     pub fn test_node(&self, node: String) -> R<Vec<ProxyGroup>> {
         Ok(groups_out(self.engine.test_node(&node)?))
+    }
+
+    // ---------- 智能选路 ----------
+
+    pub fn smart_settings(&self) -> SmartSettingsInfo {
+        smart_out(self.engine.smart_settings())
+    }
+
+    /// 保存并立即生效，返回保存后的设置。
+    pub fn set_smart_settings(&self, settings: SmartSettingsInfo) -> R<SmartSettingsInfo> {
+        let s = core::SmartSettings {
+            enabled: settings.enabled,
+            auto_best: settings.auto_best,
+            failover: settings.failover,
+            parallel: settings.parallel,
+            parallel_sites: settings.parallel_sites,
+            speed_url: settings.speed_url,
+        };
+        Ok(smart_out(self.engine.set_smart_settings(s)?))
+    }
+
+    /// 自动选路的状态变化计数：变了就重新读取 `smart_status` 与分组。
+    pub fn smart_generation(&self) -> u64 {
+        self.engine.smart_generation()
+    }
+
+    pub fn smart_status(&self) -> SmartStatusInfo {
+        let s = self.engine.smart_status();
+        SmartStatusInfo {
+            groups: s
+                .groups
+                .into_iter()
+                .map(|g| SmartGroupInfo { name: g.name, pinned: g.pinned, region: g.region, temporary: g.temporary })
+                .collect(),
+            events: s
+                .events
+                .into_iter()
+                .map(|e| SwitchEventInfo { at: e.at, group: e.group, from_node: e.from, to_node: e.to, reason: reason_out(e.reason) })
+                .collect(),
+            timeline: s
+                .timeline
+                .into_iter()
+                .map(|t| TimelineSegmentInfo { node: t.node, start: t.start, end: t.end, rescued: t.rescued })
+                .collect(),
+            rescued: s.rescued,
+            parallel: s.parallel,
+        }
+    }
+
+    /// 让分组自动选择（可指定国家），或固定在用户所选的节点。
+    pub fn set_group_policy(&self, group: String, pinned: bool, region: String) -> R<()> {
+        Ok(self.engine.set_group_policy(&group, core::GroupPolicy { pinned, region })?)
+    }
+
+    /// 采用测速结果：换到这个节点，但该分组仍可自动选择（列表里点选用 `select`，表示固定）。
+    pub fn select_keep_auto(&self, group: String, node: String) -> R<()> {
+        Ok(self.engine.select_keep_auto(&group, &node)?)
+    }
+
+    /// 清空切换记录与时间线。
+    pub fn clear_smart_log(&self) {
+        self.engine.clear_smart_log();
+    }
+
+    /// `region`：空 = 当前节点所在地区，`*` = 全部地区，`other` = 识别不出地区的节点，其余为国家代码。
+    /// 找最快节点：阻塞到测完，期间用 `speed_progress` 查进度、`cancel_speed_test` 取消。
+    pub fn find_fastest(&self, group: String, region: String) -> R<SpeedReportInfo> {
+        Ok(report_out(self.engine.find_fastest(&group, &region)?))
+    }
+
+    pub fn speed_progress(&self) -> SpeedProgressInfo {
+        let p = self.engine.speed_progress();
+        SpeedProgressInfo {
+            stage: match p.stage {
+                core::SpeedStage::Idle => SpeedStage::Idle,
+                core::SpeedStage::Screening => SpeedStage::Screening,
+                core::SpeedStage::Downloading => SpeedStage::Downloading,
+            },
+            done: p.done,
+            total: p.total,
+            node: p.node,
+        }
+    }
+
+    pub fn cancel_speed_test(&self) {
+        self.engine.cancel_speed_test();
+    }
+
+    /// 当前订阅的测速历史，最新的在前。
+    pub fn speed_reports(&self) -> Vec<SpeedReportInfo> {
+        self.engine.speed_reports().into_iter().map(report_out).collect()
     }
 
     pub fn rules(&self) -> R<Vec<RuleItem>> {

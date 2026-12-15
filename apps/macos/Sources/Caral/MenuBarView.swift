@@ -161,6 +161,12 @@ struct MenuBarView: View {
                     tip: copied ? L("menu.copied") : L("menu.copy_terminal"),
                     tint: copied ? Theme.mint : nil
                 ) { copyTerminal() }
+                ToolbarIcon(
+                    icon: .route,
+                    tip: model.smart.enabled ? L("smart.menu_on") : L("smart.menu_off"),
+                    tint: model.smart.enabled ? Theme.accentText : nil
+                ) { model.saveSmart { $0.enabled.toggle() } }
+                .disabled(model.savingSmart)
                 Spacer()
                 ToolbarIcon(icon: .power, tip: L("menu.quit"), shortcut: "⌘Q", tipAlignment: .trailing, hoverTint: Theme.red) { NSApp.terminate(nil) }
                     .keyboardShortcut("q", modifiers: .command)

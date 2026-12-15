@@ -64,6 +64,18 @@ pub enum CoreError {
     Lan(String),
     #[error("「{0}」不是有效的排除项：可填域名（支持 *. 通配）、IP、网段或 <local>")]
     InvalidBypass(String),
+    #[error("智能选路未启用")]
+    SmartOff,
+    #[error("测速只能在「智能」代理模式下进行")]
+    SmartNeedsRule,
+    #[error("正在测速，请稍候")]
+    SmartBusy,
+    #[error("这个分组里没有可以测速的节点")]
+    SmartNoNodes,
+    #[error("候选节点全部连接失败，请检查本机网络")]
+    SmartAllFailed,
+    #[error("测速地址无效：需以 https:// 开头并使用域名")]
+    SmartBadUrl,
 }
 
 impl CoreError {
@@ -109,6 +121,12 @@ impl CoreError {
             CoreError::LanUntrusted => "lan_untrusted",
             CoreError::Lan(_) => "lan_failed",
             CoreError::InvalidBypass(_) => "bypass_invalid",
+            CoreError::SmartOff => "smart_off",
+            CoreError::SmartNeedsRule => "smart_needs_rule",
+            CoreError::SmartBusy => "smart_busy",
+            CoreError::SmartNoNodes => "smart_no_nodes",
+            CoreError::SmartAllFailed => "smart_all_failed",
+            CoreError::SmartBadUrl => "smart_bad_url",
         }
     }
 

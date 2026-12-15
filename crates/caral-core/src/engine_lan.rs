@@ -932,7 +932,7 @@ impl Engine {
                 .filter_map(|(k, v)| Some((k[prefix.len()..].to_owned(), v.as_str()?.to_owned())))
                 .collect();
             for (group, node) in wanted {
-                if self.lock().settings.selections.get(&group) != Some(&node) && self.select(&group, &node).is_ok() {
+                if self.lock().settings.selections.get(&group) != Some(&node) && self.select_keep_auto(&group, &node).is_ok() {
                     changed = true;
                 }
             }

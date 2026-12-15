@@ -37,6 +37,11 @@ import uniffi.caral_ffi.ProxyMode
 import uniffi.caral_ffi.ProxyNode
 import uniffi.caral_ffi.RuleItem
 import uniffi.caral_ffi.RuleTarget
+import uniffi.caral_ffi.SmartGroupInfo
+import uniffi.caral_ffi.SmartSettingsInfo
+import uniffi.caral_ffi.SmartStatusInfo
+import uniffi.caral_ffi.SpeedProgressInfo
+import uniffi.caral_ffi.SpeedReportInfo
 import uniffi.caral_ffi.TrafficInfo
 
 /** 首页「网站测试」里的一个网站（默认列表与 macOS 版相同）。 */
@@ -63,6 +68,9 @@ data class TrafficSample(val up: Double, val down: Double, val timeMs: Long)
 
 /** 流量曲线保留的秒数（与 macOS 版相同） */
 const val TRAFFIC_HISTORY_SECONDS = 300
+
+/** 节点页的两个标签 */
+enum class NodesPane { LIST, SMART }
 
 enum class Tab { HOME, NODES, SUBSCRIPTIONS, RULES, CONNECTIONS, SETTINGS }
 
@@ -98,6 +106,22 @@ object AppModel {
     var busy by mutableStateOf(false)
     var testing by mutableStateOf(false)
     val testingNodes = mutableStateListOf<String>()
+
+    /** 智能选路 */
+    var nodesPane by mutableStateOf(NodesPane.LIST)
+    var smart by mutableStateOf(SmartSettingsInfo(false, true, true, false, emptyList(), ""))
+    var smartStatus by mutableStateOf(SmartStatusInfo(emptyList(), emptyList(), emptyList(), 0u, emptyList()))
+    private var smartGeneration: ULong? = null
+    var savingSmart by mutableStateOf(false)
+    /** 节点列表只显示这个地区（* = 全部） */
+    var listRegion by mutableStateOf("*")
+    /** 找最快节点的比较范围（空 = 当前节点所在地区，* = 全部） */
+    var smartRegion by mutableStateOf("")
+    var findingFastest by mutableStateOf(false)
+    var speedProgress by mutableStateOf<SpeedProgressInfo?>(null)
+    /** 当前订阅的测速历史，最新的在前 */
+    var speedReports by mutableStateOf<List<SpeedReportInfo>>(emptyList())
+
     var rules by mutableStateOf<List<RuleItem>>(emptyList())
     var loadingRules by mutableStateOf(false)
     var customRules by mutableStateOf(CustomRulesInfo(emptyList(), null, emptyList()))
@@ -165,7 +189,7 @@ object AppModel {
                 done(r)
             } catch (e: Exception) {
                 busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
-                updatingId = null; lanBusy.clear()
+                updatingId = null; lanBusy.clear(); savingSmart = false
                 if ((e as? CaralException.Failed)?.code == "cancelled") return@launch
                 message = describe(e)
             }
@@ -180,8 +204,9 @@ object AppModel {
         val wantConnections = tab == Tab.CONNECTIONS
         val wantLan = lanInfo?.enabled == true || tab == Tab.SETTINGS
         perform({ e ->
-            Quad(e.status(), e.traffic(), if (wantConnections) e.connections() else null, if (wantLan) e.lanInfo() else null)
-        }) { (s, t, c, lan) ->
+            Quad(e.status() to e.smartGeneration(), e.traffic(), if (wantConnections) e.connections() else null, if (wantLan) e.lanInfo() else null)
+        }) { (st, t, c, lan) ->
+            val (s, generation) = st
             val was = connected
             status = s
             traffic = t
@@ -191,6 +216,12 @@ object AppModel {
             if (was != s.connected) {
                 refreshGroups()
                 busy = false
+            }
+            // 后台自动切换了节点：更新分组与切换记录
+            if (smartGeneration != generation) {
+                smartGeneration = generation
+                refreshGroups()
+                refreshSmartStatus()
             }
             if (c != null) connections = c
             if (lan != null) applyLan(lan)
@@ -208,6 +239,7 @@ object AppModel {
             aiConfig = ai
             settingsLoaded = true
             refreshGroups()
+            loadSmart()
             then()
         }
     }
@@ -285,6 +317,72 @@ object AppModel {
         }
     }
 
+    // MARK: 智能选路
+
+    fun loadSmart() = perform({ it.smartSettings() to it.speedReports() }) { (s, r) -> smart = s; speedReports = r }
+
+    fun refreshSmartStatus() = perform({ it.smartStatus() }) { smartStatus = it }
+
+    /** 自动优选是否生效（总开关与功能开关都开着） */
+    val autoBest get() = smart.enabled && smart.autoBest
+
+    /** 分组的自动选路状态；分组引用了别的分组时看真正选节点的那个。 */
+    fun smartGroup(g: ProxyGroup?): SmartGroupInfo? = leafGroup(g)?.let { leaf -> smartStatus.groups.firstOrNull { it.name == leaf.name } }
+
+    fun setGroupPolicy(group: String, pinned: Boolean, region: String) {
+        perform({ it.setGroupPolicy(group, pinned, region); it.smartStatus() to it.groups() }) { (s, g) -> smartStatus = s; applyGroups(g) }
+    }
+
+    /** 采用测速结果：不算固定节点，之后仍可自动切换。 */
+    fun useFastest(group: String, node: String) = perform({ it.selectKeepAuto(group, node); it.groups() }) { applyGroups(it) }
+
+    fun clearSmartLog() = perform({ it.clearSmartLog(); it.smartStatus() }) { smartStatus = it }
+
+    /** 保存并立即生效。安卓内核不支持热重载，已连接时会重启内核，连接短暂中断。 */
+    fun saveSmart(new: SmartSettingsInfo) {
+        if (savingSmart || new == smart) return
+        savingSmart = true
+        perform({ it.setSmartSettings(new) }) {
+            smart = it
+            savingSmart = false
+            refreshGroups()
+        }
+    }
+
+    /** 分组选中的可能是另一个分组：沿引用找到真正放节点的分组。 */
+    fun leafGroup(g: ProxyGroup?): ProxyGroup? {
+        var at = g ?: return null
+        val seen = HashSet<String>()
+        while (seen.add(at.name)) at = groups.firstOrNull { it.name == at.now } ?: return at
+        return at
+    }
+
+    /** 找最快节点：先测延迟再实测下载，期间每 0.3 秒刷新一次进度。 */
+    fun findFastest(group: String, region: String) {
+        if (findingFastest) return
+        findingFastest = true
+        speedProgress = null
+        scope.launch {
+            val poll = launch {
+                while (true) {
+                    speedProgress = withContext(Dispatchers.IO) { engine.speedProgress() }
+                    delay(300)
+                }
+            }
+            try {
+                speedReports = withContext(Dispatchers.IO) { engine.findFastest(group, region); engine.speedReports() }
+                refreshGroups()
+            } catch (e: Exception) {
+                if ((e as? CaralException.Failed)?.code != "cancelled") message = describe(e)
+            }
+            poll.cancel()
+            findingFastest = false
+            speedProgress = null
+        }
+    }
+
+    fun cancelFindFastest() = perform({ it.cancelSpeedTest() })
+
     // MARK: 订阅
 
     fun addSubscription(url: String, then: () -> Unit) {
@@ -312,7 +410,7 @@ object AppModel {
 
     fun useProfile(id: String) {
         perform({ it.useProfile(id); it.status() to it.profiles() }) { (s, p) ->
-            status = s; profiles = p; refreshGroups()
+            status = s; profiles = p; refreshGroups(); loadSmart()
         }
     }
 

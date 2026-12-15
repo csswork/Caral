@@ -160,6 +160,83 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task SmartRoutingTogglesAndReportsErrors()
+    {
+        Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
+        using var m = new AppModel(new CaralEngine(_dir, null), Prefs.Load(Path.Combine(_dir, "ui.json")));
+        await m.LoadSmart();
+        Assert.True(m.Smart is { Enabled: false, AutoBest: true, Failover: true });
+        Assert.False(m.AutoBest);
+        await m.SaveSmart(m.Smart with { Enabled = true });
+        Assert.True(m.AutoBest);
+        Assert.True(m.Smart.Enabled);
+        Assert.False(m.SavingSmart);
+        // 网站可以粘贴网址，重复的不再添加；无效的保留原设置
+        await m.AddParallelSite("https://DL.Google.com/x");
+        await m.AddParallelSite("dl.google.com");
+        Assert.Equal(["dl.google.com"], m.Smart.ParallelSites);
+        Assert.DoesNotContain("dl.google.com", m.ParallelSuggestions);
+        await m.AddParallelSite("a b");
+        Assert.Equal(["dl.google.com"], m.Smart.ParallelSites);
+        Assert.NotNull(m.Message);
+        await m.RemoveParallelSite("dl.google.com");
+        Assert.Empty(m.Smart.ParallelSites);
+        // 地址无效：保留原设置，并提示原因
+        await m.SaveSmart(m.Smart with { SpeedUrl = "http://example.com/x" });
+        Assert.StartsWith("https://", m.Smart.SpeedUrl);
+        Assert.False(m.SavingSmart);
+        Assert.Contains("https://", m.Message);
+        await m.SaveSmart(m.Smart with { Enabled = false });
+        Assert.False(m.Smart.Enabled);
+    }
+
+    [Fact]
+    public void DescribesSpeedResults()
+    {
+        Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
+        static SpeedReportInfo R(params SpeedNodeInfo[] nodes) => new("G", "HK", 0, 3, nodes, 0, false);
+        var fast = new SpeedNodeInfo("香港 快", false, 50, 2_000_000);
+        var faster = R(fast, new("香港 慢", true, 40, 1_000_000));
+        Assert.Equal(1.0, AppModel.SpeedGain(faster));
+        Assert.Contains("100%", AppModel.SpeedVerdict(faster));
+        Assert.Equal(L.T("smart.verdict_fine"), AppModel.SpeedVerdict(R(fast, new("b", true, 40, 1_900_000))));
+        Assert.Equal(L.T("smart.verdict_current_down", "香港 快"), AppModel.SpeedVerdict(R(fast, new("b", true, null, null))));
+        Assert.Equal(L.T("smart.verdict_best", "香港 快"), AppModel.SpeedVerdict(R(fast)));
+        Assert.StartsWith("G · 香港 · ", AppModel.SpeedMeta(R(fast)));
+    }
+
+    [Fact]
+    public void LaysOutTimeline()
+    {
+        const long now = 1_000_000, day = 86_400;
+        TimelineSegmentInfo S(string n, long start, long end, bool rescued) => new(n, now - start, now - end, rescued);
+        var rows = AppModel.TimelineRows([S("a", day, day / 2, false), S("b", day / 2, day / 4, true), S("a", day / 4, 100, false)], now, running: true);
+        Assert.Equal([(0.0, 0.5, false, false), (0.5, 0.25, true, true), (0.75, 0.25, false, false)],
+            rows.Select(r => (r.Start, r.Width, r.Rescued, r.Shade)));
+    }
+
+    [Fact]
+    public void TranslatesEverySwitchReason()
+    {
+        Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "en");
+        foreach (var r in Enum.GetValues<SwitchReason>())
+            Assert.True(Localizer.Shared.Has($"smart.reason_{r.ToString().ToLowerInvariant()}"), r.ToString());
+    }
+
+    [Fact]
+    public void GroupsNodesByRegion()
+    {
+        Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
+        static ProxyNode N(string name, string region) => new(name, "Vless", null, region);
+        var g = new ProxyGroup("G", "Selector", true, "a",
+            [N("x", "other"), N("y", "other"), N("z", "other"), N("a", "JP"), N("b", "HK"), N("c", "HK"), N("自动", "")]);
+        Assert.Equal([("HK", 2), ("JP", 1), ("other", 3)], AppModel.RegionsOf(g));
+        Assert.Equal("香港", AppModel.RegionName("HK"));
+        Assert.Equal("其他", AppModel.RegionName("other"));
+        Assert.Equal("ZZ", AppModel.RegionName("ZZ"));
+    }
+
+    [Fact]
     public void ParsesHostsAndBypassEntries()
     {
         var parsed = CaralFfi.HostsParse("# dev\n10.0.0.2 dev.test\n");

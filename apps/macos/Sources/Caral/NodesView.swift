@@ -5,6 +5,9 @@ struct NodesView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var sortByDelay = false
+    /// 按延迟排序时的名次快照。只在切到延迟排序、换策略组、全部测速结束、节点列表变化时重排；
+    /// 单节点测速只更新数值不挪位置，免得刚点的那一行跳走找不到。
+    @State private var delayRank: [String: Int] = [:]
     /// 布局与网格卡片大小，记住用户的选择
     @AppStorage("nodes.layout") private var layout = Layout.list
     @AppStorage("nodes.gridSize") private var gridSize = 220.0
@@ -13,75 +16,116 @@ struct NodesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
-            PageHeader(title: L("nodes.title"), subtitle: subtitle) {
-                Button {
-                    model.testCurrentGroup()
-                } label: {
-                    HStack(spacing: Space.s) {
-                        if model.testing {
-                            ProgressView().controlSize(.small).tint(Theme.onPrimary)
-                        } else {
-                            Icon(.gauge, size: IconSize.m, weight: IconWeight.bold)
-                        }
-                        Text(model.testing ? L("nodes.testing") : L("nodes.test_all"))
-                    }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.testing)
+            PageHeader(title: L("nodes.title"), subtitle: model.nodesPane == .smart ? L("smart.subtitle") : subtitle) {
+                Segmented(
+                    items: [
+                        .init(value: AppModel.NodesPane.list, title: L("nodes.pane_list"), icon: .listRows),
+                        .init(value: .smart, title: L("smart.title"), icon: .route),
+                    ],
+                    selection: model.nodesPane
+                ) { model.nodesPane = $0 }
+                .fixedSize()
+                if model.nodesPane == .list { testAllButton }
             }
             .padding(.bottom, Space.s)
 
-            if model.selectableGroups.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.s) {
-                        ForEach(model.selectableGroups, id: \.name) { g in
-                            GroupChip(group: g, selected: g.name == model.currentGroup?.name) {
-                                withAnimation(.easeOut(duration: 0.15)) { model.selectedGroup = g.name }
-                            }
-                        }
-                    }
-                    .padding(.vertical, Space.xxs)
-                }
-            }
+            if model.nodesPane == .smart { SmartRoutingView() } else { nodeList }
+        }
+        .onChange(of: sortByDelay, initial: true) { rerankByDelay() }
+        .onChange(of: model.currentGroup?.name) { rerankByDelay() }
+        .onChange(of: model.currentGroup?.nodes.map(\.name)) { rerankByDelay() }
+        .onChange(of: model.testing) { _, testing in
+            if !testing { rerankByDelay() }
+        }
+    }
 
-            toolbar
-
-            if let g = model.currentGroup {
-                let nodes = visible(g)
-                if layout == .list {
-                    VStack(spacing: 0) {
-                        TableHeader(count: nodes.count)
-                        if nodes.isEmpty {
-                            EmptyState(icon: .search, text: L("nodes.no_match"))
-                        } else {
-                            LazyVStack(spacing: 0) {
-                                ForEach(nodes, id: \.name) { n in
-                                    NodeRow(node: n, selected: n.name == g.now) {
-                                        model.select(group: g.name, node: n.name)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, Space.s)
-                        }
-                    }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
-                } else if nodes.isEmpty {
-                    Card { EmptyState(icon: .search, text: L("nodes.no_match")) }
+    private var testAllButton: some View {
+        Button {
+            model.testCurrentGroup()
+        } label: {
+            HStack(spacing: Space.s) {
+                if model.testing {
+                    ProgressView().controlSize(.small).tint(Theme.onPrimary)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: ui(gridSize)), spacing: Space.l)], spacing: Space.l) {
-                        ForEach(nodes, id: \.name) { n in
-                            NodeCard(node: n, selected: n.name == g.now, size: gridSize) {
-                                model.select(group: g.name, node: n.name)
-                            }
-                        }
-                    }
-                    .animation(.easeOut(duration: 0.2), value: gridSize)
+                    Icon(.gauge, size: IconSize.m, weight: IconWeight.bold)
                 }
-            } else {
-                Card { EmptyState(icon: .globe, text: L("nodes.no_group")) }
+                Text(model.testing ? L("nodes.testing") : L("nodes.test_all"))
             }
         }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(model.testing)
+    }
+
+    @ViewBuilder private var nodeList: some View {
+        if model.selectableGroups.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.s) {
+                    ForEach(model.selectableGroups, id: \.name) { g in
+                        FilterChip(text: g.name, count: g.nodes.count, selected: g.name == model.currentGroup?.name) {
+                            withAnimation(.easeOut(duration: 0.15)) { model.selectedGroup = g.name }
+                        }
+                    }
+                }
+                .padding(.vertical, Space.xxs)
+            }
+        }
+
+        if let g = model.currentGroup, g.regions.count > 1 {
+            RegionChips(leading: [("*", L("region.all"))], regions: g.regions, selected: listRegion(g)) { model.listRegion = $0 }
+        }
+
+        toolbar
+
+        if let g = model.currentGroup, model.autoBest, !g.regions.isEmpty, let p = model.smartGroup(g), p.name == g.name {
+            AutoRow(policy: p, region: listRegion(g))
+        }
+
+        if let g = model.currentGroup {
+            let nodes = visible(g)
+            if layout == .list {
+                VStack(spacing: 0) {
+                    TableHeader(count: nodes.count)
+                    if nodes.isEmpty {
+                        EmptyState(icon: .search, text: L("nodes.no_match"))
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(nodes, id: \.name) { n in
+                                NodeRow(node: n, selected: n.name == g.now) {
+                                    model.select(group: g.name, node: n.name)
+                                }
+                            }
+                        }
+                        .padding(.vertical, Space.s)
+                    }
+                }
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
+            } else if nodes.isEmpty {
+                Card { EmptyState(icon: .search, text: L("nodes.no_match")) }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: ui(gridSize)), spacing: Space.l)], spacing: Space.l) {
+                    ForEach(nodes, id: \.name) { n in
+                        NodeCard(node: n, selected: n.name == g.now, size: gridSize) {
+                            model.select(group: g.name, node: n.name)
+                        }
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: gridSize)
+            }
+        } else {
+            Card { EmptyState(icon: .globe, text: L("nodes.no_group")) }
+        }
+    }
+
+    /// 按当前延迟重新计算名次快照；未测或超时的排在最后。
+    private func rerankByDelay() {
+        guard sortByDelay, let g = model.currentGroup else { return }
+        let sorted = g.nodes.sorted { a, b in
+            let da = a.delayMs.flatMap { $0 == 0 ? nil : $0 } ?? .max
+            let db = b.delayMs.flatMap { $0 == 0 ? nil : $0 } ?? .max
+            return da < db
+        }
+        delayRank = Dictionary(sorted.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// 搜索、排序、布局切换；网格模式下多一个卡片大小滑块。
@@ -136,17 +180,49 @@ struct NodesView: View {
         return model.connected ? base : base + " · " + L("nodes.connect_to_test")
     }
 
+    /// 当前筛选的地区；换到没有这个地区的分组时回到全部。
+    private func listRegion(_ g: ProxyGroup) -> String {
+        g.regions.contains { $0.code == model.listRegion } ? model.listRegion : "*"
+    }
+
     private func visible(_ g: ProxyGroup) -> [ProxyNode] {
+        let region = listRegion(g)
         let q = query.trimmingCharacters(in: .whitespaces)
         var nodes = q.isEmpty ? g.nodes : g.nodes.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        if region != "*" { nodes.removeAll { $0.region != region } }
         if sortByDelay {
-            nodes.sort { a, b in
-                let da = a.delayMs.flatMap { $0 == 0 ? nil : $0 } ?? .max
-                let db = b.delayMs.flatMap { $0 == 0 ? nil : $0 } ?? .max
-                return da < db
-            }
+            nodes.sort { (delayRank[$0.name] ?? .max) < (delayRank[$1.name] ?? .max) }
         }
         return nodes
+    }
+}
+
+/// 「自动选择」一行：点一下让这个分组在当前筛选的国家里自动选节点；点下面的节点则固定用它。
+private struct AutoRow: View {
+    @Environment(AppModel.self) private var model
+    let policy: SmartGroupInfo
+    let region: String
+
+    var body: some View {
+        // 没按国家筛选时显示并保持现有的范围
+        let shown = region == "*" ? policy.region : region
+        let on = !policy.pinned && policy.region == shown
+        Button { model.setGroupPolicy(policy.name, pinned: false, region: shown) } label: {
+            HStack(spacing: Space.l) {
+                Icon(.bolt, size: IconSize.m).foregroundStyle(on ? Theme.accentText : Theme.text3)
+                Text(L("smart.row_auto", shown.isEmpty ? L("region.current") : regionName(shown)))
+                    .font(.system(size: FontSize.body, weight: on ? .semibold : .medium))
+                    .foregroundStyle(Theme.text)
+                if on || policy.pinned {
+                    Text(on ? L("smart.row_on") : L("smart.row_off")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
+                }
+                Spacer()
+                SelectionMark(selected: on)
+            }
+        }
+        .buttonStyle(CardButtonStyle(selected: on, padding: Space.l))
+        .fixedSize(horizontal: false, vertical: true)
+        .disabled(on)
     }
 }
 
@@ -179,8 +255,10 @@ private struct TableHeader: View {
     }
 }
 
-private struct GroupChip: View {
-    let group: ProxyGroup
+/// 胶囊按钮：文字 + 可选的数量，选中为反色块（分组、国家共用）。
+struct FilterChip: View {
+    let text: String
+    var count: Int?
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -188,10 +266,12 @@ private struct GroupChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.s) {
-                Text(group.name).font(.system(size: FontSize.footnote, weight: selected ? .semibold : .medium)).lineLimit(1)
-                Text("\(group.nodes.count)")
-                    .font(.system(size: FontSize.caption, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(selected ? Theme.onInverse.opacity(0.6) : Theme.text3)
+                Text(text).font(.system(size: FontSize.footnote, weight: selected ? .semibold : .medium)).lineLimit(1)
+                if let count {
+                    Text("\(count)")
+                        .font(.system(size: FontSize.caption, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(selected ? Theme.onInverse.opacity(0.6) : Theme.text3)
+                }
             }
             .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
             .padding(.horizontal, Space.l)
@@ -209,7 +289,7 @@ private struct GroupChip: View {
 }
 
 /// 国旗：识别不出国家时用地球图标占位，保持对齐。
-private struct FlagView: View {
+struct FlagView: View {
     let name: String
     var size: CGFloat = ui(16)
 

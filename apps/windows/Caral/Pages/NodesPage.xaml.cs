@@ -23,6 +23,7 @@ public sealed partial class NodesPage : CaralPage
     private bool _ready;
     private bool _narrow;
     private IReadOnlyList<GroupRow>? _chips;
+    private IReadOnlyList<RegionRow>? _listRegions;
     private List<NodeRow>? _shown;
     private (bool Grid, bool Narrow, bool CompactCard, bool Testing) _shownState;
 
@@ -32,6 +33,12 @@ public sealed partial class NodesPage : CaralPage
         LayoutSeg.SelectedIndex = s_grid ? 1 : 0;
         SizeSlider.Value = s_gridSize;
         GridLayout.MinItemWidth = s_gridSize;
+        PaneSeg.SelectedIndex = s_smart ? 1 : 0;
+        PaneSeg.SelectionChanged += (s, i) =>
+        {
+            s_smart = i == 1;
+            Refresh();
+        };
         SortSeg.SelectionChanged += (s, i) => Refresh();
         LayoutSeg.SelectionChanged += (s, i) =>
         {
@@ -40,7 +47,8 @@ public sealed partial class NodesPage : CaralPage
             Refresh();
         };
         // 分组胶囊超出宽度时，鼠标滚轮横向滚动
-        ChipScroller.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(Chips_PointerWheelChanged), true);
+        foreach (var s in new[] { ChipScroller, RegionScroller, SmartRegionScroller, AutoRegionScroller, ParallelScroller })
+            s.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(Chips_PointerWheelChanged), true);
         _ready = true;
     }
 
@@ -49,7 +57,9 @@ public sealed partial class NodesPage : CaralPage
     protected override void OnModelChanged(string property)
     {
         if (property is nameof(AppModel.NodeRows) or nameof(AppModel.GroupRows) or nameof(AppModel.Testing)
-            or nameof(AppModel.Status) or nameof(AppModel.Groups))
+            or nameof(AppModel.Status) or nameof(AppModel.Groups)
+            or nameof(AppModel.Smart) or nameof(AppModel.SavingSmart) or nameof(AppModel.FindingFastest)
+            or nameof(AppModel.SmartRegion) or nameof(AppModel.SmartStatus) or nameof(AppModel.SpeedProgress) or nameof(AppModel.SpeedReports))
             Refresh();
     }
 
@@ -77,6 +87,19 @@ public sealed partial class NodesPage : CaralPage
             BuildChips(groups);
         }
         ChipScroller.Visibility = Ui.Show(groups.Count > 1);
+
+        RefreshSmart();
+        if (s_smart) return;
+
+        // 国家 / 地区按钮：只有一个地区时不显示
+        var regions = Model.ListRegionRows;
+        if (_listRegions is null || !_listRegions.SequenceEqual(regions))
+        {
+            _listRegions = regions;
+            BuildRegionChips(RegionPanel, regions, code => Model.ListRegion = code);
+        }
+        RegionScroller.Visibility = Ui.Show(regions.Count > 0);
+        RefreshAutoRow();
 
         // 节点
         var rows = Visible();
@@ -145,26 +168,50 @@ public sealed partial class NodesPage : CaralPage
     /// <summary>分组胶囊：名称（含 emoji）+ 节点数；选中为反色块，未选中为白底细描边。</summary>
     private Button Chip(GroupRow g)
     {
+        var b = Chip(g.Name, g.Count, g.Selected);
+        b.Tag = g.Name;
+        // 悬停显示该分组当前使用的节点（原分组列表里的第二行）
+        if (!string.IsNullOrEmpty(g.Now)) ToolTipService.SetToolTip(b, g.Now);
+        b.Click += Chip_Click;
+        return b;
+    }
+
+    /// <summary>国家 / 地区按钮，样式与分组胶囊相同。</summary>
+    private static void BuildRegionChips(StackPanel panel, IReadOnlyList<RegionRow> regions, Action<string> select)
+    {
+        panel.Children.Clear();
+        foreach (var r in regions)
+        {
+            var b = Chip(r.Text, r.Count, r.Selected);
+            b.Click += (_, _) => select(r.Code);
+            panel.Children.Add(b);
+        }
+    }
+
+    private static Button Chip(string text, int? number, bool selected)
+    {
         var name = new TextBlock
         {
-            Text = g.Name,
+            Text = text,
             FontSize = 13,
-            FontWeight = g.Selected ? FontWeights.SemiBold : FontWeights.Medium,
+            FontWeight = selected ? FontWeights.SemiBold : FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var count = new TextBlock
-        {
-            Text = g.Count.ToString(CultureInfo.InvariantCulture),
-            FontSize = 12,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        if (g.Selected) count.Opacity = 0.6;
-        else count.Foreground = Ui.Brush("CaralText3");
-
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         row.Children.Add(name);
-        row.Children.Add(count);
+        if (number is { } n)
+        {
+            var count = new TextBlock
+            {
+                Text = n.ToString(CultureInfo.InvariantCulture),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            if (selected) count.Opacity = 0.6;
+            else count.Foreground = Ui.Brush("CaralText3");
+            row.Children.Add(count);
+        }
 
         var b = new Button
         {
@@ -172,17 +219,13 @@ public sealed partial class NodesPage : CaralPage
             Content = row,
             Height = 30,
             Padding = new Thickness(12, 0, 12, 0),
-            Background = Ui.Brush(g.Selected ? "CaralInverse" : "CaralSurface"),
-            Foreground = Ui.Brush(g.Selected ? "CaralOnInverse" : "CaralText2"),
-            BorderBrush = Ui.Brush(g.Selected ? "CaralInverse" : "CaralStroke"),
+            Background = Ui.Brush(selected ? "CaralInverse" : "CaralSurface"),
+            Foreground = Ui.Brush(selected ? "CaralOnInverse" : "CaralText2"),
+            BorderBrush = Ui.Brush(selected ? "CaralInverse" : "CaralStroke"),
             BorderThickness = new Thickness(1),
-            Tag = g.Name,
         };
-        AutomationProperties.SetName(b, g.Name);
-        AutomationProperties.SetItemStatus(b, g.Selected ? "selected" : "");
-        // 悬停显示该分组当前使用的节点（原分组列表里的第二行）
-        if (!string.IsNullOrEmpty(g.Now)) ToolTipService.SetToolTip(b, g.Now);
-        b.Click += Chip_Click;
+        AutomationProperties.SetName(b, text);
+        AutomationProperties.SetItemStatus(b, selected ? "selected" : "");
         return b;
     }
 
@@ -193,10 +236,10 @@ public sealed partial class NodesPage : CaralPage
 
     private void Chips_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
-        if (e.Handled || ChipScroller.ScrollableWidth <= 0) return;
-        var p = e.GetCurrentPoint(ChipScroller).Properties;
+        if (e.Handled || sender is not ScrollViewer { ScrollableWidth: > 0 } scroller) return;
+        var p = e.GetCurrentPoint(scroller).Properties;
         if (p.IsHorizontalMouseWheel) return;
-        ChipScroller.ChangeView(ChipScroller.HorizontalOffset - p.MouseWheelDelta, null, null, false);
+        scroller.ChangeView(scroller.HorizontalOffset - p.MouseWheelDelta, null, null, false);
         e.Handled = true;
     }
 

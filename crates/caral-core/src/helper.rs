@@ -22,6 +22,15 @@ pub enum HelperState {
     Ready,
 }
 
+/// 助手正在运行、能正常应答，但版本与 App 不一致（App 更新后助手需要重新安装）。
+/// 与 [`state`] 不同：助手暂时无应答（超时、连接失败）时返回 false，不当作需要更新。
+pub fn version_mismatch() -> bool {
+    matches!(
+        Client::default().call(&Request::Ping, Duration::from_secs(3)),
+        Ok(r) if r.ok && r.version.as_deref() != Some(h::VERSION)
+    )
+}
+
 pub fn state() -> HelperState {
     match Client::default().call(&Request::Ping, Duration::from_secs(2)) {
         Ok(r) if r.ok && r.version.as_deref() == Some(h::VERSION) => HelperState::Ready,
@@ -158,7 +167,14 @@ pub struct HelperCore {
     client: Client,
     pub controller: crate::controller::Controller,
     pub started: Instant,
+    /// 连续查询内核状态失败（超时、连不上助手）的次数
+    failures: u32,
 }
+
+/// 连续这么多次查不到状态才认定内核已不可用。状态每秒查一次，单次最多等 [`STATUS_TIMEOUT`]，
+/// 助手偶尔忙于其他请求或系统短暂卡顿时不会误判为内核退出、把正常运行的内核停掉。
+const MAX_STATUS_FAILURES: u32 = 10;
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 
 impl HelperCore {
     pub fn start(config_yaml: String, secret: String) -> Result<Self> {
@@ -183,10 +199,12 @@ impl HelperCore {
             }
             std::thread::sleep(Duration::from_millis(80));
         }
+        crate::applog::log("助手已启动虚拟网卡内核");
         Ok(Self {
             client,
             controller,
             started: Instant::now(),
+            failures: 0,
         })
     }
 
@@ -204,10 +222,34 @@ impl HelperCore {
         }
     }
 
-    pub fn is_alive(&self) -> bool {
-        self.client
-            .call(&Request::Status, Duration::from_secs(2))
-            .is_ok_and(|r| r.running == Some(true))
+    /// 内核是否仍在运行。只有助手明确回答「未运行」才返回 false；
+    /// 查询本身失败时先当作仍在运行，连续失败 [`MAX_STATUS_FAILURES`] 次才放弃。
+    pub fn is_alive(&mut self) -> bool {
+        match self.client.call(&Request::Status, STATUS_TIMEOUT) {
+            Ok(r) if r.running == Some(true) => {
+                if self.failures > 0 {
+                    crate::applog::log(format!("助手恢复应答（此前连续 {} 次查询失败）", self.failures));
+                    self.failures = 0;
+                }
+                true
+            }
+            Ok(r) if r.running == Some(false) => {
+                crate::applog::log("助手报告虚拟网卡内核已不在运行");
+                false
+            }
+            other => {
+                self.failures += 1;
+                let why = match other {
+                    Ok(r) => format!("应答异常：{}", r.error.unwrap_or_default()),
+                    Err(e) => e.to_string(),
+                };
+                crate::applog::log(format!(
+                    "查询内核状态失败（第 {}/{} 次）：{why}",
+                    self.failures, MAX_STATUS_FAILURES
+                ));
+                self.failures < MAX_STATUS_FAILURES
+            }
+        }
     }
 }
 
@@ -232,13 +274,18 @@ pub fn stop_core() {
         .call(&Request::Status, Duration::from_secs(2))
         .is_ok_and(|r| r.running == Some(true));
     if running {
+        crate::applog::log("发现上次遗留的虚拟网卡内核，请助手停止");
         let _ = client.call(&Request::Stop, Duration::from_secs(10));
     }
 }
 
 impl Drop for HelperCore {
     fn drop(&mut self) {
-        let _ = self.client.call(&Request::Stop, Duration::from_secs(10));
+        match self.client.call(&Request::Stop, Duration::from_secs(10)) {
+            Ok(r) if r.ok => crate::applog::log("已请助手停止虚拟网卡内核"),
+            Ok(r) => crate::applog::log(format!("请助手停止内核失败：{}", r.error.unwrap_or_default())),
+            Err(e) => crate::applog::log(format!("请助手停止内核失败：{e}")),
+        }
     }
 }
 

@@ -81,6 +81,7 @@ private struct ControlCard: View {
                 HStack(spacing: Space.s) {
                     if model.mainGroup?.now != nil { DelayBadge(ms: model.currentNode?.delayMs) }
                     if let g = model.mainGroup { Tag(text: g.name) }
+                    SmartTag(policy: model.smartGroup(model.mainGroup))
                 }
             }
             HStack(spacing: Space.s) {

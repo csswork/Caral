@@ -135,6 +135,7 @@ private fun ConnectCard(onConnect: () -> Unit) {
                     val delay = node?.delayMs
                     Tag(Fmt.delay(delay), tint = c.delayColor(delay))
                     m.mainGroup?.let { Tag(it.name) }
+                    SmartTag(m.smartGroup(m.mainGroup))
                 }
             }
         }

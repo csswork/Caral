@@ -60,6 +60,73 @@ pub struct RuntimeOptions {
     pub ipv6: bool,
     /// 插在订阅规则之前的规则（用户自定义规则，已渲染为 mihomo 规则行）
     pub prepend_rules: Vec<String>,
+    /// 智能选路的下载测速通道；None 时生成的配置与没有这个功能时完全一致
+    pub speed_route: Option<SpeedRoute>,
+    /// 智能选路的多节点并行；None 表示没有启用
+    pub multi_route: Option<MultiRoute>,
+}
+
+/// 下载测速通道：一个隐藏的手动分组，加一条只匹配测速域名的规则。
+/// 测某个节点时把隐藏分组指向它，再经本地代理端口下载；平时指向主分组，用户自己访问该域名不受影响。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeedRoute {
+    /// 隐藏分组名，见 [`speed_group_name`]
+    pub group: String,
+    /// 平时指向的分组（订阅的主分组）
+    pub main: String,
+    /// 测速域名
+    pub host: String,
+}
+
+/// 隐藏测速分组的名称前缀，界面据此过滤。
+const SPEED_GROUP: &str = "__caral_speed";
+
+/// Caral 自己注入的隐藏分组，不在界面上展示。
+pub fn is_internal_group(name: &str) -> bool {
+    name.starts_with("__caral_")
+}
+
+/// 多节点并行：指定网站的连接轮流分给几个节点，让多线程下载用上它们的总带宽。
+///
+/// 内核的负载均衡分组成员是写死在配置里的，换成员要重载。这里让它的成员是几个隐藏的手动分组（槽位），
+/// 运行中把每个槽位指向挑好的节点即可，不用重载。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MultiRoute {
+    pub group: String,
+    /// 槽位的初始指向（订阅的主分组）
+    pub main: String,
+    /// 网站域名（含子域名）
+    pub sites: Vec<String>,
+    /// 健康检查地址
+    pub test_url: String,
+}
+
+/// 槽位数。能被 1、2、3 整除，节点依次填满后每个节点分到的连接一样多。
+pub const MULTI_SLOTS: usize = 6;
+
+impl MultiRoute {
+    pub fn slot(&self, i: usize) -> String {
+        format!("{}_{}", self.group, i + 1)
+    }
+}
+
+/// 多节点并行的分组名；订阅里已有同名的分组或节点时加后缀避开。
+pub fn multi_group_name(profile: &Profile) -> String {
+    free_name(profile, "__caral_multi")
+}
+
+/// 隐藏测速分组的名称；订阅里已有同名的分组或节点时加后缀避开。
+pub fn speed_group_name(profile: &Profile) -> String {
+    free_name(profile, SPEED_GROUP)
+}
+
+fn free_name(profile: &Profile, base: &str) -> String {
+    let taken = |n: &str| ["proxy-groups", "proxies"].iter().any(|k| profile.seq(k).iter().any(|v| v["name"].as_str().is_some_and(|v| v.starts_with(n))));
+    let mut name = base.to_owned();
+    while taken(&name) {
+        name.push('_');
+    }
+    name
 }
 
 /// 对生成结果的说明，供界面展示（只含字段名，不含值）。
@@ -157,12 +224,24 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
         }
         out.insert(k.clone(), v);
     }
+    // 测速只计算连接建好之后的一次请求，不含握手（与 Clash Verge 等客户端的默认口径一致）；
+    // 订阅自己写了 unified-delay 时以订阅为准
+    if !out.contains_key("unified-delay") {
+        put(&mut out, "unified-delay", true.into());
+    }
+    // 先于自定义规则插入，所以排在它们之后：用户自己写的规则优先
+    if let Some(r) = &opts.multi_route {
+        add_multi_route(&mut out, r);
+    }
     if !opts.prepend_rules.is_empty() {
         let mut rules: Vec<Value> = opts.prepend_rules.iter().map(|r| Value::from(r.as_str())).collect();
         if let Some(Value::Sequence(existing)) = out.get("rules") {
             rules.extend(existing.iter().cloned());
         }
         out.insert("rules".into(), Value::Sequence(rules));
+    }
+    if let Some(r) = &opts.speed_route {
+        add_speed_route(&mut out, r);
     }
     if opts.tun_fd.is_some() {
         replace_system_dns(&mut out);
@@ -171,6 +250,54 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
         ensure_tun_dns(&mut out);
     }
     (out, report)
+}
+
+fn add_speed_route(out: &mut Mapping, r: &SpeedRoute) {
+    inject(out, vec![hidden_selector(&r.group, &r.main)], vec![format!("DOMAIN,{},{}", r.host, r.group)]);
+}
+
+fn add_multi_route(out: &mut Mapping, r: &MultiRoute) {
+    let slots: Vec<String> = (0..MULTI_SLOTS).map(|i| r.slot(i)).collect();
+    let mut groups: Vec<Value> = slots.iter().map(|s| hidden_selector(s, &r.main)).collect();
+    let mut lb = Mapping::new();
+    lb.insert("name".into(), r.group.as_str().into());
+    lb.insert("type".into(), "load-balance".into());
+    lb.insert("strategy".into(), "round-robin".into());
+    lb.insert("hidden".into(), true.into());
+    lb.insert("url".into(), r.test_url.as_str().into());
+    lb.insert("interval".into(), 300.into());
+    lb.insert("lazy".into(), true.into());
+    lb.insert("proxies".into(), Value::Sequence(slots.iter().map(|s| s.as_str().into()).collect()));
+    groups.push(Value::Mapping(lb));
+    inject(out, groups, r.sites.iter().map(|s| format!("DOMAIN-SUFFIX,{s},{}", r.group)).collect());
+}
+
+/// 隐藏的手动分组，可以指向任意节点，默认指向 `main`。
+fn hidden_selector(name: &str, main: &str) -> Value {
+    let mut group = Mapping::new();
+    group.insert("name".into(), name.into());
+    group.insert("type".into(), "select".into());
+    group.insert("hidden".into(), true.into());
+    // 第一项是默认选中项；include-all 再加入全部节点（含节点集里的）
+    group.insert("proxies".into(), Value::Sequence(vec![main.into()]));
+    group.insert("include-all".into(), true.into());
+    Value::Mapping(group)
+}
+
+/// 追加分组，并把规则插到最前面。
+fn inject(out: &mut Mapping, new_groups: Vec<Value>, new_rules: Vec<String>) {
+    let mut groups = match out.get("proxy-groups") {
+        Some(Value::Sequence(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    groups.extend(new_groups);
+    out.insert("proxy-groups".into(), Value::Sequence(groups));
+
+    let mut rules: Vec<Value> = new_rules.into_iter().map(Value::from).collect();
+    if let Some(Value::Sequence(existing)) = out.get("rules") {
+        rules.extend(existing.iter().cloned());
+    }
+    out.insert("rules".into(), Value::Sequence(rules));
 }
 
 /// 安卓上用的 cmfa 版内核，系统 DNS 解析器要靠 App 通过 JNI 注入；作为子进程运行时它是空的，
@@ -466,6 +593,8 @@ mod tests {
             tun_fd: None,
             ipv6: false,
             prepend_rules: vec![],
+            speed_route: None,
+            multi_route: None,
         }
     }
 
@@ -481,6 +610,57 @@ mod tests {
         );
         let rules: Vec<&str> = cfg["rules"].as_sequence().unwrap().iter().filter_map(Value::as_str).collect();
         assert_eq!(rules, ["DOMAIN-SUFFIX,github.com,G", "DOMAIN,x.com,DIRECT", "MATCH,G"]);
+    }
+
+    #[test]
+    fn speed_route_is_hidden_first_and_survives_root_hardening() {
+        let p = parse(b"proxies: [{name: __caral_speed, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [__caral_speed]}]\nrules: ['MATCH,G']\n").unwrap();
+        let name = speed_group_name(&p);
+        assert_eq!(name, "__caral_speed_");
+        assert!(is_internal_group(&name));
+        let route = SpeedRoute { group: name.clone(), main: "G".into(), host: "speed.example.com".into() };
+        let (mut cfg, _) = build_runtime_config(
+            &p,
+            &RuntimeOptions { prepend_rules: vec!["DOMAIN-SUFFIX,example.com,DIRECT".into()], speed_route: Some(route), ..opts() },
+        );
+        let check = |cfg: &Mapping| {
+            let rules: Vec<&str> = cfg["rules"].as_sequence().unwrap().iter().filter_map(Value::as_str).collect();
+            assert_eq!(rules, ["DOMAIN,speed.example.com,__caral_speed_", "DOMAIN-SUFFIX,example.com,DIRECT", "MATCH,G"]);
+            let g = cfg["proxy-groups"].as_sequence().unwrap().last().unwrap();
+            assert_eq!(g["name"].as_str(), Some(name.as_str()));
+            assert_eq!(g["hidden"], true);
+            assert_eq!(g["include-all"], true);
+            assert_eq!(g["proxies"][0], "G");
+        };
+        check(&cfg);
+        harden_for_root(&mut cfg, "/tmp/root.sock").unwrap();
+        check(&cfg);
+    }
+
+    #[test]
+    fn multi_route_spreads_sites_but_yields_to_custom_rules() {
+        let p = parse(b"proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\n").unwrap();
+        let r = MultiRoute { group: multi_group_name(&p), main: "G".into(), sites: vec!["dl.com".into()], test_url: "https://t/204".into() };
+        let o = RuntimeOptions { prepend_rules: vec!["DOMAIN-SUFFIX,dl.com,DIRECT".into()], multi_route: Some(r), ..opts() };
+        let (mut cfg, _) = build_runtime_config(&p, &o);
+        harden_for_root(&mut cfg, "/tmp/root.sock").unwrap();
+        let rules: Vec<&str> = cfg["rules"].as_sequence().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(rules, ["DOMAIN-SUFFIX,dl.com,DIRECT", "DOMAIN-SUFFIX,dl.com,__caral_multi", "MATCH,G"]);
+        let groups = cfg["proxy-groups"].as_sequence().unwrap();
+        assert_eq!(groups.len(), 1 + MULTI_SLOTS + 1);
+        let lb = groups.last().unwrap();
+        assert_eq!((lb["type"].as_str(), lb["strategy"].as_str()), (Some("load-balance"), Some("round-robin")));
+        assert_eq!(lb["proxies"].as_sequence().unwrap().len(), MULTI_SLOTS);
+    }
+
+    #[test]
+    fn unified_delay_on_by_default_but_subscription_wins() {
+        let base = "proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nrules: ['MATCH,a']\n";
+        let (cfg, _) = build_runtime_config(&parse(base.as_bytes()).unwrap(), &opts());
+        assert_eq!(cfg["unified-delay"].as_bool(), Some(true));
+        let off = format!("unified-delay: false\n{base}");
+        let (cfg, _) = build_runtime_config(&parse(off.as_bytes()).unwrap(), &opts());
+        assert_eq!(cfg["unified-delay"].as_bool(), Some(false));
     }
 
     const HOSTILE: &[u8] = b"

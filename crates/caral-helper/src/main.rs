@@ -106,18 +106,89 @@ struct Core {
 }
 
 impl Core {
+    /// 内核是否在运行；发现它已自行退出时记下退出状态（只记一次）。
     fn running(&mut self) -> bool {
-        self.child
-            .as_mut()
-            .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+        let Some(c) = self.child.as_mut() else { return false };
+        match c.try_wait() {
+            Ok(None) => true,
+            Ok(Some(status)) => {
+                log(format!("内核（pid {}）已自行退出：{status}", c.id()));
+                self.child = None;
+                false
+            }
+            Err(e) => {
+                log(format!("无法查询内核状态：{e}"));
+                false
+            }
+        }
     }
-    fn stop(&mut self, opts: &Opts) {
+    /// 结束内核。返回此前它是否在运行。
+    fn stop(&mut self, opts: &Opts) -> bool {
+        let was_running = self.running();
         if let Some(mut c) = self.child.take() {
+            let pid = c.id();
             let _ = c.kill();
             let _ = c.wait();
+            log(format!("已结束内核（pid {pid}）"));
         }
         let _ = std::fs::remove_file(opts.core_socket());
+        was_running
     }
+}
+
+/// 助手和 App 共用的锁：内核进程（持有时间都很短）与启动/重载流程（可能要几秒）分开加锁，
+/// 状态查询不必排在耗时的启动、重载后面。
+struct Shared {
+    core: Mutex<Core>,
+    /// 启动、重载互斥（预检配置、等待内核就绪、热重载都在这把锁里做）
+    op: Mutex<()>,
+    /// 写 hosts 互斥
+    hosts: Mutex<()>,
+}
+
+impl Shared {
+    fn core(&self) -> std::sync::MutexGuard<'_, Core> {
+        self.core.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+// ---------- 助手日志 ----------
+
+const MAX_LOG: u64 = 1024 * 1024;
+static LOG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// 助手日志：<数据目录>/helper.log，超过 1 MB 改名为 helper.log.1。只记录请求类型和结果，不含配置内容。
+fn log(msg: impl AsRef<str>) {
+    let guard = LOG_PATH.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(path) = guard.as_ref() else { return };
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_LOG) {
+        let _ = std::fs::rename(path, path.with_extension("log.1"));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).mode(0o644).open(path) {
+        let _ = writeln!(f, "{} {}", timestamp(), msg.as_ref());
+    }
+}
+
+fn timestamp() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = now.as_secs() as libc::time_t;
+    // SAFETY：tm 为本地变量，localtime_r 是线程安全版本
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&secs, &mut tm) }.is_null() {
+        return format!("{}.{:03}", now.as_secs(), now.subsec_millis());
+    }
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec,
+        now.subsec_millis()
+    )
 }
 
 fn last_error(log: &str) -> String {
@@ -177,8 +248,9 @@ fn prepare(opts: &Opts, config: &str, name: &str) -> Result<(PathBuf, String), S
 
 /// 运行中替换配置：约束并预检新配置，通过后换下 config.yaml，经内核私有 socket 热重载。
 /// 任一步失败都不影响正在运行的内核。
-fn reload(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
-    if !core.running() {
+fn reload(shared: &Shared, opts: &Opts, config: &str) -> Result<(), String> {
+    let _op = shared.op.lock().unwrap_or_else(|e| e.into_inner());
+    if !shared.core().running() {
         return Err("内核未运行".into());
     }
     let (next, secret) = prepare(opts, config, "config.next.yaml")?;
@@ -215,45 +287,51 @@ fn reload(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
     Err(msg)
 }
 
-fn start(core: &mut Core, opts: &Opts, config: &str) -> Result<(), String> {
+fn start(shared: &Shared, opts: &Opts, config: &str) -> Result<(), String> {
+    let _op = shared.op.lock().unwrap_or_else(|e| e.into_inner());
     let socket = opts.core_socket();
     let run = opts.run_dir();
     let (cfg, _) = prepare(opts, config, "config.yaml")?;
-    core.stop(opts);
+    shared.core().stop(opts);
 
-    let log = std::fs::File::create(run.join("core.log")).map_err(|e| e.to_string())?;
+    // 保留上一次的内核日志（core.log.1），内核异常退出后重连也不会把现场覆盖掉
+    let _ = std::fs::rename(run.join("core.log"), run.join("core.log.1"));
+    let core_log = std::fs::File::create(run.join("core.log")).map_err(|e| e.to_string())?;
     let child = Command::new(&opts.mihomo)
         .arg("-d")
         .arg(&run)
         .arg("-f")
         .arg(&cfg)
         .stdin(Stdio::null())
-        .stdout(log.try_clone().map_err(|e| e.to_string())?)
-        .stderr(log)
+        .stdout(core_log.try_clone().map_err(|e| e.to_string())?)
+        .stderr(core_log)
         .spawn()
         .map_err(|e| format!("无法启动内核：{e}"))?;
-    core.child = Some(child);
+    let pid = child.id();
+    shared.core().child = Some(child);
 
     let deadline = Instant::now() + Duration::from_secs(10);
     while UnixStream::connect(&socket).is_err() {
-        if !core.running() {
+        if !shared.core().running() {
             let log = std::fs::read_to_string(run.join("core.log")).unwrap_or_default();
-            core.child = None;
+            shared.core().child = None;
             return Err(last_error(&log));
         }
         if Instant::now() > deadline {
-            core.stop(opts);
+            shared.core().stop(opts);
             return Err("等待内核就绪超时".into());
         }
         std::thread::sleep(Duration::from_millis(80));
     }
     // 内核 socket 只有 root 能访问；App 只能经过白名单转发
     let _ = std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600));
+    log(format!("内核已启动（pid {pid}）"));
     Ok(())
 }
 
-fn handle_control(mut s: UnixStream, core: &Mutex<Core>, opts: &Opts) {
+fn handle_control(mut s: UnixStream, shared: &Shared, opts: &Opts) {
     if !authorized(&s, opts) {
+        log(format!("拒绝未授权的连接（uid {:?}）", peer_uid(&s)));
         let _ = writeln!(
             s,
             "{}",
@@ -261,6 +339,7 @@ fn handle_control(mut s: UnixStream, core: &Mutex<Core>, opts: &Opts) {
         );
         return;
     }
+    let uid = peer_uid(&s).unwrap_or(u32::MAX);
     let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
     let mut line = String::new();
     if BufReader::new((&s).take(MAX_REQUEST))
@@ -269,13 +348,21 @@ fn handle_control(mut s: UnixStream, core: &Mutex<Core>, opts: &Opts) {
     {
         return;
     }
+    // 结果写日志：状态查询（App 每秒一次）只在内核不在运行时记录，避免刷屏
+    let done = |what: &str, r: &Result<(), String>| match r {
+        Ok(()) => log(format!("{what}（uid {uid}）：成功")),
+        Err(e) => log(format!("{what}（uid {uid}）：失败：{e}")),
+    };
     let resp = match serde_json::from_str::<Request>(&line) {
         Ok(Request::Ping) => Response {
             version: Some(VERSION.into()),
             ..Response::ok()
         },
         Ok(Request::Status) => {
-            let running = core.lock().unwrap().running();
+            let running = shared.core().running();
+            if !running {
+                log(format!("状态查询（uid {uid}）：内核未运行"));
+            }
             Response {
                 running: Some(running),
                 version: Some(VERSION.into()),
@@ -283,22 +370,36 @@ fn handle_control(mut s: UnixStream, core: &Mutex<Core>, opts: &Opts) {
             }
         }
         Ok(Request::Stop) => {
-            core.lock().unwrap().stop(opts);
+            let was = shared.core().stop(opts);
+            log(format!(
+                "收到停止请求（uid {uid}），内核此前{}",
+                if was { "正在运行" } else { "未运行" }
+            ));
             Response::ok()
         }
-        Ok(Request::Start { config }) => match start(&mut core.lock().unwrap(), opts, &config) {
-            Ok(()) => Response::ok(),
-            Err(e) => Response::err(e),
-        },
-        Ok(Request::Reload { config }) => match reload(&mut core.lock().unwrap(), opts, &config) {
-            Ok(()) => Response::ok(),
-            Err(e) => Response::err(e),
-        },
-        Ok(Request::WriteHosts { content, remove_switchhosts }) => match write_hosts(opts, &content, remove_switchhosts) {
-            Ok(()) => Response::ok(),
-            Err(e) => Response::err(e),
-        },
-        Err(_) => Response::err("无法识别的请求"),
+        Ok(Request::Start { config }) => {
+            log(format!("收到启动请求（uid {uid}）"));
+            let r = start(shared, opts, &config);
+            done("启动内核", &r);
+            r.map_or_else(Response::err, |()| Response::ok())
+        }
+        Ok(Request::Reload { config }) => {
+            let r = reload(shared, opts, &config);
+            done("热重载配置", &r);
+            r.map_or_else(Response::err, |()| Response::ok())
+        }
+        Ok(Request::WriteHosts { content, remove_switchhosts }) => {
+            let r = {
+                let _hosts = shared.hosts.lock().unwrap_or_else(|e| e.into_inner());
+                write_hosts(opts, &content, remove_switchhosts)
+            };
+            done("写入 hosts", &r);
+            r.map_or_else(Response::err, |()| Response::ok())
+        }
+        Err(_) => {
+            log(format!("无法识别的请求（uid {uid}）"));
+            Response::err("无法识别的请求")
+        }
     };
     let _ = writeln!(s, "{}", serde_json::to_string(&resp).unwrap());
 }
@@ -403,8 +504,14 @@ fn handle_api(client: UnixStream, opts: &Opts) {
 
 fn main() {
     let opts = Arc::new(parse_opts());
-    let core = Arc::new(Mutex::new(Core { child: None }));
+    let shared = Arc::new(Shared {
+        core: Mutex::new(Core { child: None }),
+        op: Mutex::new(()),
+        hosts: Mutex::new(()),
+    });
     let _ = std::fs::create_dir_all(opts.run_dir());
+    *LOG_PATH.lock().unwrap_or_else(|e| e.into_inner()) = Some(opts.root.join("helper.log"));
+    log(format!("助手启动（版本 {VERSION}，pid {}）", std::process::id()));
 
     let api = listen(&opts.api_socket).expect("无法创建接口 socket");
     {
@@ -417,8 +524,10 @@ fn main() {
         });
     }
 
+    // 每个连接一个线程：状态查询、停止不会排在耗时的启动、重载、写 hosts 后面
     let control = listen(&opts.socket).expect("无法创建控制 socket");
     for s in control.incoming().flatten() {
-        handle_control(s, &core, &opts);
+        let (shared, opts) = (shared.clone(), opts.clone());
+        std::thread::spawn(move || handle_control(s, &shared, &opts));
     }
 }

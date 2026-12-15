@@ -1,4 +1,6 @@
 {
+ "smart.on_hint": "On. Toggling briefly interrupts the connection",
+ "smart.off_hint": "Off. No speed tests, no changes to the running config. Toggling briefly interrupts the connection",
  "subs.subtitle": "Works with Clash / Clash Meta links. Links are encrypted on this device.",
  "welcome.p1_title": "Links stay on this device",
  "welcome.p1_detail": "Encrypted with the system keystore, never written to logs",

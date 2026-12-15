@@ -36,7 +36,7 @@ public sealed partial class TrayIcon : IDisposable
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppModel.Status) or nameof(AppModel.Busy)) Rebuild();
+        if (e.PropertyName is nameof(AppModel.Status) or nameof(AppModel.Busy) or nameof(AppModel.Smart)) Rebuild();
     }
 
     private void Rebuild()
@@ -60,6 +60,13 @@ public sealed partial class TrayIcon : IDisposable
                 Command = new Command(() => _ = _model.SetMode(mode)),
             });
         }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new ToggleMenuFlyoutItem
+        {
+            Text = L.T("smart.title"),
+            IsChecked = _model.Smart.Enabled,
+            Command = new Command(() => _ = _model.SaveSmart(_model.Smart with { Enabled = !_model.Smart.Enabled })),
+        });
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(new MenuFlyoutItem { Text = L.T("menu.open_main"), Command = new Command(_show) });
         menu.Items.Add(new MenuFlyoutItem { Text = L.T("menu.quit"), Command = new Command(_quit) });

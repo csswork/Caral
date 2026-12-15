@@ -1,0 +1,1043 @@
+//! 自动选路：后台线程盯着正在使用的节点，故障时切换、变慢时对比、有明显更快的就换过去。
+//! 判断规则在 `autoselect.rs`。
+//!
+//! 自动选中的节点只记在内存里（[`Overlay`]），不写进 `settings.selections`：后者是用户自己的选择，
+//! 会随局域网同步到其他设备，关闭自动选路后也要回到它。
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use caral_profile::Profile;
+use caral_profile::custom;
+use caral_profile::sanitize::MULTI_SLOTS;
+
+use super::smart::{self, SpeedSource};
+use super::{Engine, Inner, MultiRoute, ProxyMode, SpeedRoute, is_internal_group};
+use crate::autoselect::{Budget, Failures, SlowWatch, Streaks, Verdict, judge, speed_allows};
+use crate::connections::{ConnStore, LiveUse};
+use crate::controller::Controller;
+use crate::error::Result;
+use crate::paths::write_private;
+use crate::region;
+
+const LOG_FILE: &str = "smart-log.json";
+const MAX_EVENTS: usize = 300;
+const DAY: i64 = 86_400;
+/// 刚出过故障或变慢的节点，这段时间内不再选它
+const COOLDOWN: Duration = Duration::from_secs(600);
+/// 切换后，旧节点上的连接最多用这么久排空
+const DRAIN: Duration = Duration::from_secs(300);
+/// 判断故障时单个节点的测试上限。内核一次拨号总共等 5 秒，要在这之前切换才能救回正在等待的请求
+const CONFIRM_TIMEOUT_MS: u32 = 2500;
+
+/// 一个分组的自动选路方式（按订阅分别保存）。默认自动，范围为用户所选节点的地区。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupPolicy {
+    /// 用户固定了节点：不择优，只在故障时临时切换
+    pub pinned: bool,
+    /// 自动选择的范围：空 = 用户所选节点的地区，`*` = 全部，其余为国家代码
+    pub region: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SwitchReason {
+    /// 节点连不上
+    Failed,
+    /// 用着用着变慢，实测备用节点明显更快
+    Slow,
+    /// 连续几轮都有明显更快的节点
+    Faster,
+    /// 原节点恢复，换回去
+    Recovered,
+    /// 用户改了自动选择的国家
+    Region,
+    /// 用户手动选择，或关闭自动选路后恢复
+    Manual,
+    /// 连接（时间线的起点，不算切换）
+    Start,
+    /// 断开
+    Stop,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwitchEvent {
+    pub at: i64,
+    pub group: String,
+    pub from: String,
+    pub to: String,
+    pub reason: SwitchReason,
+}
+
+/// 时间线上的一段：这段时间用的是哪个节点。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimelineSegment {
+    pub node: String,
+    pub start: i64,
+    pub end: i64,
+    /// 因为故障或变慢换过来的
+    pub rescued: bool,
+}
+
+/// 一个手动分组当前的自动选路状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmartGroup {
+    pub name: String,
+    pub pinned: bool,
+    pub region: String,
+    /// 正在临时使用备用节点（固定的节点出了故障）
+    pub temporary: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SmartStatus {
+    pub groups: Vec<SmartGroup>,
+    /// 最近的切换，最新的在前（不含手动选择）
+    pub events: Vec<SwitchEvent>,
+    /// 主分组最近 24 小时的节点使用情况
+    pub timeline: Vec<TimelineSegment>,
+    /// 最近 24 小时避开的故障与变慢次数
+    pub rescued: u32,
+    /// 多节点并行正在使用的节点
+    pub parallel: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct Overlay {
+    profile: String,
+    node: String,
+    /// 自动切换之前用户所选的节点
+    base: String,
+    temporary: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Timing {
+    tick: Duration,
+    /// 正在使用的节点多久检查一次
+    health: Duration,
+    /// 择优测速的间隔；有候选在累计时用 `recheck`
+    round: Duration,
+    recheck: Duration,
+    /// 切换后至少用这么久才会再次择优
+    dwell: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        let s = Duration::from_secs;
+        Self { tick: if cfg!(target_os = "android") { s(1) } else { Duration::from_millis(500) }, health: s(60), round: s(600), recheck: s(60), dwell: s(900) }
+    }
+}
+
+/// 后台线程用的配置，由引擎在设置、订阅、选择变化时更新。
+#[derive(Clone, Default)]
+struct Cfg {
+    /// 每次变化加一：线程按旧配置做的决定不再执行，不会盖掉用户刚做的选择
+    epoch: u64,
+    /// 自动选路应当运行
+    on: bool,
+    /// 可以执行切换；用户改动设置的过程中暂时为 false
+    active: bool,
+    auto_best: bool,
+    failover: bool,
+    profile: String,
+    main: String,
+    port: u16,
+    test_url: String,
+    speed_url: String,
+    route: Option<SpeedRoute>,
+    multi: Option<MultiRoute>,
+    policies: HashMap<String, GroupPolicy>,
+    selections: HashMap<String, String>,
+    /// 节点服务器（地址:端口）→ 节点名
+    servers: HashMap<String, Vec<String>>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Log {
+    /// 按时间先后
+    events: Vec<SwitchEvent>,
+    /// 连接期间定期更新：App 被强制结束时据此补上断开时间
+    alive: i64,
+}
+
+pub(super) struct Shared {
+    cfg: Mutex<Arc<Cfg>>,
+    overlay: Mutex<HashMap<String, Overlay>>,
+    log: Mutex<Log>,
+    path: PathBuf,
+    /// 多节点并行正在使用的节点
+    parallel: Mutex<Vec<String>>,
+    /// 状态变化计数，界面据此决定是否重新读取
+    generation: AtomicU64,
+    pub(super) timing: Mutex<Timing>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Shared {
+    pub(super) fn load(root: &Path) -> Self {
+        let path = root.join(LOG_FILE);
+        let mut log: Log = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if log.events.last().is_some_and(|e| e.reason != SwitchReason::Stop) {
+            let last = log.events.last().unwrap();
+            let stop = SwitchEvent { at: log.alive.max(last.at), group: last.group.clone(), from: last.to.clone(), to: String::new(), reason: SwitchReason::Stop };
+            log.events.push(stop);
+        }
+        Self {
+            cfg: Mutex::default(),
+            overlay: Mutex::default(),
+            log: Mutex::new(log),
+            path,
+            parallel: Mutex::default(),
+            generation: AtomicU64::new(0),
+            timing: Mutex::default(),
+        }
+    }
+
+    fn touch(&self) {
+        self.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn save_log(&self, log: &Log) {
+        if let Ok(b) = serde_json::to_vec(log) {
+            let _ = write_private(&self.path, &b);
+        }
+    }
+
+    fn record(&self, group: &str, from: &str, to: &str, reason: SwitchReason) {
+        let mut log = lock(&self.log);
+        let at = smart::unix_now();
+        log.events.push(SwitchEvent { at, group: group.into(), from: from.into(), to: to.into(), reason });
+        log.alive = at;
+        let extra = log.events.len().saturating_sub(MAX_EVENTS);
+        log.events.drain(..extra);
+        self.save_log(&log);
+        drop(log);
+        self.touch();
+    }
+
+    /// 用户正要改动选择或配置：先让线程手上的决定作废。
+    pub(super) fn invalidate(&self) {
+        let mut c = lock(&self.cfg);
+        let c = Arc::make_mut(&mut c);
+        c.epoch += 1;
+        c.active = false;
+    }
+
+    /// 断开连接。
+    pub(super) fn stopped(&self) {
+        self.invalidate();
+        self.close_timeline();
+        lock(&self.parallel).clear();
+    }
+
+    fn close_timeline(&self) {
+        let open = lock(&self.log).events.last().filter(|e| e.reason != SwitchReason::Stop).cloned();
+        if let Some(e) = open {
+            self.record(&e.group, &e.to, "", SwitchReason::Stop);
+        }
+    }
+
+    /// 线程执行一次切换。配置已经变化时放弃。
+    fn commit(&self, ctl: &Controller, cfg: &Cfg, s: &Switch) -> bool {
+        let now = lock(&self.cfg);
+        if now.epoch != cfg.epoch || ctl.select(&s.group, &s.to).is_err() {
+            return false;
+        }
+        let mut overlay = lock(&self.overlay);
+        let base = overlay.get(&s.group).map_or_else(|| cfg.selections.get(&s.group).cloned().unwrap_or_else(|| s.from.clone()), |o| o.base.clone());
+        if base == s.to {
+            overlay.remove(&s.group);
+        } else {
+            let o = Overlay { profile: cfg.profile.clone(), node: s.to.clone(), base, temporary: s.temporary };
+            overlay.insert(s.group.clone(), o);
+        }
+        drop(overlay);
+        drop(now);
+        crate::applog::log(format!("自动选路：切换节点（{:?}）", s.reason));
+        self.record(&s.group, &s.from, &s.to, s.reason);
+        true
+    }
+}
+
+struct Switch {
+    group: String,
+    from: String,
+    to: String,
+    reason: SwitchReason,
+    temporary: bool,
+}
+
+fn timeline(events: &[SwitchEvent], now: i64) -> Vec<TimelineSegment> {
+    // 起点只为主分组记录，最近一次的就是现在的主分组
+    let Some(group) = events.iter().rev().find(|e| e.reason == SwitchReason::Start).map(|e| e.group.clone()) else { return Vec::new() };
+    let since = now - DAY;
+    let mut out: Vec<TimelineSegment> = Vec::new();
+    let mut open: Option<TimelineSegment> = None;
+    for e in events.iter().filter(|e| e.group == group) {
+        if let Some(mut s) = open.take() {
+            s.end = e.at;
+            out.push(s);
+        }
+        if e.reason != SwitchReason::Stop {
+            let rescued = matches!(e.reason, SwitchReason::Failed | SwitchReason::Slow);
+            open = Some(TimelineSegment { node: e.to.clone(), start: e.at, end: now, rescued });
+        }
+    }
+    out.retain(|s| s.end > since && s.end > s.start);
+    out.extend(open); // 正在用的节点总是列出
+    for s in &mut out {
+        s.start = s.start.max(since);
+    }
+    out
+}
+
+impl Engine {
+    /// 把当前设置交给自动选路线程。
+    pub(super) fn sync_auto(g: &Inner, running: bool) {
+        let s = &g.settings;
+        let profile = g.store.current_id().and_then(|id| Some((id.to_owned(), g.store.load(id).ok()?)));
+        let mut c = lock(&g.auto.cfg);
+        let c = Arc::make_mut(&mut c);
+        c.epoch += 1;
+        (c.on, c.active) = (false, false);
+        let Some((id, p)) = profile else { return };
+        // 非「智能分流」模式下分组不起作用，测速通道也不可用
+        c.multi = Self::multi_route(s, &p);
+        c.on = running && s.smart.enabled && s.mode == ProxyMode::Rule && (s.smart.auto_best || s.smart.failover || c.multi.is_some());
+        c.active = c.on;
+        c.auto_best = s.smart.auto_best;
+        c.failover = s.smart.failover;
+        c.main = custom::main_group(&p).unwrap_or_default();
+        c.port = s.mixed_port;
+        c.test_url = s.test_url.clone();
+        c.speed_url = s.smart.speed_url.clone();
+        c.route = Self::speed_route(s, &p);
+        c.policies = s.smart_groups.get(&id).cloned().unwrap_or_default();
+        c.selections = s.selections.clone();
+        c.servers = servers(&p);
+        c.profile = id;
+        g.auto.touch();
+    }
+
+    /// 内核启动或重载后：隐藏的测速分组指回主分组，恢复自动选中的节点。
+    pub(super) fn after_core_ready(g: &Inner, ctl: &Controller) {
+        Self::reset_speed_group(g, ctl);
+        let id = g.store.current_id().unwrap_or_default();
+        lock(&g.auto.overlay).retain(|group, o| g.settings.smart.enabled && o.profile == id && ctl.select(group, &o.node).is_ok());
+        Self::sync_auto(g, true);
+    }
+
+    /// 设置变化后，把不该再由自动选路决定的分组恢复成用户所选的节点。
+    pub(super) fn settle_auto(g: &Inner) {
+        let s = &g.settings;
+        let ctl = g.running.as_ref().map(|r| r.core.controller());
+        let policies = g.store.current_id().and_then(|id| s.smart_groups.get(id));
+        let mut restored = Vec::new();
+        lock(&g.auto.overlay).retain(|group, o| {
+            let pinned = policies.and_then(|p| p.get(group)).is_some_and(|p| p.pinned);
+            let keep = s.smart.enabled && ((s.smart.auto_best && !pinned) || (s.smart.failover && o.temporary));
+            if !keep {
+                let base = s.selections.get(group).unwrap_or(&o.base).clone();
+                if ctl.is_some_and(|c| c.select(group, &base).is_ok()) {
+                    restored.push((group.clone(), o.node.clone(), base));
+                }
+            }
+            keep
+        });
+        for (group, from, to) in restored {
+            g.auto.record(&group, &from, &to, SwitchReason::Manual);
+        }
+    }
+
+    /// 用户手动选了节点（已生效）。
+    pub(super) fn note_manual_select(g: &Inner, group: &str, from: Option<String>, node: &str) {
+        lock(&g.auto.overlay).remove(group);
+        if let Some(from) = from.filter(|f| f != node) {
+            g.auto.record(group, &from, node, SwitchReason::Manual);
+        }
+    }
+
+    /// 设置一个分组由自动选路管理（可指定国家），或固定在用户所选的节点。
+    pub fn set_group_policy(&self, group: &str, policy: GroupPolicy) -> Result<()> {
+        let mut g = self.lock();
+        let Some(id) = g.store.current_id().map(str::to_owned) else { return Ok(()) };
+        g.auto.invalidate();
+        g.settings.smart_groups.entry(id).or_default().insert(group.to_owned(), policy);
+        Self::save_settings(&g)?;
+        Self::settle_auto(&g);
+        Self::sync_auto(&g, g.running.is_some());
+        Ok(())
+    }
+
+    /// 自动选路的状态变化计数；变了就重新读取 [`Engine::smart_status`] 与分组。
+    pub fn smart_generation(&self) -> u64 {
+        self.lock().auto.generation.load(Ordering::Relaxed)
+    }
+
+    pub fn smart_status(&self) -> SmartStatus {
+        let (auto, groups) = {
+            let g = self.lock();
+            let policies = g.store.current_id().and_then(|id| g.settings.smart_groups.get(id).cloned()).unwrap_or_default();
+            let profile = g.store.current_id().and_then(|id| g.store.load(id).ok());
+            let overlay = lock(&g.auto.overlay);
+            let groups = profile.map(|p| {
+                let names = p.seq("proxy-groups").iter().filter(|v| v["type"].as_str() == Some("select")).filter_map(|v| v["name"].as_str());
+                names
+                    .map(|n| {
+                        let policy = policies.get(n).cloned().unwrap_or_default();
+                        SmartGroup { name: n.into(), pinned: policy.pinned, region: policy.region, temporary: overlay.get(n).is_some_and(|o| o.temporary) }
+                    })
+                    .collect()
+            });
+            (g.auto.clone(), groups.unwrap_or_default())
+        };
+        let log = lock(&auto.log);
+        let now = smart::unix_now();
+        use SwitchReason::{Failed, Faster, Recovered, Region, Slow};
+        SmartStatus {
+            groups,
+            events: log.events.iter().rev().filter(|e| matches!(e.reason, Failed | Slow | Faster | Recovered | Region)).take(50).cloned().collect(),
+            timeline: timeline(&log.events, now),
+            rescued: log.events.iter().filter(|e| e.at > now - DAY && matches!(e.reason, Failed | Slow)).count() as u32,
+            parallel: lock(&auto.parallel).clone(),
+        }
+    }
+
+    /// 清空切换记录与时间线。
+    pub fn clear_smart_log(&self) {
+        let auto = self.lock().auto.clone();
+        let mut log = lock(&auto.log);
+        // 保留主分组当前这一段的起点，时间线从现在重新开始
+        let open = timeline(&log.events, smart::unix_now() + 1).pop().filter(|_| log.events.last().is_some_and(|e| e.reason != SwitchReason::Stop));
+        let group = log.events.iter().rev().find(|e| e.reason == SwitchReason::Start).map(|e| e.group.clone());
+        log.events.clear();
+        if let (Some(s), Some(group)) = (open, group) {
+            log.events.push(SwitchEvent { at: smart::unix_now(), group, from: String::new(), to: s.node, reason: SwitchReason::Start });
+        }
+        auto.save_log(&log);
+        drop(log);
+        auto.touch();
+    }
+
+    pub(super) fn spawn_auto(&self, auto: Arc<Shared>, ctl: Controller, stop: Arc<AtomicBool>) {
+        let w = Worker {
+            ctl,
+            stop,
+            conns: self.conns.clone(),
+            speed: self.smart.clone(),
+            auto,
+            epoch: 0,
+            topo: Topo::default(),
+            topo_at: None,
+            groups: HashMap::new(),
+            known: HashMap::new(),
+            cooldown: HashMap::new(),
+            compares: Budget::new(6, Duration::from_secs(3600)),
+            quiet_until: None,
+            started: false,
+            multi: MultiState::default(),
+        };
+        std::thread::Builder::new().name("caral-auto".into()).spawn(move || w.run()).expect("创建自动选路线程失败");
+    }
+}
+
+/// 订阅里的节点服务器 → 节点名（同一服务器可能有多个节点）。
+fn servers(p: &Profile) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for v in p.seq("proxies") {
+        let port = v["port"].as_u64().map(|n| n.to_string()).or_else(|| v["port"].as_str().map(str::to_owned));
+        if let (Some(name), Some(server), Some(port)) = (v["name"].as_str(), v["server"].as_str(), port) {
+            let host = if server.contains(':') { format!("[{server}]") } else { server.to_owned() };
+            out.entry(format!("{host}:{port}")).or_default().push(name.to_owned());
+        }
+    }
+    out
+}
+
+/// 分组之间的引用关系与各分组当前的节点。
+#[derive(Default)]
+struct Topo {
+    /// 分组 → 真正选中节点的那个手动分组
+    leaf: HashMap<String, String>,
+    /// 手动分组 → 当前节点
+    now: HashMap<String, String>,
+    /// 手动分组 → 其中的节点
+    members: HashMap<String, Vec<String>>,
+}
+
+impl Topo {
+    fn read(all: &Value) -> Self {
+        let mut t = Self::default();
+        for (name, v) in all.as_object().into_iter().flatten().filter(|(n, v)| v["all"].is_array() && !is_internal_group(n) && *n != "GLOBAL") {
+            let mut at = name.as_str();
+            let mut seen = HashSet::new();
+            while seen.insert(at) {
+                let Some(next) = all[at]["now"].as_str() else { break };
+                if smart::is_node(all, next) {
+                    // 由 url-test 等分组自己挑的节点不归我们管
+                    if all[at]["type"] == "Selector" {
+                        t.leaf.insert(name.clone(), at.to_owned());
+                    }
+                    break;
+                }
+                at = next;
+            }
+            if t.leaf.get(name) == Some(name) {
+                t.now.insert(name.clone(), v["now"].as_str().unwrap_or_default().to_owned());
+                let nodes = v["all"].as_array().into_iter().flatten().filter_map(Value::as_str);
+                t.members.insert(name.clone(), nodes.filter(|n| !smart::member_region(all, n).is_empty()).map(str::to_owned).collect());
+            }
+        }
+        t
+    }
+}
+
+/// 切换后逐步断开旧节点上的空闲连接，让应用用新节点重连；正在传输的保留。
+struct Drain {
+    node: String,
+    until: Instant,
+    /// 旧节点已确认不可用：没有数据的连接很快断开
+    dead: bool,
+}
+
+struct GroupState {
+    node: String,
+    /// 最近一次更换节点的时间；None 表示连接以来没换过
+    since: Option<Instant>,
+    used: Option<Instant>,
+    fails: Failures,
+    streaks: Streaks,
+    slow: SlowWatch,
+    next_slow: Instant,
+    next_health: Instant,
+    next_round: Instant,
+    next_confirm: Instant,
+    /// 确认时节点又好了的时间：反复抖动的节点也要换掉
+    flaky: Vec<Instant>,
+    /// 临时切换后，原节点连续检查正常的次数
+    base_ok: u32,
+    screened: bool,
+    switches: Budget,
+    drain: Option<Drain>,
+}
+
+impl GroupState {
+    fn new(node: &str, now: Instant, t: &Timing) -> Self {
+        Self {
+            node: node.to_owned(),
+            since: None,
+            used: None,
+            fails: Failures::default(),
+            streaks: Streaks::default(),
+            slow: SlowWatch::default(),
+            next_slow: now,
+            next_health: now + t.health,
+            next_round: now + t.recheck,
+            next_confirm: now,
+            flaky: Vec::new(),
+            base_ok: 0,
+            screened: false,
+            switches: Budget::new(2, Duration::from_secs(3600)),
+            drain: None,
+        }
+    }
+
+    fn used_within(&self, now: Instant, d: Duration) -> bool {
+        self.used.is_some_and(|t| now.saturating_duration_since(t) <= d)
+    }
+}
+
+/// 多节点并行的状态
+#[derive(Default)]
+struct MultiState {
+    /// 按哪个版本的配置分配的节点
+    epoch: u64,
+    /// 下一次重新挑选节点的时间
+    next: Option<Instant>,
+    used: Option<Instant>,
+    picked: Option<Instant>,
+    /// 有连接失败：至少隔多久（距上次挑选）重新挑选。内核会自己绕开坏节点，这里换一个补上
+    recheck: Option<Duration>,
+}
+
+struct Worker {
+    ctl: Controller,
+    stop: Arc<AtomicBool>,
+    conns: Arc<Mutex<ConnStore>>,
+    speed: Arc<smart::Runtime>,
+    auto: Arc<Shared>,
+    epoch: u64,
+    topo: Topo,
+    topo_at: Option<Instant>,
+    /// 手动分组 → 状态
+    groups: HashMap<String, GroupState>,
+    /// 节点最近一次的延迟；None 表示不通
+    known: HashMap<String, Option<u32>>,
+    cooldown: HashMap<String, Instant>,
+    /// 变慢时的下载对比次数（费流量，限制每小时几次）
+    compares: Budget,
+    quiet_until: Option<Instant>,
+    started: bool,
+    multi: MultiState,
+}
+
+impl Worker {
+    fn run(mut self) {
+        let mut alive = Instant::now();
+        while !self.stop.load(Ordering::Relaxed) {
+            let t = *lock(&self.auto.timing);
+            let wall = SystemTime::now();
+            std::thread::sleep(t.tick);
+            // 睡眠唤醒、切换网络后的头几秒连接普遍失败，不是节点的问题
+            if wall.elapsed().is_ok_and(|e| e > t.tick + Duration::from_secs(5)) {
+                self.quiet_until = Some(Instant::now() + Duration::from_secs(15));
+            }
+            let cfg = lock(&self.auto.cfg).clone();
+            let now = Instant::now();
+            if !cfg.on {
+                if std::mem::take(&mut self.started) {
+                    self.auto.close_timeline();
+                }
+                self.groups.clear();
+                self.epoch = 0;
+                self.step_multi(&cfg, &[], &t); // 清掉界面上的节点
+                continue;
+            }
+            if cfg.epoch != self.epoch || self.topo_at.is_none_or(|at| now.saturating_duration_since(at) > Duration::from_secs(60)) {
+                self.refresh(&cfg, now, &t);
+            }
+            if now.saturating_duration_since(alive) > Duration::from_secs(60) {
+                alive = now;
+                let mut log = lock(&self.auto.log);
+                log.alive = smart::unix_now();
+                self.auto.save_log(&log);
+            }
+            let (fails, live) = {
+                let mut c = lock(&self.conns);
+                (c.take_dial_fails(), c.live_use())
+            };
+            if !cfg.active {
+                continue;
+            }
+            if self.quiet_until.is_some_and(|q| now < q) {
+                continue;
+            }
+            for f in fails {
+                if cfg.multi.as_ref().is_some_and(|m| m.group == f.group) {
+                    // 明确连不上节点时快一些；其他失败也可能是网站的问题
+                    let wait = Duration::from_secs(if f.server.is_some() { 10 } else { 30 });
+                    self.multi.recheck = Some(self.multi.recheck.map_or(wait, |w| w.min(wait)));
+                    continue;
+                }
+                let Some(leaf) = self.topo.leaf.get(&f.group) else { continue };
+                let Some(g) = self.groups.get_mut(leaf) else { continue };
+                // 报错的是换掉之前的节点：不算到现在的节点头上
+                let stale = f.server.as_ref().and_then(|s| cfg.servers.get(s)).is_some_and(|n| !n.contains(&g.node));
+                if !stale {
+                    g.fails.push(f.at, f.server.is_some(), &f.host);
+                }
+            }
+            let names: Vec<String> = self.groups.keys().cloned().collect();
+            for name in names {
+                if self.stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                self.step(&cfg, &name, &live, &t);
+            }
+            self.step_multi(&cfg, &live, &t);
+        }
+    }
+
+    /// 重新读取分组关系与当前节点。
+    fn refresh(&mut self, cfg: &Cfg, now: Instant, t: &Timing) {
+        let Ok(all) = self.ctl.proxies() else { return };
+        self.topo = Topo::read(&all["proxies"]);
+        self.topo_at = Some(now);
+        self.epoch = cfg.epoch;
+        self.groups.retain(|g, _| self.topo.now.contains_key(g));
+        for (g, node) in &self.topo.now {
+            let known = self.groups.get(g).map(|s| s.node != *node);
+            if known != Some(false) {
+                let mut s = GroupState::new(node, now, t);
+                s.since = known.map(|_| now); // 用户刚换的节点先用一阵再说
+                self.groups.insert(g.clone(), s);
+            }
+        }
+        if !self.started
+            && let Some(leaf) = self.topo.leaf.get(&cfg.main)
+        {
+            self.started = true;
+            self.auto.record(leaf, "", &self.topo.now[leaf], SwitchReason::Start);
+        }
+    }
+
+    fn step(&mut self, cfg: &Cfg, name: &str, live: &[LiveUse], t: &Timing) {
+        let now = Instant::now();
+        let policy = cfg.policies.get(name).cloned().unwrap_or_default();
+        let auto = cfg.auto_best && !policy.pinned;
+        let node = self.groups[name].node.clone();
+        let overlay = lock(&self.auto.overlay).get(name).cloned();
+        let base = overlay.as_ref().map_or_else(|| cfg.selections.get(name).unwrap_or(&node).clone(), |o| o.base.clone());
+        let scope = self.scope(name, &base, if auto { &policy.region } else { "" });
+
+        let on_node = |c: &&LiveUse, n: &str| c.chain.iter().any(|x| x == name) && c.chain.last().is_some_and(|x| x == n);
+        let mine: Vec<&LiveUse> = live.iter().filter(|c| on_node(c, &node)).collect();
+        let g = self.groups.get_mut(name).expect("状态已建立");
+        if mine.iter().any(|c| c.idle < Duration::from_secs(5)) {
+            g.used = Some(now);
+        }
+        if let Some(d) = &g.drain {
+            let (until, idle) = (d.until, Duration::from_secs(if d.dead { 3 } else { 10 }));
+            // SSH 等空闲很久也不该断；节点已经不通时断开反而更快恢复
+            let old = live.iter().filter(|c| on_node(c, &d.node) && c.idle >= idle && (d.dead || c.port != "22")).take(8);
+            for c in old {
+                let _ = self.ctl.close_connection(&c.id);
+            }
+            if now >= until {
+                g.drain = None;
+            }
+        }
+
+        if !cfg.auto_best && !cfg.failover {
+            return;
+        }
+        // 用户指定了国家，而现在的节点不在其中：立即换过去
+        if auto && !policy.region.is_empty() && !scope.is_empty() && !scope.contains(&node) {
+            self.screen(cfg, name, &scope);
+            if let Some(to) = self.best(&scope, &node) {
+                self.switch(cfg, name, &node, &to, SwitchReason::Region, false);
+            }
+            return;
+        }
+        let used = self.groups[name].used_within(now, Duration::from_secs(90));
+        if scope.len() < 2 || (!used && !self.groups.get_mut(name).unwrap().fails.suspicious(now)) {
+            return;
+        }
+        // 第一次用到时摸一遍底，之后出故障才有现成的备用节点
+        if !self.groups[name].screened {
+            self.screen(cfg, name, &scope);
+            return;
+        }
+
+        if cfg.failover {
+            let g = self.groups.get_mut(name).unwrap();
+            // 发出请求后一直没有回应。涉及多个网站才算，只有一个时是对方的问题
+            let silent: HashSet<&str> =
+                mine.iter().filter(|c| c.upload > 0 && c.download == 0 && (5..30).contains(&c.age.as_secs())).map(|c| c.host.as_str()).collect();
+            let stalled = silent.len() >= 3
+                && !mine.iter().any(|c| c.download > 0 && c.idle < Duration::from_secs(5));
+            // 节点正在正常传数据：满载时测延迟超时、个别网站打不开都很正常，只有明确连不上节点服务器才算数
+            let busy = mine.iter().any(|c| c.down_speed > 50_000 && c.idle < Duration::from_secs(3));
+            let mut doubt = if busy { g.fails.node_down(now) } else { g.fails.suspicious(now) || stalled };
+            if now >= g.next_health {
+                g.next_health = now + t.health;
+                let d = self.delay(cfg, std::slice::from_ref(&node), 3000).pop().and_then(|(_, d)| d);
+                self.known.insert(node.clone(), d);
+                doubt |= d.is_none() && !busy;
+                // 固定的节点临时换下来后，连续正常一段时间再换回去
+                if let Some(o) = overlay.as_ref().filter(|o| o.temporary && !auto) {
+                    let ok = self.delay(cfg, std::slice::from_ref(&o.base), 3000).pop().is_some_and(|(_, d)| d.is_some());
+                    let g = self.groups.get_mut(name).unwrap();
+                    g.base_ok = if ok { g.base_ok + 1 } else { 0 };
+                    if g.base_ok >= 5 {
+                        self.switch(cfg, name, &node, &o.base, SwitchReason::Recovered, false);
+                        return;
+                    }
+                }
+            }
+            if doubt && now >= self.groups[name].next_confirm && self.confirm(cfg, name, &node, &scope, !auto) {
+                return;
+            }
+        }
+        if !auto {
+            return;
+        }
+
+        // 用着用着变慢
+        let g = self.groups.get_mut(name).unwrap();
+        if now >= g.next_slow {
+            g.next_slow = now + Duration::from_secs(1);
+            let speed = mine.iter().map(|c| c.down_speed).sum();
+            let downloading = mine.iter().any(|c| c.download >= 2 * 1024 * 1024 && c.idle < Duration::from_secs(5));
+            if g.slow.tick(now, speed, downloading) && self.compare(cfg, name, &node, &scope) {
+                return;
+            }
+        }
+
+        // 定期择优
+        // 正在大量下载时先不比：当前节点被占用，测出来偏慢
+        let loaded = mine.iter().map(|c| c.down_speed).sum::<u64>() > 1_000_000;
+        let g = self.groups.get_mut(name).unwrap();
+        if !loaded && now >= g.next_round && g.since.is_none_or(|s| now.saturating_duration_since(s) >= t.dwell) {
+            self.round(cfg, name, &node, &scope, t);
+        }
+    }
+
+    /// 多节点并行：从主分组可用的范围里挑最快的几个节点，分给各个槽位。
+    /// 首次、使用中每 10 分钟、以及有节点连不上时重新挑选。已有的连接不受影响。
+    fn step_multi(&mut self, cfg: &Cfg, live: &[LiveUse], t: &Timing) {
+        let Some(m) = cfg.multi.as_ref().filter(|_| cfg.on) else {
+            if !std::mem::take(&mut *lock(&self.auto.parallel)).is_empty() {
+                self.auto.touch();
+            }
+            self.multi = MultiState::default();
+            return;
+        };
+        let now = Instant::now();
+        if live.iter().any(|c| c.idle < Duration::from_secs(5) && c.chain.contains(&m.group)) {
+            self.multi.used = Some(now);
+        }
+        let used = self.multi.used.is_some_and(|u| now.saturating_duration_since(u) < Duration::from_secs(90));
+        let due = self.multi.next.is_none_or(|n| now >= n) && used;
+        let broken = self.multi.recheck.is_some_and(|w| self.multi.picked.is_none_or(|p| now.saturating_duration_since(p) > w));
+        if self.multi.epoch == cfg.epoch && !due && !broken {
+            return;
+        }
+        let Some(leaf) = self.topo.leaf.get(&cfg.main).cloned() else { return };
+        let node = self.topo.now[&leaf].clone();
+        self.multi.epoch = cfg.epoch;
+        self.multi.next = Some(now + t.round);
+        self.multi.picked = Some(now);
+        self.multi.recheck = None;
+
+        let policy = cfg.policies.get(&leaf).cloned().unwrap_or_default();
+        let base = lock(&self.auto.overlay).get(&leaf).map_or_else(|| cfg.selections.get(&leaf).unwrap_or(&node).clone(), |o| o.base.clone());
+        let region = if cfg.auto_best && !policy.pinned { policy.region.as_str() } else { "" };
+        let scope = self.scope(&leaf, &base, region);
+        let mut nodes = vec![node.clone()];
+        nodes.extend(self.backups(&scope, &node).into_iter().take(9));
+        let results = self.delay(cfg, &nodes, 3000);
+        self.known.extend(results.iter().cloned());
+        let mut alive: Vec<(String, u32)> = results.into_iter().filter_map(|(n, d)| Some((n, d?))).collect();
+        alive.sort_by_key(|(_, d)| *d);
+        let Some(limit) = alive.first().map(|(_, d)| d * 2 + 100) else { return }; // 全部不通：多半是断网，保持原样
+        // 慢很多的节点会拖累分到它的那几个连接，宁可少用一个
+        let picked: Vec<String> = alive.into_iter().filter(|(_, d)| *d <= limit).take(3).map(|(n, _)| n).collect();
+        let current = lock(&self.auto.cfg);
+        if current.epoch != cfg.epoch {
+            self.multi.epoch = 0; // 配置刚变，下一轮按新配置再来
+            return;
+        }
+        for i in 0..MULTI_SLOTS {
+            let _ = self.ctl.select(&m.slot(i), &picked[i % picked.len()]);
+        }
+        drop(current);
+        *lock(&self.auto.parallel) = picked;
+        self.auto.touch();
+    }
+
+    /// 可以换过去的节点（含当前节点）。看不出地区的节点可能在任何国家，除非用户明确选了「全部」，否则不自动切换。
+    fn scope(&self, group: &str, base: &str, want: &str) -> Vec<String> {
+        let want = match want {
+            "*" => None,
+            "" => match region::region_of(base) {
+                Some(r) => Some(r),
+                None => return Vec::new(),
+            },
+            r => Some(r.to_owned()),
+        };
+        let nodes = self.topo.members.get(group).into_iter().flatten();
+        nodes.filter(|n| want.as_ref().is_none_or(|w| region::region_code(n) == *w)).cloned().collect()
+    }
+
+    fn cooling(&self, node: &str) -> bool {
+        self.cooldown.get(node).is_some_and(|until| Instant::now() < *until)
+    }
+
+    /// 备用节点：已知可用的按延迟从低到高，其余在后。
+    fn backups(&self, scope: &[String], node: &str) -> Vec<String> {
+        let mut v: Vec<&String> = scope.iter().filter(|n| *n != node && !self.cooling(n)).collect();
+        v.sort_by_key(|n| match self.known.get(*n) {
+            Some(Some(d)) => (0, *d),
+            None => (1, 0),
+            Some(None) => (2, 0),
+        });
+        v.into_iter().cloned().collect()
+    }
+
+    fn best(&self, scope: &[String], node: &str) -> Option<String> {
+        self.backups(scope, node).into_iter().find(|n| matches!(self.known.get(n), Some(Some(_))))
+    }
+
+    /// 测延迟（限制并发），断开连接时提前结束。
+    fn delay(&self, cfg: &Cfg, nodes: &[String], timeout_ms: u32) -> Vec<(String, Option<u32>)> {
+        let next = AtomicUsize::new(0);
+        let out = Mutex::new(Vec::with_capacity(nodes.len()));
+        std::thread::scope(|s| {
+            for _ in 0..nodes.len().min(8) {
+                s.spawn(|| {
+                    while let Some(n) = nodes.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        if self.stop.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        let d = self.ctl.proxy_delay(n, &cfg.test_url, timeout_ms).ok().flatten().filter(|d| *d > 0);
+                        lock(&out).push((n.clone(), d));
+                    }
+                });
+            }
+        });
+        out.into_inner().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn screen(&mut self, cfg: &Cfg, name: &str, scope: &[String]) {
+        self.known.extend(self.delay(cfg, scope, 3000));
+        if let Some(g) = self.groups.get_mut(name) {
+            g.screened = true;
+        }
+    }
+
+    /// 怀疑节点故障：同时测当前节点与几个备用节点，据此决定。返回是否切换了。
+    fn confirm(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String], temporary: bool) -> bool {
+        let mut nodes = vec![node.to_owned()];
+        nodes.extend(self.backups(scope, node).into_iter().take(3));
+        let results = self.delay(cfg, &nodes, CONFIRM_TIMEOUT_MS);
+        self.known.extend(results.iter().cloned());
+        let current = results.iter().find(|(n, _)| n == node).and_then(|(_, d)| *d);
+        let backups: Vec<_> = results.into_iter().filter(|(n, _)| n != node).collect();
+        let now = Instant::now();
+        let g = self.groups.get_mut(name).unwrap();
+        g.next_confirm = now + Duration::from_secs(3);
+        let down = g.fails.node_down(now);
+        g.fails.clear();
+        let mut verdict = judge(current, &backups);
+        // 没有明确连不上节点的证据时，可能只是网络卡了几秒：再测一次
+        if matches!(verdict, Verdict::Switch(_)) && !down {
+            let again = self.delay(cfg, std::slice::from_ref(&nodes[0]), 3000).pop().and_then(|(_, d)| d);
+            if again.is_some() {
+                self.known.insert(node.to_owned(), again);
+                verdict = Verdict::Fine;
+            }
+        }
+        let g = self.groups.get_mut(name).unwrap();
+        if verdict == Verdict::Fine && down {
+            // 一分钟内第三次「又好了」：节点反复抖动，也换掉
+            g.flaky.retain(|t| now.saturating_duration_since(*t) < Duration::from_secs(60));
+            g.flaky.push(now);
+            if g.flaky.len() >= 3 {
+                verdict = judge(None, &backups);
+            }
+        }
+        match verdict {
+            Verdict::Switch(to) => {
+                self.cooldown.insert(node.to_owned(), now + COOLDOWN);
+                self.switch(cfg, name, node, &to, SwitchReason::Failed, temporary)
+            }
+            Verdict::Fine | Verdict::Offline => false,
+        }
+    }
+
+    /// 经各节点依次下载一小段，返回速度；`enough` 对第一个节点的结果返回 true 时不再测后面的，省流量。
+    /// 次数用完、或用户正在手动测速时返回 None。
+    fn sample(&mut self, cfg: &Cfg, nodes: [&str; 2], enough: impl Fn(u64) -> bool) -> Option<(u64, u64)> {
+        let now = Instant::now();
+        if !self.compares.available(now) {
+            return None;
+        }
+        let src = SpeedSource::open(&self.speed, &self.ctl, cfg.route.as_ref()?, cfg.port, &cfg.speed_url).ok()?;
+        self.compares.spend(now);
+        let first = src.sample(nodes[0], &self.stop).unwrap_or(0);
+        let second = if enough(first) { 0 } else { src.sample(nodes[1], &self.stop).unwrap_or(0) };
+        Some((first, second))
+    }
+
+    /// 怀疑变慢：各下载一小段，备用节点明显更快才换。返回是否切换了。
+    fn compare(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String]) -> bool {
+        let slow = &self.groups[name].slow;
+        // 当前节点上还有下载在进行，它占用的也是这个节点的能力
+        let (using, peak) = (slow.recent(), slow.peak());
+        // 节点其实还有余力：是对方网站慢
+        let fine = |sampled: u64| using + sampled >= peak * 3 / 5;
+        let result = self.best(scope, node).and_then(|b| Some((self.sample(cfg, [node, &b], fine)?, b)));
+        let now = Instant::now();
+        let better = match &result {
+            None => {
+                crate::applog::log("自动选路：怀疑节点变慢，但没有可用的备用节点，或本小时的对比次数已用完");
+                false
+            }
+            Some(((sampled, _), _)) if fine(*sampled) => {
+                crate::applog::log(format!("自动选路：下载变慢，但节点仍有余力（{} KB/s），不切换", (using + sampled) / 1024));
+                false
+            }
+            Some(((sampled, other), _)) => {
+                let better = *other >= (using + sampled) * 3 / 2;
+                crate::applog::log(format!("自动选路：节点变慢，对比 {} / {} KB/s{}", (using + sampled) / 1024, other / 1024, if better { "" } else { "，不切换" }));
+                better
+            }
+        };
+        let Some((_, backup)) = result.filter(|_| better) else {
+            self.groups.get_mut(name).unwrap().slow.postpone(now);
+            return false;
+        };
+        self.cooldown.insert(node.to_owned(), now + COOLDOWN);
+        self.switch(cfg, name, node, &backup, SwitchReason::Slow, false)
+    }
+
+    fn round(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String], t: &Timing) {
+        let mut nodes = vec![node.to_owned()];
+        nodes.extend(self.backups(scope, node).into_iter().take(8));
+        let results = self.delay(cfg, &nodes, 3000);
+        self.known.extend(results.iter().cloned());
+        let now = Instant::now();
+        let current = results.iter().find(|(n, _)| n == node).and_then(|(_, d)| *d);
+        let speeds = self.speed.recent_speeds(&cfg.profile);
+        let others: Vec<(String, u32)> = results.iter().filter(|(n, _)| n != node && speed_allows(&speeds, node, n)).filter_map(|(n, d)| Some((n.clone(), (*d)?))).collect();
+        let g = self.groups.get_mut(name).unwrap();
+        // 当前节点这轮没测通：交给故障检查处理
+        let pick = current.and_then(|c| g.streaks.round(c, &others));
+        g.next_round = now + if g.streaks.pending() { t.recheck } else { t.round };
+        if let Some(to) = pick
+            && g.switches.available(now)
+            && let Some((current, other)) = self.sample(cfg, [node, &to], |_| false)
+        {
+            // 延迟低不代表下载快：确认不会更慢再换
+            if other == 0 || other < current * 9 / 10 {
+                self.cooldown.insert(to, now + COOLDOWN * 3);
+                return;
+            }
+            self.groups.get_mut(name).unwrap().switches.spend(now);
+            self.switch(cfg, name, node, &to, SwitchReason::Faster, false);
+        }
+    }
+
+    fn switch(&mut self, cfg: &Cfg, name: &str, from: &str, to: &str, reason: SwitchReason, temporary: bool) -> bool {
+        let s = Switch { group: name.into(), from: from.into(), to: to.into(), reason, temporary };
+        if !self.auto.commit(&self.ctl, cfg, &s) {
+            return false;
+        }
+        let now = Instant::now();
+        self.topo.now.insert(name.into(), to.into());
+        let t = *lock(&self.auto.timing);
+        let old = self.groups.remove(name);
+        let mut g = GroupState::new(to, now, &t);
+        g.since = Some(now);
+        g.next_round = now + t.round;
+        g.used = Some(now);
+        g.screened = true;
+        if let Some(old) = old {
+            g.switches = old.switches;
+        }
+        // 只是找到更快的节点时旧节点仍然好用，让连接自然结束
+        if matches!(reason, SwitchReason::Failed | SwitchReason::Slow) {
+            g.drain = Some(Drain { node: from.into(), until: now + DRAIN, dead: reason == SwitchReason::Failed });
+        }
+        self.groups.insert(name.into(), g);
+        true
+    }
+}
+
+#[cfg(test)]
+#[path = "engine_auto_tests.rs"]
+mod tests;

@@ -98,6 +98,25 @@ final class AppModel {
     var testing = false
     /// 正在单独测速的节点名
     var testingNodes: Set<String> = []
+
+    /// 智能选路
+    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, parallel: false, parallelSites: [], speedUrl: "")
+    var smartStatus = SmartStatusInfo(groups: [], events: [], timeline: [], rescued: 0, parallel: [])
+    private var smartGeneration: UInt64?
+    var savingSmart = false
+    /// 节点页当前显示的标签
+    var nodesPane = NodesPane.list
+    var findingFastest = false
+    /// 节点列表只显示这个地区（* = 全部）
+    var listRegion = "*"
+    /// 找最快节点的比较范围（空 = 当前节点所在地区，* = 全部）
+    var smartRegion = ""
+    var speedProgress: SpeedProgressInfo?
+    /// 当前订阅的测速历史，最新的在前
+    var speedReports: [SpeedReportInfo] = []
+
+    enum NodesPane: Hashable { case list, smart }
+
     var rules: [RuleItem] = []
     var ruleProviders: [RuleProviderInfo] = []
     var loadingRules = false
@@ -223,6 +242,7 @@ final class AppModel {
                     model.busy = false
                     model.testing = false
                     model.testingNodes = []
+                    model.savingSmart = false
                     model.loadingRules = false
                     model.savingCustomRules = false
                     model.probing = false
@@ -252,7 +272,7 @@ final class AppModel {
         let wantConnections = tab == .connections
         // 局域网同步开着，或在设置页时，跟进同步状态（其他设备的改动会在这里被发现）
         let wantLan = lanInfo?.enabled == true || tab == .settings
-        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil) }) { s, t, c, lan in
+        perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil, $0.smartGeneration()) }) { s, t, c, lan, generation in
             let wasConnected = self.connected
             self.status = s
             self.traffic = t
@@ -261,6 +281,12 @@ final class AppModel {
             self.history.removeFirst()
             self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down), time: Date()))
             if wasConnected != s.connected { self.refreshGroups() }
+            // 后台自动切换了节点：更新分组与切换记录
+            if self.smartGeneration != generation {
+                self.smartGeneration = generation
+                self.refreshGroups()
+                self.refreshSmartStatus()
+            }
             if let c { self.connections = c }
             if let lan { self.applyLan(lan) }
         }
@@ -273,8 +299,10 @@ final class AppModel {
             self.settings = st
             self.vergeCount = v
             self.helperState = h
+            self.refreshLaunchAtLogin()
             self.refreshGroups()
             self.loadAiConfig()
+            self.loadSmart()
             then()
         }
     }
@@ -393,6 +421,99 @@ final class AppModel {
             self.applyGroups(groups)
             self.testingNodes.remove(name)
         }
+    }
+
+    // MARK: - 智能选路
+
+    func loadSmart() {
+        perform({ ($0.smartSettings(), $0.speedReports()) }) { s, r in
+            self.smart = s
+            self.speedReports = r
+        }
+    }
+
+    func refreshSmartStatus() {
+        perform({ $0.smartStatus() }) { self.smartStatus = $0 }
+    }
+
+    /// 自动优选是否生效（总开关与功能开关都开着）
+    var autoBest: Bool { smart.enabled && smart.autoBest }
+
+    /// 分组的自动选路状态；分组引用了别的分组时看真正选节点的那个。
+    func smartGroup(_ g: ProxyGroup?) -> SmartGroupInfo? {
+        guard let leaf = leafGroup(g) else { return nil }
+        return smartStatus.groups.first { $0.name == leaf.name }
+    }
+
+    func setGroupPolicy(_ group: String, pinned: Bool, region: String) {
+        perform({ e in
+            try e.setGroupPolicy(group: group, pinned: pinned, region: region)
+            return (e.smartStatus(), try e.groups())
+        }) { s, g in
+            self.smartStatus = s
+            self.applyGroups(g)
+        }
+    }
+
+    /// 采用测速结果：不算固定节点，之后仍可自动切换。
+    func useFastest(group: String, node: String) {
+        perform({ e in try e.selectKeepAuto(group: group, node: node) }) { _ in self.refreshGroups() }
+    }
+
+    func clearSmartLog() {
+        perform({ e in e.clearSmartLog(); return e.smartStatus() }) { self.smartStatus = $0 }
+    }
+
+    /// 修改智能选路设置。开关会让内核热重载配置，不主动断开连接；失败时核心会恢复原设置。
+    func saveSmart(_ change: (inout SmartSettingsInfo) -> Void) {
+        guard !savingSmart else { return }
+        var new = smart
+        change(&new)
+        guard new != smart else { return }
+        savingSmart = true
+        perform({ try $0.setSmartSettings(settings: new) }) { s in
+            self.smart = s
+            self.savingSmart = false
+            self.refreshGroups()
+        }
+    }
+
+    /// 分组选中的可能是另一个分组：沿引用找到真正放节点的分组。
+    func leafGroup(_ g: ProxyGroup?) -> ProxyGroup? {
+        guard var at = g else { return nil }
+        var seen: Set<String> = []
+        while seen.insert(at.name).inserted, let next = groups.first(where: { $0.name == at.now }) { at = next }
+        return at
+    }
+
+    /// 找最快节点：先测延迟再实测下载，期间每 0.3 秒刷新一次进度。
+    func findFastest(group: String, region: String) {
+        guard let engine, !findingFastest else { return }
+        findingFastest = true
+        speedProgress = nil
+        Task {
+            let work = Task.detached { try engine.findFastest(group: group, region: region) }
+            let poll = Task {
+                while !Task.isCancelled {
+                    self.speedProgress = await Task.detached { engine.speedProgress() }.value
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
+            do {
+                _ = try await work.value
+                self.speedReports = await Task.detached { engine.speedReports() }.value
+                self.refreshGroups()
+            } catch {
+                if error.coreError?.code != "cancelled" { self.message = self.describe(error) }
+            }
+            poll.cancel()
+            self.findingFastest = false
+            self.speedProgress = nil
+        }
+    }
+
+    func cancelFindFastest() {
+        perform({ $0.cancelSpeedTest() })
     }
 
     // MARK: - 规则
@@ -947,6 +1068,7 @@ final class AppModel {
             self.status = s
             self.selectedGroup = nil
             self.refreshGroups()
+            self.loadSmart()
         }
     }
 
@@ -980,15 +1102,25 @@ final class AppModel {
         }
     }
 
+    /// 开机启动状态的缓存。界面每秒都会重绘，直接读 SMAppService 会让系统服务被频繁查询，
+    /// 所以只在启动、刷新全部数据和用户切换时读取。
+    private var launchAtLoginState = SMAppService.mainApp.status == .enabled
+
     var launchAtLogin: Bool {
-        get { SMAppService.mainApp.status == .enabled }
+        get { launchAtLoginState }
         set {
             do {
                 if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } catch {
                 message = L("settings.launch_failed", error.localizedDescription)
             }
+            refreshLaunchAtLogin()
         }
+    }
+
+    /// 重新读取开机启动状态（用户可能在系统设置里改过）。
+    func refreshLaunchAtLogin() {
+        launchAtLoginState = SMAppService.mainApp.status == .enabled
     }
 
     func copyTerminalCommand() {

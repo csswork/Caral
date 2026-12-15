@@ -169,6 +169,7 @@
                         <StackPanel x:Name="NodeBadges" Orientation="Horizontal" Spacing="6">
                             <c:Badge x:Name="NodeDelayBadge" />
                             <c:Badge x:Name="NodeGroupBadge" MaxWidth="220" />
+                            <c:Badge x:Name="NodeSmartBadge" Visibility="Collapsed" />
                         </StackPanel>
                         <TextBlock x:Name="NodeHint" Style="{StaticResource CaralFootnote}" />
                         <StackPanel Orientation="Horizontal" Spacing="6">

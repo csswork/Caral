@@ -246,6 +246,8 @@ pub fn start(bin: &Path, paths: &Paths, secret: String, inherit_fd: Option<i32>)
     }
     #[cfg(not(unix))]
     let _ = inherit_fd;
+    // 保留上一次的内核日志（core.log.1），内核异常退出后重连也不会把现场覆盖掉
+    let _ = std::fs::rename(paths.core_log(), paths.core_log().with_extension("log.1"));
     let log = std::fs::File::create(paths.core_log())?;
     let child = command(bin)
         .arg("-d")
@@ -292,7 +294,17 @@ pub fn start(bin: &Path, paths: &Paths, secret: String, inherit_fd: Option<i32>)
 
 impl CoreProcess {
     pub fn is_alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+        match self.child.try_wait() {
+            Ok(None) => true,
+            Ok(Some(status)) => {
+                crate::applog::log(format!("内核进程已退出：{status}"));
+                false
+            }
+            Err(e) => {
+                crate::applog::log(format!("无法查询内核进程状态：{e}"));
+                false
+            }
+        }
     }
 }
 

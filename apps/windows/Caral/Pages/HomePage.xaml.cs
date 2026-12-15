@@ -207,6 +207,7 @@ public sealed partial class HomePage : CaralPage
             NodeDelayBadge.Foreground = Ui.QualityBrush(q);
             NodeDelayBadge.Background = Ui.QualitySoft(q);
             NodeGroupBadge.Text = group.Name;
+            NodesPage.SetSmartTag(NodeSmartBadge, Model, group);
         }
         NodeHint.Text = group is null ? L.T(on ? "nodes.no_group" : "nodes.connect_to_test") : "";
         NodeHint.Visibility = Ui.Show(group is null);

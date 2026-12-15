@@ -155,6 +155,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         LoadingRules = false;
         Probing = false;
         UpdatingId = null;
+        SavingSmart = false;
         _lanBusy.Clear();
     }
 
@@ -220,11 +221,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         {
             var wantConnections = Tab == Tab.Connections;
             var wantLan = LanInfo?.Enabled == true || Tab == Tab.Settings;
-            var (s, t, c, lan) = await Task.Run(() => (
+            var (s, t, c, lan, generation) = await Task.Run(() => (
                 engine.Status(),
                 engine.Traffic(),
                 wantConnections ? engine.Connections() : null,
-                wantLan ? engine.LanInfo() : null));
+                wantLan ? engine.LanInfo() : null,
+                engine.SmartGeneration()));
             var was = Connected;
             Status = s;
             Traffic = t;
@@ -236,6 +238,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                 Busy = false;
                 await RefreshGroups();
             }
+            NoteSmartGeneration(generation);
             if (c is not null) Connections = c;
             if (lan is not null) ApplyLan(lan);
         }
@@ -255,6 +258,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         {
             (Status, Profiles, Settings, VergeCount) = r;
             _ = RefreshGroups();
+            _ = LoadSmart();
         });
 
     public Task RefreshGroups()
@@ -347,7 +351,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public IReadOnlyList<NodeRow> NodeRows => CurrentGroup is not { } g
         ? []
-        : g.Nodes.Select(n => new NodeRow(
+        : g.Nodes.Where(n => EffectiveListRegion is var r && (r == "*" || n.Region == r)).Select(n => new NodeRow(
             n.Name,
             NodeFlag.DisplayName(n.Name),
             NodeFlag.Flag(n.Name) ?? "",
@@ -452,6 +456,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     {
         (Status, Profiles) = r;
         _ = RefreshGroups();
+        _ = LoadSmart();
     });
 
     public Task RenameSubscription(string id, string name) =>

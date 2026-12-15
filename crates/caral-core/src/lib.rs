@@ -2,6 +2,8 @@
 //! 界面层（SwiftUI / WinUI）只通过 [`engine::Engine`] 使用这里的能力。
 
 pub mod ai;
+mod applog;
+mod autoselect;
 pub mod connections;
 mod controller;
 pub mod engine;
@@ -13,6 +15,7 @@ mod legacy;
 mod mihomo;
 pub mod paths;
 pub mod platform;
+mod region;
 mod secrets;
 pub mod store;
 pub mod sync;
@@ -23,7 +26,7 @@ mod winpipe;
 
 pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
 pub use connections::{Conn, ConnState};
-pub use engine::{BypassInfo, HostsState, check_bypass, IpInfo, LanDevice, LanInfo, lan_addresses, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, Status, Take, Traffic};
+pub use engine::{BypassInfo, HostsState, check_bypass, IpInfo, LanDevice, LanInfo, lan_addresses, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, GroupPolicy, SmartGroup, SmartSettings, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment, SpeedNode, SpeedProgress, SpeedReport, SpeedStage, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use platform::PlatformFeatures;
 pub use secrets::SecretBackend;

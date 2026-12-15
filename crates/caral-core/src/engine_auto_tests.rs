@@ -1,0 +1,312 @@
+//! 用真实内核与可控的假节点验证自动切换。时间参数调短，判断规则不变。
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+use super::super::smart::SmartSettings;
+use super::super::smart::tests::{FakeNode, fake};
+use super::super::Take;
+use super::*;
+use crate::store::Incoming;
+
+struct Rig {
+    e: Arc<Engine>,
+    nodes: Vec<Arc<FakeNode>>,
+    port: u16,
+    stop: Arc<AtomicBool>,
+    _dir: tempfile::TempDir,
+}
+
+const NAMES: [&str; 4] = ["香港 01", "香港 02", "香港 03", "日本 01"];
+
+impl Rig {
+    /// 4 个节点（3 个香港、1 个日本），外层分组引用主分组。没有内核时返回 None。
+    fn new(port: u16, smart: SmartSettings, timing: Timing) -> Option<Self> {
+        if crate::mihomo::find(None).is_none() {
+            eprintln!("缺少 vendor/mihomo，跳过");
+            return None;
+        }
+        let nodes: Vec<_> = NAMES.iter().map(|_| fake(4_000_000)).collect();
+        let proxies: String = NAMES.iter().zip(&nodes).map(|(n, f)| format!("  - {{name: {n}, type: socks5, server: 127.0.0.1, port: {}}}\n", f.port)).collect();
+        let sub = format!("proxies:\n{proxies}proxy-groups:\n  - {{name: 主, type: select, proxies: [{}]}}\n  - {{name: 漏网, type: select, proxies: [主, DIRECT]}}\nrules: ['MATCH,漏网']\n", NAMES.join(", "));
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap());
+        e.update_settings(port, false, Take::PortOnly, false).unwrap();
+        {
+            let mut g = e.lock();
+            let m = g.store.add(sub.as_bytes(), Incoming { name: "t".into(), ..Default::default() }).unwrap();
+            g.store.set_current(&m.id).unwrap();
+            g.settings.test_url = "http://delay.test/".into();
+            g.settings.smart = SmartSettings { enabled: true, speed_url: "http://speed.test/f".into(), ..smart };
+            *lock(&g.auto.timing) = timing;
+        }
+        e.connect().unwrap();
+        // 控制接口先于代理端口就绪
+        while TcpStream::connect(("127.0.0.1", port)).is_err() {
+            std::thread::sleep(ms(50));
+        }
+        Some(Self { e, nodes, port, stop: Arc::default(), _dir: dir })
+    }
+
+    fn now(&self) -> String {
+        self.e.groups().unwrap()[0].now.clone()
+    }
+
+    fn open(port: u16, host: &str) -> std::io::Result<TcpStream> {
+        let mut s = TcpStream::connect(("127.0.0.1", port))?;
+        s.set_read_timeout(Some(Duration::from_secs(8)))?;
+        write!(s, "CONNECT {host}:80 HTTP/1.1\r\nHost: {host}:80\r\n\r\n")?;
+        let mut b = [0; 256];
+        let _ = s.read(&mut b)?;
+        write!(s, "GET / HTTP/1.1\r\nHost: {host}\r\n\r\n")?;
+        Ok(s)
+    }
+
+    /// 能否打开一个网页（收到响应）。
+    fn fetch(port: u16, host: &str) -> bool {
+        let mut b = [0; 64];
+        Self::open(port, host).and_then(|mut s| s.read(&mut b)).is_ok_and(|n| b[..n].starts_with(b"HTTP/1.1 200"))
+    }
+
+    /// 后台持续打开网页，模拟正常上网。
+    fn browse(&self) {
+        let (port, stop) = (self.port, self.stop.clone());
+        std::thread::spawn(move || {
+            let mut i = 0;
+            while !stop.load(Ordering::Relaxed) {
+                i += 1;
+                std::thread::spawn(move || Self::fetch(port, &format!("site{}.test", i % 7)));
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        });
+    }
+
+    fn wait(&self, secs: u64, what: &str, ok: impl Fn(&Self) -> bool) -> Duration {
+        let t = Instant::now();
+        while !ok(self) {
+            assert!(t.elapsed() < Duration::from_secs(secs), "{what}：超时，当前节点 {}，记录 {:?}", self.now(), self.e.smart_status().events);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let t = t.elapsed();
+        std::thread::sleep(Duration::from_millis(300)); // 等切换记录写完
+        t
+    }
+
+    fn kill(&self, i: usize, dead: bool) {
+        self.nodes[i].dead.store(dead, Ordering::SeqCst);
+    }
+
+    fn reasons(&self) -> Vec<SwitchReason> {
+        self.e.smart_status().events.iter().map(|e| e.reason).collect()
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.e.disconnect();
+    }
+}
+
+fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+/// 不做定期择优与检查，只看故障触发。
+fn failures_only() -> Timing {
+    Timing { tick: ms(200), health: ms(3_600_000), round: ms(3_600_000), recheck: ms(3_600_000), dwell: ms(3_600_000) }
+}
+
+#[test]
+fn fails_over_and_rescues_waiting_request_but_not_when_offline() {
+    let Some(r) = Rig::new(17871, SmartSettings::default(), failures_only()) else { return };
+    r.browse();
+    std::thread::sleep(ms(2500));
+    assert_eq!(r.now(), "香港 01");
+
+    r.kill(0, true);
+    let port = r.port;
+    let waiting = std::thread::spawn(move || Rig::fetch(port, "waiting.test"));
+    let t = r.wait(6, "故障后切换", |r| r.now() != "香港 01");
+    eprintln!("故障切换用时 {t:?}");
+    assert!(waiting.join().unwrap(), "故障时正在等待的请求应当自动成功");
+    assert!(r.now().starts_with("香港"), "只在同一地区内切换");
+    let st = r.e.smart_status();
+    assert_eq!((st.rescued, st.events[0].group.as_str(), st.events[0].reason), (1, "主", SwitchReason::Failed));
+    assert_eq!(st.timeline.last().map(|s| s.node.clone()), Some(r.now()));
+    // 用户自己的选择没有被改写
+    assert!(r.e.settings().selections.is_empty());
+
+    // 全部不通（本机断网）：不乱切
+    let before = r.now();
+    (0..4).for_each(|i| r.kill(i, true));
+    std::thread::sleep(ms(6000));
+    assert_eq!((r.now(), r.reasons().len()), (before.clone(), 1));
+    (0..4).for_each(|i| r.kill(i, false));
+    r.wait(8, "网络恢复", |r| Rig::fetch(r.port, "back.test"));
+
+    // 更新规则等引起的热重载不会跳回旧节点；关闭后回到用户的节点
+    r.e.set_custom_rules(vec![]).unwrap();
+    assert_eq!(r.now(), before);
+    r.e.set_smart_settings(SmartSettings { auto_best: false, failover: false, ..r.e.smart_settings() }).unwrap();
+    assert_eq!(r.now(), "香港 01");
+}
+
+#[test]
+fn pinned_node_is_replaced_temporarily_and_comes_back() {
+    let timing = Timing { health: ms(400), ..failures_only() };
+    let Some(r) = Rig::new(17872, SmartSettings::default(), timing) else { return };
+    r.e.select("主", "香港 02").unwrap();
+    assert!(r.e.smart_status().groups[0].pinned, "手动点选表示固定");
+    r.browse();
+    std::thread::sleep(ms(2000));
+    r.kill(1, true);
+    r.wait(8, "固定的节点故障", |r| r.now() != "香港 02");
+    assert!(r.e.smart_status().groups[0].temporary);
+    r.kill(1, false);
+    r.wait(12, "恢复后换回", |r| r.now() == "香港 02");
+    assert_eq!(r.reasons(), [SwitchReason::Recovered, SwitchReason::Failed]);
+    assert!(!r.e.smart_status().groups[0].temporary);
+}
+
+#[test]
+fn leaves_node_that_became_slow_without_breaking_download() {
+    let Some(r) = Rig::new(17873, SmartSettings::default(), failures_only()) else { return };
+    let mut dl = Rig::open(r.port, "big.test").unwrap();
+    let got = Arc::new(AtomicU64::new(0));
+    let (g2, stop) = (got.clone(), r.stop.clone());
+    let reader = std::thread::spawn(move || {
+        let mut b = vec![0; 65536];
+        while !stop.load(Ordering::Relaxed) {
+            match dl.read(&mut b) {
+                Ok(n) if n > 0 => g2.fetch_add(n as u64, Ordering::Relaxed),
+                _ => return false,
+            };
+        }
+        true
+    });
+    std::thread::sleep(ms(14_000));
+    assert_eq!(r.now(), "香港 01", "正常下载时不切换");
+    r.nodes[0].rate.store(600_000, Ordering::SeqCst);
+    let t = r.wait(30, "变慢后切换", |r| r.now() != "香港 01");
+    eprintln!("变慢切换用时 {t:?}");
+    assert_eq!(r.reasons(), [SwitchReason::Slow]);
+    let before = got.load(Ordering::Relaxed);
+    std::thread::sleep(ms(3000));
+    assert!(got.load(Ordering::Relaxed) > before + 1_000_000, "正在进行的下载应继续");
+    r.stop.store(true, Ordering::Relaxed);
+    assert!(reader.join().unwrap());
+}
+
+#[test]
+fn moves_to_consistently_faster_node_and_follows_region_choice() {
+    let timing = Timing { round: ms(1000), recheck: ms(500), ..failures_only() };
+    let smart = SmartSettings::default();
+    let Some(r) = Rig::new(17874, smart, timing) else { return };
+    r.nodes[0].delay_ms.store(250, Ordering::SeqCst);
+    r.nodes[1].delay_ms.store(120, Ordering::SeqCst);
+    // 香港 03 延迟最低，但下载很慢，不应选它
+    r.nodes[2].rate.store(200_000, Ordering::SeqCst);
+    r.browse();
+    r.wait(40, "换到更快的节点", |r| r.now() == "香港 02");
+    assert_eq!(r.reasons(), [SwitchReason::Faster]);
+
+    // 指定国家：立即换到那个国家；固定后恢复用户的节点
+    r.e.set_group_policy("主", GroupPolicy { pinned: false, region: "JP".into() }).unwrap();
+    r.wait(8, "换到日本", |r| r.now() == "日本 01");
+    r.e.set_group_policy("主", GroupPolicy { pinned: true, region: String::new() }).unwrap();
+    assert_eq!(r.now(), "香港 01");
+    // 采用测速结果不算固定
+    r.e.set_group_policy("主", GroupPolicy::default()).unwrap();
+    r.e.select_keep_auto("主", "香港 03").unwrap();
+    assert!(!r.e.smart_status().groups[0].pinned);
+}
+
+#[test]
+fn builds_timeline_for_last_day() {
+    let ev = |at, from: &str, to: &str, reason| SwitchEvent { at, group: "主".into(), from: from.into(), to: to.into(), reason };
+    let now = 1_000_000;
+    let mut events = vec![
+        ev(now - 2 * DAY, "", "a", SwitchReason::Start),
+        ev(now - DAY + 100, "a", "b", SwitchReason::Failed),
+        ev(now - 500, "b", "", SwitchReason::Stop),
+        ev(now - 300, "", "a", SwitchReason::Start),
+    ];
+    events.push(SwitchEvent { group: "其他".into(), ..ev(now - 200, "x", "y", SwitchReason::Failed) });
+    let got: Vec<_> = timeline(&events, now).into_iter().map(|s| (s.node, s.start - now, s.end - now, s.rescued)).collect();
+    assert_eq!(got, [("a".into(), -DAY, -DAY + 100, false), ("b".into(), -DAY + 100, -500, true), ("a".into(), -300, 0, false)]);
+}
+
+/// 下载占满节点时延迟测试会超时，这不是故障。
+#[test]
+fn saturated_node_is_not_treated_as_dead() {
+    let timing = Timing { health: ms(1000), ..failures_only() };
+    let Some(r) = Rig::new(17875, SmartSettings::default(), timing) else { return };
+    let mut dl = Rig::open(r.port, "big.test").unwrap();
+    let stop = r.stop.clone();
+    std::thread::spawn(move || {
+        let mut b = vec![0; 65536];
+        while !stop.load(Ordering::Relaxed) && dl.read(&mut b).is_ok_and(|n| n > 0) {}
+    });
+    std::thread::sleep(ms(3000));
+    r.nodes[0].delay_ms.store(20_000, Ordering::SeqCst); // 新请求迟迟没有响应，正在进行的下载不受影响
+    r.browse();
+    std::thread::sleep(ms(12_000));
+    assert_eq!((r.now().as_str(), r.reasons().len()), ("香港 01", 0));
+}
+
+#[test]
+fn spreads_downloads_of_chosen_sites_over_nodes() {
+    let smart = SmartSettings { parallel: true, parallel_sites: vec!["dl.test".into()], ..Default::default() };
+    let Some(r) = Rig::new(17876, smart, failures_only()) else { return };
+    r.nodes.iter().for_each(|n| n.rate.store(1_000_000, Ordering::SeqCst));
+    r.wait(8, "分配节点", |r| r.e.smart_status().parallel.len() == 3);
+    let nodes = r.e.smart_status().parallel;
+    assert!(nodes.iter().all(|n| n.starts_with("香港")), "{nodes:?}");
+
+    // 同时开几个连接下载，返回总速度（MB/s）
+    let speed = |host: &'static str, count: usize| {
+        let got = Arc::new(AtomicU64::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        for _ in 0..count {
+            let (got, stop, port) = (got.clone(), stop.clone(), r.port);
+            std::thread::spawn(move || {
+                let Ok(mut s) = Rig::open(port, host) else { return };
+                let mut b = vec![0; 65536];
+                while !stop.load(Ordering::Relaxed) {
+                    let Ok(n @ 1..) = s.read(&mut b) else { return };
+                    got.fetch_add(n as u64, Ordering::Relaxed);
+                }
+            });
+        }
+        std::thread::sleep(ms(1000));
+        let before = got.load(Ordering::Relaxed);
+        std::thread::sleep(ms(2000));
+        let mbps = (got.load(Ordering::Relaxed) - before) as f64 / 2e6;
+        stop.store(true, Ordering::Relaxed);
+        std::thread::sleep(ms(300));
+        mbps
+    };
+    let (one, three, other) = (speed("a.dl.test", 1), speed("a.dl.test", 3), speed("other.test", 3));
+    eprintln!("并行网站 1 个连接 {one:.2}、3 个连接 {three:.2}；其他网站 3 个连接 {other:.2} MB/s");
+    assert!(one < 1.3 && other < 1.3, "单个连接、没有指定的网站不叠加");
+    assert!(three > 2.5);
+    // 隐藏分组不出现在界面上
+    assert!(r.e.connections().iter().all(|c| c.chain.iter().all(|n| !is_internal_group(n))));
+    assert!(r.e.rules().unwrap().iter().all(|x| !is_internal_group(&x.proxy)));
+
+    // 一个节点坏了：请求仍然成功，并换掉它
+    let bad = NAMES.iter().position(|n| *n == nodes[0]).unwrap();
+    r.kill(bad, true);
+    let port = r.port;
+    let ok: Vec<bool> = (0..6).map(|_| std::thread::spawn(move || Rig::fetch(port, "b.dl.test"))).collect::<Vec<_>>().into_iter().map(|t| t.join().unwrap()).collect();
+    assert!(ok.iter().all(|x| *x), "{ok:?}");
+    r.wait(40, "换掉坏节点", |r| {
+        Rig::fetch(r.port, "c.dl.test");
+        !r.e.smart_status().parallel.contains(&nodes[0])
+    });
+
+    // 关闭后恢复
+    r.e.set_smart_settings(SmartSettings { parallel: false, ..r.e.smart_settings() }).unwrap();
+    r.wait(5, "关闭", |r| r.e.smart_status().parallel.is_empty());
+}

@@ -16,7 +16,7 @@ use caral_profile::custom::{self, CustomRule};
 use crate::ai;
 use crate::connections::{Conn, ConnStore, parse_target};
 use caral_profile::fetch::{FetchOptions, check_url, fetch};
-use caral_profile::sanitize::{Controller as Ctl, Mode, RuntimeOptions, build_runtime_config};
+use caral_profile::sanitize::{Controller as Ctl, Mode, MultiRoute, RuntimeOptions, SpeedRoute, build_runtime_config, is_internal_group, speed_group_name};
 use caral_profile::validate::validate;
 
 use crate::controller::Controller;
@@ -84,6 +84,10 @@ pub struct Settings {
     /// 系统代理守卫：被其他软件改掉时自动恢复
     pub proxy_guard: bool,
     pub proxy_guard_secs: u32,
+    /// 智能选路（默认关闭；各设备各自管理，不参与局域网同步）
+    pub smart: SmartSettings,
+    /// 各订阅中各分组的自动选路方式（订阅 ID → 分组 → 方式）
+    pub smart_groups: HashMap<String, HashMap<String, GroupPolicy>>,
 }
 
 impl Default for Settings {
@@ -105,6 +109,8 @@ impl Default for Settings {
             hosts_direct: true,
             proxy_guard: false,
             proxy_guard_secs: 30,
+            smart: SmartSettings::default(),
+            smart_groups: HashMap::new(),
         }
     }
 }
@@ -139,6 +145,8 @@ pub struct Node {
     pub kind: String,
     /// None = 未测速；Some(0) = 超时
     pub delay_ms: Option<u32>,
+    /// 所属地区：国家代码，识别不出为 `other`；不是代理节点（分组、直连、信息条目）时为空
+    pub region: String,
 }
 
 /// 一条规则。kind 统一为配置文件里的写法（如 DOMAIN-SUFFIX、GEOIP、MATCH）。
@@ -280,6 +288,8 @@ struct Inner {
     hosts: crate::hosts::HostsDoc,
     /// 测试引擎：不改动系统 hosts
     no_system_writes: bool,
+    /// 自动选路与后台线程共用的状态
+    auto: Arc<auto::Shared>,
 }
 
 pub struct Engine {
@@ -294,6 +304,8 @@ pub struct Engine {
     guard: Arc<GuardState>,
     /// 局域网同步的运行状态
     lan: Mutex<lan::Runtime>,
+    /// 智能选路：测速的运行状态与历史
+    smart: Arc<smart::Runtime>,
     /// 同步会话互斥（对账、合并、应用一次只做一份）
     lan_op: Mutex<()>,
     rt: tokio::runtime::Runtime,
@@ -307,6 +319,14 @@ use hosts_ui::{GUARD_LOCK, GuardState};
 #[path = "engine_home.rs"]
 mod home;
 pub use home::{IpInfo, lan_addresses};
+
+#[path = "engine_smart.rs"]
+mod smart;
+pub use smart::{SmartSettings, SpeedNode, SpeedProgress, SpeedReport, SpeedStage};
+
+#[path = "engine_auto.rs"]
+mod auto;
+pub use auto::{GroupPolicy, SmartGroup, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment};
 
 #[path = "engine_lan.rs"]
 mod lan;
@@ -378,6 +398,8 @@ impl Engine {
             crate::legacy::migrate_data_dir(&paths.root);
         }
         paths.ensure()?;
+        crate::applog::init(paths.root.join("caral.log"));
+        crate::applog::log(format!("App 启动（核心 {}）", env!("CARGO_PKG_VERSION")));
         let settings: Settings = std::fs::read(paths.settings())
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -416,6 +438,8 @@ impl Engine {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        let smart = Arc::new(smart::Runtime::load(&paths.root));
+        let auto = Arc::new(auto::Shared::load(&paths.root));
         let fallback_path = paths.root.join(FALLBACK_FILE);
         let mut conns = ConnStore::default();
         if let Some(list) = std::fs::read(&fallback_path)
@@ -441,6 +465,7 @@ impl Engine {
                 lan_secrets,
                 hosts,
                 no_system_writes: false,
+                auto,
             }),
             traffic: Arc::default(),
             conns: Arc::new(Mutex::new(conns)),
@@ -448,6 +473,7 @@ impl Engine {
             fallback_path,
             guard: Arc::default(),
             lan: Mutex::new(lan),
+            smart,
             lan_op: Mutex::new(()),
             rt,
         })
@@ -463,7 +489,7 @@ impl Engine {
         let mut g = self.lock();
         // 内核意外退出时同步状态
         if g.running.as_mut().is_some_and(|r| !r.core.is_alive()) {
-            Self::teardown(&mut g);
+            Self::teardown(&mut g, "内核已不在运行");
         }
         let s = &g.settings;
         Status {
@@ -486,6 +512,7 @@ impl Engine {
 
     pub fn connect(&self) -> Result<()> {
         self.connect_inner(None)
+            .inspect_err(|e| crate::applog::log(format!("连接失败：{e}")))
     }
 
     /// 安卓：VpnService 建好的虚拟网卡需要配置的 (网卡地址, DNS 地址, MTU)。
@@ -510,7 +537,7 @@ impl Engine {
     /// （换订阅、改模式时要用同一块网卡重启内核），断开时关闭；连接失败时立即关闭。
     #[cfg(unix)]
     pub fn connect_tun_fd(&self, fd: i32) -> Result<()> {
-        let r = self.connect_inner(Some(fd));
+        let r = self.connect_inner(Some(fd)).inspect_err(|e| crate::applog::log(format!("连接失败：{e}")));
         let kept = self.lock().running.as_ref().is_some_and(|run| run.tun_fd == Some(fd));
         if !kept {
             // SAFETY：fd 由调用方转交，引擎没有保存它，此后不再使用这个编号
@@ -563,6 +590,7 @@ impl Engine {
         for (group, node) in &g.settings.selections {
             let _ = core.controller().select(group, node);
         }
+        Self::after_core_ready(&g, core.controller());
 
         let mut sysproxy_on = false;
         if take == Take::SystemProxy {
@@ -580,6 +608,8 @@ impl Engine {
         }
         self.spawn_traffic(core.controller().clone(), stop.clone());
         self.spawn_connections(core.controller().clone(), stop.clone());
+        self.spawn_auto(g.auto.clone(), core.controller().clone(), stop.clone());
+        crate::applog::log(format!("已连接：接管方式 {take:?}，内核 {version}"));
         g.running = Some(Running {
             core,
             secret,
@@ -593,15 +623,21 @@ impl Engine {
 
     pub fn disconnect(&self) -> Result<()> {
         let mut g = self.lock();
-        Self::teardown(&mut g);
+        Self::teardown(&mut g, "请求断开（手动断开或修改设置后重连）");
         drop(g);
         save_fallback(&self.conns, &self.fallback_path);
         Ok(())
     }
 
-    fn teardown(g: &mut Inner) {
+    /// 断开并结束内核；`reason` 写入运行日志，便于事后查清为什么断开。
+    fn teardown(g: &mut Inner, reason: &str) {
         if let Some(r) = g.running.take() {
+            crate::applog::log(format!(
+                "断开：{reason}（已运行 {} 秒）",
+                r.core.started().elapsed().as_secs()
+            ));
             r.stop.store(true, Ordering::Relaxed);
+            g.auto.stopped();
             // 等守卫完成正在进行的恢复，避免关掉系统代理后又被它打开
             let _guard = GUARD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             if r.sysproxy && sysproxy::points_to(g.settings.mixed_port) {
@@ -692,6 +728,8 @@ impl Engine {
             tun_fd,
             ipv6: false,
             prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
+            speed_route: Self::speed_route(s, &profile),
+            multi_route: Self::multi_route(s, &profile),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
         Ok(cfg)
@@ -710,11 +748,14 @@ impl Engine {
         else {
             return Ok(false);
         };
+        // 只有助手明确应答且版本已变（App 更新后重装了助手）才断开重连；
+        // 助手暂时无应答时照常尝试热重载，失败只报错，内核按原配置继续运行
         #[cfg(target_os = "macos")]
-        if is_helper && helper::state() != helper::HelperState::Ready {
-            Self::teardown(g);
+        if is_helper && helper::version_mismatch() {
+            Self::teardown(g, "助手版本已变化，需要重新连接");
             return Ok(true);
         }
+        g.auto.invalidate();
         Self::write_config(g, &secret, tun_fd)?;
         if tun_fd.is_some() {
             Self::restart_tun_core(g)?;
@@ -723,7 +764,9 @@ impl Engine {
         match &r.core {
             _ if tun_fd.is_some() => {}
             #[cfg(target_os = "macos")]
-            CoreHandle::Helper(h) => h.reload(std::fs::read_to_string(g.paths.config())?)?,
+            CoreHandle::Helper(h) => h.reload(std::fs::read_to_string(g.paths.config())?).inspect_err(|e| {
+                crate::applog::log(format!("虚拟网卡内核热重载失败（内核继续按原配置运行）：{e}"));
+            })?,
             CoreHandle::Local(_) => {
                 let bin = mihomo::find(g.resources.as_deref()).ok_or(CoreError::NoCore)?;
                 mihomo::check(&bin, &g.paths)?;
@@ -733,6 +776,7 @@ impl Engine {
         for (group, node) in &g.settings.selections {
             let _ = r.core.controller().select(group, node);
         }
+        Self::after_core_ready(g, r.core.controller());
         Ok(false)
     }
 
@@ -853,7 +897,8 @@ impl Engine {
 
         let ok = error.is_none();
         let matched = logged.is_some();
-        let c = logged.unwrap_or_default();
+        let mut c = logged.unwrap_or_default();
+        hide_internal(&mut c.chain);
         let custom = !c.rule.is_empty()
             && custom_lines
                 .iter()
@@ -1015,7 +1060,9 @@ impl Engine {
 
     /// 连接记录：活动、已结束与失败，最新的在前。
     pub fn connections(&self) -> Vec<Conn> {
-        self.conns.lock().unwrap_or_else(|e| e.into_inner()).list()
+        let mut list = self.conns.lock().unwrap_or_else(|e| e.into_inner()).list();
+        list.iter_mut().for_each(|c| hide_internal(&mut c.chain));
+        list
     }
 
     /// 断开一条活动连接。
@@ -1111,6 +1158,7 @@ impl Engine {
             r.core.controller().set_mode(mode.as_str())?;
             let _ = r.core.controller().close_connections(); // 让新模式立即对已有连接生效
         }
+        Self::sync_auto(&g, g.running.is_some());
         Ok(())
     }
 
@@ -1131,6 +1179,11 @@ impl Engine {
         s.take = take;
         s.auto_connect = auto_connect;
         Self::save_settings(&g)?;
+        if needs_restart && g.running.is_some() {
+            crate::applog::log(format!(
+                "设置变化（端口 {mixed_port}、局域网 {allow_lan}、接管方式 {take:?}），需要重新连接"
+            ));
+        }
         Ok(needs_restart && g.running.is_some())
     }
 
@@ -1161,15 +1214,34 @@ impl Engine {
         }
     }
 
+    /// 用户在列表里点选节点。自动优选开着时，表示要固定用这个节点：该分组不再自动择优。
     pub fn select(&self, group: &str, node: &str) -> Result<()> {
+        let id = {
+            let g = self.lock();
+            (g.settings.smart.enabled && g.settings.smart.auto_best).then(|| g.store.current_id().map(str::to_owned)).flatten()
+        };
+        if let Some(id) = id {
+            let mut g = self.lock();
+            g.settings.smart_groups.entry(id).or_default().entry(group.to_owned()).or_default().pinned = true;
+        }
+        self.select_keep_auto(group, node)
+    }
+
+    /// 选择节点，但不改变该分组的自动选路方式（采用测速结果、其他设备同步来的选择）。
+    pub fn select_keep_auto(&self, group: &str, node: &str) -> Result<()> {
         let mut g = self.lock();
+        g.auto.invalidate();
+        let mut from = None;
         if let Some(r) = &g.running {
+            from = r.core.controller().proxies().ok().and_then(|v| v["proxies"][group]["now"].as_str().map(str::to_owned));
             r.core.controller().select(group, node)?;
             let _ = r.core.controller().close_connections();
         }
         g.settings
             .selections
             .insert(group.to_owned(), node.to_owned());
+        Self::note_manual_select(&g, group, from, node);
+        Self::sync_auto(&g, g.running.is_some());
         Self::save_settings(&g)
     }
 
@@ -1215,6 +1287,7 @@ impl Engine {
                 .as_array()
                 .map(|a| {
                     a.iter()
+                        .filter(|x| !x["proxy"].as_str().is_some_and(is_internal_group)) // 测速通道等不展示
                         .enumerate()
                         .map(|(i, x)| Rule {
                             kind: rule_kind(x["type"].as_str().unwrap_or_default()),
@@ -1431,10 +1504,11 @@ impl Engine {
         let mut g = self.lock();
         let was_current = g.store.current_id() == Some(id);
         if was_current && g.running.is_some() {
-            Self::teardown(&mut g);
+            Self::teardown(&mut g, "删除了正在使用的订阅");
         }
         g.store.remove(id)?;
         g.settings.saved_selections.remove(id);
+        g.settings.smart_groups.remove(id);
         if was_current {
             // 删掉的是当前订阅：它的选择不再需要，换上新的当前订阅自己的选择
             g.settings.selections.clear();
@@ -1522,7 +1596,7 @@ impl Engine {
     pub fn uninstall_helper(&self, prompt: &str) -> Result<()> {
         let mut g = self.lock();
         if g.running.as_ref().is_some_and(|r| r.core.is_helper()) {
-            Self::teardown(&mut g);
+            Self::teardown(&mut g, "卸载虚拟网卡助手");
         }
         drop(g);
         helper::uninstall(prompt)
@@ -1532,7 +1606,7 @@ impl Engine {
     pub fn shutdown(&self) {
         self.lan_stop();
         let mut g = self.lock();
-        Self::teardown(&mut g);
+        Self::teardown(&mut g, "App 退出");
         drop(g);
         save_fallback(&self.conns, &self.fallback_path);
     }
@@ -1704,6 +1778,13 @@ pub(crate) fn parse_rfc3339(s: &str) -> Option<i64> {
     Some(days * 86_400 + h * 3600 + mi * 60 + se - offset)
 }
 
+/// 线路里去掉 Caral 注入的隐藏分组，只留用户认识的分组与节点。
+fn hide_internal(chain: &mut Vec<String>) {
+    if chain.last().is_some_and(|n| !is_internal_group(n)) {
+        chain.retain(|n| !is_internal_group(n));
+    }
+}
+
 fn delay_of(v: &Value) -> Option<u32> {
     v["history"]
         .as_array()?
@@ -1723,10 +1804,12 @@ fn group_from_api(all: &Value, name: &str) -> Option<Group> {
         nodes: members
             .iter()
             .filter_map(Value::as_str)
+            .filter(|m| !is_internal_group(m)) // GLOBAL 会列出全部分组，含 Caral 注入的隐藏分组
             .map(|m| Node {
                 name: m.to_owned(),
                 kind: all[m]["type"].as_str().unwrap_or_default().to_owned(),
                 delay_ms: all.get(m).and_then(delay_of),
+                region: smart::member_region(all, m),
             })
             .collect(),
     })
@@ -1761,6 +1844,7 @@ fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>) -> Vec
                                 .map_or("Direct", |k| k)
                                 .to_owned(),
                             delay_ms: None,
+                            region: smart::profile_region(m, kind_of.get(m).copied()),
                         })
                         .collect()
                 })

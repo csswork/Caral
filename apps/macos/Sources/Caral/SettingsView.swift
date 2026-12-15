@@ -108,7 +108,10 @@ struct SettingsView: View {
                     }
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
-                    .onAppear { portText = String(s.mixedPort) }
+                    .onAppear {
+                        portText = String(s.mixedPort)
+                        model.refreshLaunchAtLogin() // 可能在系统设置里改过
+                    }
                 }
             }
         }

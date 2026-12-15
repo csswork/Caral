@@ -62,6 +62,33 @@ pub struct Conn {
     pub source: String,
 }
 
+/// 一次拨号失败，供自动选路判断节点是否故障。与失败记录不同，内核重试产生的每一条都算。
+#[derive(Debug, Clone)]
+pub struct DialFail {
+    pub at: Instant,
+    /// 规则命中的分组
+    pub group: String,
+    /// 连不上的节点服务器（地址:端口）；其他原因的失败为 None
+    pub server: Option<String>,
+    pub host: String,
+}
+
+/// 一条活动连接的使用情况，供自动选路判断。
+#[derive(Debug, Clone)]
+pub struct LiveUse {
+    pub id: String,
+    pub chain: Vec<String>,
+    pub host: String,
+    pub port: String,
+    pub upload: u64,
+    pub download: u64,
+    pub down_speed: u64,
+    /// 已建立多久
+    pub age: Duration,
+    /// 多久没有收发数据
+    pub idle: Duration,
+}
+
 /// 落到兜底规则（MATCH）的域名汇总：没有命中任何具体规则、走了默认策略。AI 批量判断的对象。
 /// 每出现一条新连接累计一次，持久化保存（见 [`ConnStore::take_fallback_if_dirty`]）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +118,9 @@ pub struct ConnStore {
     /// 兜底域名（持久化），按域名累计
     fallback: HashMap<String, FallbackDomain>,
     fallback_dirty: bool,
+    dial_fails: VecDeque<DialFail>,
+    /// 活动连接 → （首次看到, 最近一次有数据）
+    activity: HashMap<String, (Instant, Instant)>,
 }
 
 impl ConnStore {
@@ -125,8 +155,14 @@ impl ConnStore {
                 conn.up_speed = ((up + prev.up_speed as f64) / 2.0) as u64;
                 conn.down_speed = ((down + prev.down_speed as f64) / 2.0) as u64;
             }
+            let moved = self.live.get(&conn.id).is_none_or(|p| p.upload != conn.upload || p.download != conn.download);
+            let a = self.activity.entry(conn.id.clone()).or_insert((now, now));
+            if moved {
+                a.1 = now;
+            }
             seen.insert(conn.id.clone(), conn);
         }
+        self.activity.retain(|id, _| seen.contains_key(id));
         let ended = unix_now();
         let gone: Vec<String> = self.live.keys().filter(|id| !seen.contains_key(*id)).cloned().collect();
         for id in gone {
@@ -161,6 +197,19 @@ impl ConnStore {
             return;
         }
         if line.contains(" error: ") {
+            if let Some(c) = &parsed {
+                // 「地址:端口 connect error: …」是内核各协议连不上节点服务器时的固定写法
+                let server = c.error.as_deref().and_then(|e| e.split_once(" connect error")).map(|(s, _)| s.to_owned());
+                self.dial_fails.push_back(DialFail {
+                    at: Instant::now(),
+                    group: c.chain.first().cloned().unwrap_or_default(),
+                    server,
+                    host: c.host.clone(),
+                });
+                if self.dial_fails.len() > 200 {
+                    self.dial_fails.pop_front();
+                }
+            }
             self.apply_warning(line);
             return;
         }
@@ -318,6 +367,33 @@ impl ConnStore {
         list.sort_by(|a, b| b.count.cmp(&a.count).then(b.last_seen.cmp(&a.last_seen)).then(a.domain.cmp(&b.domain)));
         list.truncate(limit);
         list
+    }
+
+    /// 取走上次以来的拨号失败。
+    pub fn take_dial_fails(&mut self) -> Vec<DialFail> {
+        self.dial_fails.drain(..).collect()
+    }
+
+    /// 活动连接的使用情况。
+    pub fn live_use(&self) -> Vec<LiveUse> {
+        let now = Instant::now();
+        self.live
+            .values()
+            .map(|c| {
+                let (first, last) = self.activity.get(&c.id).copied().unwrap_or((now, now));
+                LiveUse {
+                    id: c.id.clone(),
+                    chain: c.chain.clone(),
+                    host: c.host.clone(),
+                    port: c.port.clone(),
+                    upload: c.upload,
+                    download: c.download,
+                    down_speed: c.down_speed,
+                    age: now.saturating_duration_since(first),
+                    idle: now.saturating_duration_since(last),
+                }
+            })
+            .collect()
     }
 
     /// 清空已结束与失败记录（活动连接保留）。

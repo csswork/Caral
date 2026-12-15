@@ -1009,6 +1009,28 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1179,6 +1201,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     void uniffi_caral_ffi_fn_method_caralengine_cancel_speed_test(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_check_custom_rule(ulong @ptr,RustBuffer @rule,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1213,6 +1246,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_caral_ffi_fn_method_caralengine_clear_fallback_domains(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_clear_smart_log(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1301,6 +1345,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_fallback_domains(ulong @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_find_fastest(ulong @ptr,RustBuffer @group,RustBuffer @region,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1630,6 +1685,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     void uniffi_caral_ffi_fn_method_caralengine_select_keep_auto(ulong @ptr,RustBuffer @group,RustBuffer @node,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_set_ai_config(ulong @ptr,sbyte @enabled,RustBuffer @provider,RustBuffer @baseUrl,RustBuffer @model,RustBuffer @apiKey,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1642,6 +1708,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_set_custom_rules(ulong @ptr,RustBuffer @rules,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_group_policy(ulong @ptr,RustBuffer @group,sbyte @pinned,RustBuffer @region,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1685,6 +1762,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_set_smart_settings(ulong @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_settings(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1708,6 +1796,61 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_site_icon(ulong @ptr,RustBuffer @url,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_caral_ffi_fn_method_caralengine_smart_generation(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_smart_settings(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_smart_status(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_speed_progress(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_speed_reports(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2686,6 +2829,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_cancel_speed_test(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_check_custom_rule(
     );
 
@@ -2720,6 +2874,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_clear_fallback_domains(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_clear_smart_log(
     );
 
     #if NET8_0_OR_GREATER
@@ -2808,6 +2973,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_fallback_domains(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_find_fastest(
     );
 
     #if NET8_0_OR_GREATER
@@ -3137,6 +3313,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_select_keep_auto(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_set_ai_config(
     );
 
@@ -3149,6 +3336,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_set_custom_rules(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_group_policy(
     );
 
     #if NET8_0_OR_GREATER
@@ -3192,6 +3390,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_smart_settings(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_settings(
     );
 
@@ -3215,6 +3424,61 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_site_icon(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_smart_generation(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_smart_settings(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_smart_status(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_speed_progress(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_speed_reports(
     );
 
     #if NET8_0_OR_GREATER
@@ -3509,6 +3773,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_cancel_speed_test();
+            if (checksum != 1642) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_cancel_speed_test` checksum `1642`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_check_custom_rule();
             if (checksum != 32856) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_check_custom_rule` checksum `32856`, library returned `{checksum}`");
@@ -3530,6 +3800,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_clear_fallback_domains();
             if (checksum != 31936) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_clear_fallback_domains` checksum `31936`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_clear_smart_log();
+            if (checksum != 48685) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_clear_smart_log` checksum `48685`, library returned `{checksum}`");
             }
         }
         {
@@ -3578,6 +3854,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_fallback_domains();
             if (checksum != 63859) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_fallback_domains` checksum `63859`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_find_fastest();
+            if (checksum != 61057) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_find_fastest` checksum `61057`, library returned `{checksum}`");
             }
         }
         {
@@ -3755,6 +4037,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_select_keep_auto();
+            if (checksum != 29003) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_select_keep_auto` checksum `29003`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_ai_config();
             if (checksum != 37625) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_ai_config` checksum `37625`, library returned `{checksum}`");
@@ -3764,6 +4052,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_custom_rules();
             if (checksum != 35447) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_custom_rules` checksum `35447`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_group_policy();
+            if (checksum != 15645) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_group_policy` checksum `15645`, library returned `{checksum}`");
             }
         }
         {
@@ -3785,6 +4079,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_smart_settings();
+            if (checksum != 61448) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_smart_settings` checksum `61448`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_settings();
             if (checksum != 29404) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_settings` checksum `29404`, library returned `{checksum}`");
@@ -3800,6 +4100,36 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_site_icon();
             if (checksum != 50474) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_site_icon` checksum `50474`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_smart_generation();
+            if (checksum != 58417) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_smart_generation` checksum `58417`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_smart_settings();
+            if (checksum != 39462) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_smart_settings` checksum `39462`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_smart_status();
+            if (checksum != 40158) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_smart_status` checksum `40158`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_speed_progress();
+            if (checksum != 56939) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_speed_progress` checksum `56939`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_speed_reports();
+            if (checksum != 55482) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_speed_reports` checksum `55482`, library returned `{checksum}`");
             }
         }
         {
@@ -4262,6 +4592,7 @@ public interface ICaralEngine {
     /// 这些域名里还没有缓存的——批量判断实际会发送的内容（最多 ai_max_batch 个）。
     /// </summary>
     AiQueryInfo[] AiUncached(AiQueryInfo[] @queries, string @lang);
+    void CancelSpeedTest();
     /// <summary>
     /// 校验一条自定义规则，返回规范化后的结果（如从网址中提取域名）。
     /// </summary>
@@ -4275,6 +4606,10 @@ public interface ICaralEngine {
     /// </summary>
     /// <exception cref="CaralException"></exception>
     void ClearFallbackDomains();
+    /// <summary>
+    /// 清空切换记录与时间线。
+    /// </summary>
+    void ClearSmartLog();
     /// <exception cref="CaralException"></exception>
     void CloseAllConnections();
     /// <exception cref="CaralException"></exception>
@@ -4297,6 +4632,12 @@ public interface ICaralEngine {
     /// 落到兜底规则的域名（来自连接记录），按出现次数排序。
     /// </summary>
     FallbackDomainInfo[] FallbackDomains(uint @limit);
+    /// <summary>
+    /// `region`：空 = 当前节点所在地区，`*` = 全部地区，`other` = 识别不出地区的节点，其余为国家代码。
+    /// 找最快节点：阻塞到测完，期间用 `speed_progress` 查进度、`cancel_speed_test` 取消。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    SpeedReportInfo FindFastest(string @group, string @region);
     /// <exception cref="CaralException"></exception>
     ProxyGroup[] Groups();
     /// <summary>
@@ -4389,6 +4730,11 @@ public interface ICaralEngine {
     /// <exception cref="CaralException"></exception>
     void Select(string @group, string @node);
     /// <summary>
+    /// 采用测速结果：换到这个节点，但该分组仍可自动选择（列表里点选用 `select`，表示固定）。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SelectKeepAuto(string @group, string @node);
+    /// <summary>
     /// 保存 AI 配置。`api_key`：nil 表示不改，空字符串表示删除。
     /// </summary>
     /// <exception cref="CaralException"></exception>
@@ -4398,12 +4744,22 @@ public interface ICaralEngine {
     /// </summary>
     /// <exception cref="CaralException"></exception>
     CustomRulesInfo SetCustomRules(CustomRuleItem[] @rules);
+    /// <summary>
+    /// 让分组自动选择（可指定国家），或固定在用户所选的节点。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SetGroupPolicy(string @group, bool @pinned, string @region);
     /// <exception cref="CaralException"></exception>
     void SetMode(ProxyMode @mode);
     /// <exception cref="CaralException"></exception>
     ProxyBypassInfo SetProxyBypass(string[] @custom, bool @includeDefaults, bool @hostsDirect);
     /// <exception cref="CaralException"></exception>
     ProxyBypassInfo SetProxyGuard(bool @on, uint @secs);
+    /// <summary>
+    /// 保存并立即生效，返回保存后的设置。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    SmartSettingsInfo SetSmartSettings(SmartSettingsInfo @settings);
     AppSettings Settings();
     void Shutdown();
     /// <summary>
@@ -4411,6 +4767,17 @@ public interface ICaralEngine {
     /// </summary>
     /// <exception cref="CaralException"></exception>
     byte[] SiteIcon(string @url);
+    /// <summary>
+    /// 自动选路的状态变化计数：变了就重新读取 `smart_status` 与分组。
+    /// </summary>
+    ulong SmartGeneration();
+    SmartSettingsInfo SmartSettings();
+    SmartStatusInfo SmartStatus();
+    SpeedProgressInfo SpeedProgress();
+    /// <summary>
+    /// 当前订阅的测速历史，最新的在前。
+    /// </summary>
+    SpeedReportInfo[] SpeedReports();
     CoreStatus Status();
     /// <exception cref="CaralException"></exception>
     ProxyGroup[] TestGroup(string @group);
@@ -4646,6 +5013,15 @@ public class CaralEngine : ICaralEngine, IDisposable {
     }
     
     
+    public void CancelSpeedTest() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_cancel_speed_test(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
     /// <summary>
     /// 校验一条自定义规则，返回规范化后的结果（如从网址中提取域名）。
     /// </summary>
@@ -4685,6 +5061,18 @@ public class CaralEngine : ICaralEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_clear_fallback_domains(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 清空切换记录与时间线。
+    /// </summary>
+    public void ClearSmartLog() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_clear_smart_log(thisPtr,  ref _status)
 ));
     }
     
@@ -4769,6 +5157,19 @@ public class CaralEngine : ICaralEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeFallbackDomainInfo.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_fallback_domains(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// `region`：空 = 当前节点所在地区，`*` = 全部地区，`other` = 识别不出地区的节点，其余为国家代码。
+    /// 找最快节点：阻塞到测完，期间用 `speed_progress` 查进度、`cancel_speed_test` 取消。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public SpeedReportInfo FindFastest(string @group, string @region) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSpeedReportInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_find_fastest(thisPtr, FfiConverterString.INSTANCE.Lower(@group), FfiConverterString.INSTANCE.Lower(@region), ref _status)
 )));
     }
     
@@ -5081,6 +5482,19 @@ public class CaralEngine : ICaralEngine, IDisposable {
     
     
     /// <summary>
+    /// 采用测速结果：换到这个节点，但该分组仍可自动选择（列表里点选用 `select`，表示固定）。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SelectKeepAuto(string @group, string @node) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_select_keep_auto(thisPtr, FfiConverterString.INSTANCE.Lower(@group), FfiConverterString.INSTANCE.Lower(@node), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
     /// 保存 AI 配置。`api_key`：nil 表示不改，空字符串表示删除。
     /// </summary>
     /// <exception cref="CaralException"></exception>
@@ -5102,6 +5516,19 @@ public class CaralEngine : ICaralEngine, IDisposable {
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_custom_rules(thisPtr, FfiConverterSequenceTypeCustomRuleItem.INSTANCE.Lower(@rules), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// 让分组自动选择（可指定国家），或固定在用户所选的节点。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SetGroupPolicy(string @group, bool @pinned, string @region) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_group_policy(thisPtr, FfiConverterString.INSTANCE.Lower(@group), FfiConverterBoolean.INSTANCE.Lower(@pinned), FfiConverterString.INSTANCE.Lower(@region), ref _status)
+));
+    }
+    
     
     
     /// <exception cref="CaralException"></exception>
@@ -5132,6 +5559,18 @@ public class CaralEngine : ICaralEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// 保存并立即生效，返回保存后的设置。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public SmartSettingsInfo SetSmartSettings(SmartSettingsInfo @settings) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSmartSettingsInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_smart_settings(thisPtr, FfiConverterTypeSmartSettingsInfo.INSTANCE.Lower(@settings), ref _status)
+)));
+    }
+    
+    
     public AppSettings Settings() {
         return CallWithPointer(thisPtr => FfiConverterTypeAppSettings.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -5157,6 +5596,52 @@ public class CaralEngine : ICaralEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_site_icon(thisPtr, FfiConverterString.INSTANCE.Lower(@url), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 自动选路的状态变化计数：变了就重新读取 `smart_status` 与分组。
+    /// </summary>
+    public ulong SmartGeneration() {
+        return CallWithPointer(thisPtr => FfiConverterUInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_smart_generation(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    public SmartSettingsInfo SmartSettings() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSmartSettingsInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_smart_settings(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    public SmartStatusInfo SmartStatus() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSmartStatusInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_smart_status(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    public SpeedProgressInfo SpeedProgress() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSpeedProgressInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_speed_progress(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 当前订阅的测速历史，最新的在前。
+    /// </summary>
+    public SpeedReportInfo[] SpeedReports() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeSpeedReportInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_speed_reports(thisPtr,  ref _status)
 )));
     }
     
@@ -6978,13 +7463,20 @@ class FfiConverterTypeProxyGroup: FfiConverterRustBuffer<ProxyGroup> {
 /// <param name="DelayMs">
 /// nil = 未测速；0 = 超时
 /// </param>
+/// <param name="Region">
+/// 所属地区：国家代码，识别不出为 `other`；不是代理节点时为空
+/// </param>
 public record ProxyNode (
     string Name, 
     string Kind, 
     /// <summary>
     /// nil = 未测速；0 = 超时
     /// </summary>
-    uint? DelayMs
+    uint? DelayMs, 
+    /// <summary>
+    /// 所属地区：国家代码，识别不出为 `other`；不是代理节点时为空
+    /// </summary>
+    string Region
 ) {
 }
 
@@ -6995,7 +7487,8 @@ class FfiConverterTypeProxyNode: FfiConverterRustBuffer<ProxyNode> {
         return new ProxyNode(
             Name: FfiConverterString.INSTANCE.Read(stream),
             Kind: FfiConverterString.INSTANCE.Read(stream),
-            DelayMs: FfiConverterOptionalUInt32.INSTANCE.Read(stream)
+            DelayMs: FfiConverterOptionalUInt32.INSTANCE.Read(stream),
+            Region: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -7003,13 +7496,15 @@ class FfiConverterTypeProxyNode: FfiConverterRustBuffer<ProxyNode> {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.Name)
             + FfiConverterString.INSTANCE.AllocationSize(value.Kind)
-            + FfiConverterOptionalUInt32.INSTANCE.AllocationSize(value.DelayMs);
+            + FfiConverterOptionalUInt32.INSTANCE.AllocationSize(value.DelayMs)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Region);
     }
 
     public override void Write(ProxyNode value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.Name, stream);
             FfiConverterString.INSTANCE.Write(value.Kind, stream);
             FfiConverterOptionalUInt32.INSTANCE.Write(value.DelayMs, stream);
+            FfiConverterString.INSTANCE.Write(value.Region, stream);
     }
 }
 
@@ -7114,6 +7609,440 @@ class FfiConverterTypeRuleProviderInfo: FfiConverterRustBuffer<RuleProviderInfo>
             FfiConverterString.INSTANCE.Write(value.Vehicle, stream);
             FfiConverterOptionalUInt32.INSTANCE.Write(value.Count, stream);
             FfiConverterOptionalInt64.INSTANCE.Write(value.UpdatedAt, stream);
+    }
+}
+
+
+
+/// <summary>
+/// 一个手动分组的自动选路状态。
+/// </summary>
+/// <param name="Pinned">
+/// 用户固定了节点，不自动择优
+/// </param>
+/// <param name="Region">
+/// 自动选择的范围：空 = 所选节点的地区，`*` = 全部，其余为国家代码
+/// </param>
+/// <param name="Temporary">
+/// 固定的节点出了故障，正在临时使用备用节点
+/// </param>
+public record SmartGroupInfo (
+    string Name, 
+    /// <summary>
+    /// 用户固定了节点，不自动择优
+    /// </summary>
+    bool Pinned, 
+    /// <summary>
+    /// 自动选择的范围：空 = 所选节点的地区，`*` = 全部，其余为国家代码
+    /// </summary>
+    string Region, 
+    /// <summary>
+    /// 固定的节点出了故障，正在临时使用备用节点
+    /// </summary>
+    bool Temporary
+) {
+}
+
+class FfiConverterTypeSmartGroupInfo: FfiConverterRustBuffer<SmartGroupInfo> {
+    public static FfiConverterTypeSmartGroupInfo INSTANCE = new FfiConverterTypeSmartGroupInfo();
+
+    public override SmartGroupInfo Read(BigEndianStream stream) {
+        return new SmartGroupInfo(
+            Name: FfiConverterString.INSTANCE.Read(stream),
+            Pinned: FfiConverterBoolean.INSTANCE.Read(stream),
+            Region: FfiConverterString.INSTANCE.Read(stream),
+            Temporary: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SmartGroupInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Pinned)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Region)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Temporary);
+    }
+
+    public override void Write(SmartGroupInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Pinned, stream);
+            FfiConverterString.INSTANCE.Write(value.Region, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Temporary, stream);
+    }
+}
+
+
+
+/// <summary>
+/// 智能选路的设置。`speed_url` 传空字符串表示恢复默认测速地址。
+/// </summary>
+/// <param name="AutoBest">
+/// 自动优选：变慢或有明显更快的节点时自动切换
+/// </param>
+/// <param name="Failover">
+/// 故障切换：节点连不上时换到备用节点
+/// </param>
+/// <param name="Parallel">
+/// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
+/// </param>
+public record SmartSettingsInfo (
+    bool Enabled, 
+    /// <summary>
+    /// 自动优选：变慢或有明显更快的节点时自动切换
+    /// </summary>
+    bool AutoBest, 
+    /// <summary>
+    /// 故障切换：节点连不上时换到备用节点
+    /// </summary>
+    bool Failover, 
+    /// <summary>
+    /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
+    /// </summary>
+    bool Parallel, 
+    string[] ParallelSites, 
+    string SpeedUrl
+) {
+}
+
+class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInfo> {
+    public static FfiConverterTypeSmartSettingsInfo INSTANCE = new FfiConverterTypeSmartSettingsInfo();
+
+    public override SmartSettingsInfo Read(BigEndianStream stream) {
+        return new SmartSettingsInfo(
+            Enabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            AutoBest: FfiConverterBoolean.INSTANCE.Read(stream),
+            Failover: FfiConverterBoolean.INSTANCE.Read(stream),
+            Parallel: FfiConverterBoolean.INSTANCE.Read(stream),
+            ParallelSites: FfiConverterSequenceString.INSTANCE.Read(stream),
+            SpeedUrl: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SmartSettingsInfo value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Enabled)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.AutoBest)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Failover)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Parallel)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.ParallelSites)
+            + FfiConverterString.INSTANCE.AllocationSize(value.SpeedUrl);
+    }
+
+    public override void Write(SmartSettingsInfo value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.Enabled, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.AutoBest, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Failover, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Parallel, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.ParallelSites, stream);
+            FfiConverterString.INSTANCE.Write(value.SpeedUrl, stream);
+    }
+}
+
+
+
+/// <param name="Events">
+/// 最近的自动切换，最新的在前
+/// </param>
+/// <param name="Timeline">
+/// 主分组最近 24 小时的节点使用情况
+/// </param>
+/// <param name="Rescued">
+/// 最近 24 小时避开的故障与变慢次数
+/// </param>
+/// <param name="Parallel">
+/// 多节点并行正在使用的节点
+/// </param>
+public record SmartStatusInfo (
+    SmartGroupInfo[] Groups, 
+    /// <summary>
+    /// 最近的自动切换，最新的在前
+    /// </summary>
+    SwitchEventInfo[] Events, 
+    /// <summary>
+    /// 主分组最近 24 小时的节点使用情况
+    /// </summary>
+    TimelineSegmentInfo[] Timeline, 
+    /// <summary>
+    /// 最近 24 小时避开的故障与变慢次数
+    /// </summary>
+    uint Rescued, 
+    /// <summary>
+    /// 多节点并行正在使用的节点
+    /// </summary>
+    string[] Parallel
+) {
+}
+
+class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
+    public static FfiConverterTypeSmartStatusInfo INSTANCE = new FfiConverterTypeSmartStatusInfo();
+
+    public override SmartStatusInfo Read(BigEndianStream stream) {
+        return new SmartStatusInfo(
+            Groups: FfiConverterSequenceTypeSmartGroupInfo.INSTANCE.Read(stream),
+            Events: FfiConverterSequenceTypeSwitchEventInfo.INSTANCE.Read(stream),
+            Timeline: FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.Read(stream),
+            Rescued: FfiConverterUInt32.INSTANCE.Read(stream),
+            Parallel: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SmartStatusInfo value) {
+        return 0
+            + FfiConverterSequenceTypeSmartGroupInfo.INSTANCE.AllocationSize(value.Groups)
+            + FfiConverterSequenceTypeSwitchEventInfo.INSTANCE.AllocationSize(value.Events)
+            + FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.AllocationSize(value.Timeline)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Rescued)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Parallel);
+    }
+
+    public override void Write(SmartStatusInfo value, BigEndianStream stream) {
+            FfiConverterSequenceTypeSmartGroupInfo.INSTANCE.Write(value.Groups, stream);
+            FfiConverterSequenceTypeSwitchEventInfo.INSTANCE.Write(value.Events, stream);
+            FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.Write(value.Timeline, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Rescued, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.Parallel, stream);
+    }
+}
+
+
+
+/// <param name="Current">
+/// 测速时正在使用的节点
+/// </param>
+/// <param name="Speed">
+/// 字节/秒；失败时为空
+/// </param>
+public record SpeedNodeInfo (
+    string Name, 
+    /// <summary>
+    /// 测速时正在使用的节点
+    /// </summary>
+    bool Current, 
+    uint? DelayMs, 
+    /// <summary>
+    /// 字节/秒；失败时为空
+    /// </summary>
+    ulong? Speed
+) {
+}
+
+class FfiConverterTypeSpeedNodeInfo: FfiConverterRustBuffer<SpeedNodeInfo> {
+    public static FfiConverterTypeSpeedNodeInfo INSTANCE = new FfiConverterTypeSpeedNodeInfo();
+
+    public override SpeedNodeInfo Read(BigEndianStream stream) {
+        return new SpeedNodeInfo(
+            Name: FfiConverterString.INSTANCE.Read(stream),
+            Current: FfiConverterBoolean.INSTANCE.Read(stream),
+            DelayMs: FfiConverterOptionalUInt32.INSTANCE.Read(stream),
+            Speed: FfiConverterOptionalUInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SpeedNodeInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Current)
+            + FfiConverterOptionalUInt32.INSTANCE.AllocationSize(value.DelayMs)
+            + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(value.Speed);
+    }
+
+    public override void Write(SpeedNodeInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Current, stream);
+            FfiConverterOptionalUInt32.INSTANCE.Write(value.DelayMs, stream);
+            FfiConverterOptionalUInt64.INSTANCE.Write(value.Speed, stream);
+    }
+}
+
+
+
+public record SpeedProgressInfo (
+    SpeedStage Stage, 
+    uint Done, 
+    uint Total, 
+    string Node
+) {
+}
+
+class FfiConverterTypeSpeedProgressInfo: FfiConverterRustBuffer<SpeedProgressInfo> {
+    public static FfiConverterTypeSpeedProgressInfo INSTANCE = new FfiConverterTypeSpeedProgressInfo();
+
+    public override SpeedProgressInfo Read(BigEndianStream stream) {
+        return new SpeedProgressInfo(
+            Stage: FfiConverterTypeSpeedStage.INSTANCE.Read(stream),
+            Done: FfiConverterUInt32.INSTANCE.Read(stream),
+            Total: FfiConverterUInt32.INSTANCE.Read(stream),
+            Node: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SpeedProgressInfo value) {
+        return 0
+            + FfiConverterTypeSpeedStage.INSTANCE.AllocationSize(value.Stage)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Done)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Total)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Node);
+    }
+
+    public override void Write(SpeedProgressInfo value, BigEndianStream stream) {
+            FfiConverterTypeSpeedStage.INSTANCE.Write(value.Stage, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Done, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Total, stream);
+            FfiConverterString.INSTANCE.Write(value.Node, stream);
+    }
+}
+
+
+
+/// <summary>
+/// 一次「找最快节点」的结果，`nodes` 按速度从快到慢。
+/// </summary>
+/// <param name="Group">
+/// 切换节点时要操作的分组
+/// </param>
+/// <param name="Region">
+/// 测速时指定的地区范围，取值见 `find_fastest`
+/// </param>
+/// <param name="Unstable">
+/// 测速期间网络波动大，结果仅供参考
+/// </param>
+public record SpeedReportInfo (
+    /// <summary>
+    /// 切换节点时要操作的分组
+    /// </summary>
+    string Group, 
+    /// <summary>
+    /// 测速时指定的地区范围，取值见 `find_fastest`
+    /// </summary>
+    string Region, 
+    long TestedAt, 
+    uint Screened, 
+    SpeedNodeInfo[] Nodes, 
+    ulong Bytes, 
+    /// <summary>
+    /// 测速期间网络波动大，结果仅供参考
+    /// </summary>
+    bool Unstable
+) {
+}
+
+class FfiConverterTypeSpeedReportInfo: FfiConverterRustBuffer<SpeedReportInfo> {
+    public static FfiConverterTypeSpeedReportInfo INSTANCE = new FfiConverterTypeSpeedReportInfo();
+
+    public override SpeedReportInfo Read(BigEndianStream stream) {
+        return new SpeedReportInfo(
+            Group: FfiConverterString.INSTANCE.Read(stream),
+            Region: FfiConverterString.INSTANCE.Read(stream),
+            TestedAt: FfiConverterInt64.INSTANCE.Read(stream),
+            Screened: FfiConverterUInt32.INSTANCE.Read(stream),
+            Nodes: FfiConverterSequenceTypeSpeedNodeInfo.INSTANCE.Read(stream),
+            Bytes: FfiConverterUInt64.INSTANCE.Read(stream),
+            Unstable: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SpeedReportInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Group)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Region)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.TestedAt)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Screened)
+            + FfiConverterSequenceTypeSpeedNodeInfo.INSTANCE.AllocationSize(value.Nodes)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.Bytes)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Unstable);
+    }
+
+    public override void Write(SpeedReportInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Group, stream);
+            FfiConverterString.INSTANCE.Write(value.Region, stream);
+            FfiConverterInt64.INSTANCE.Write(value.TestedAt, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Screened, stream);
+            FfiConverterSequenceTypeSpeedNodeInfo.INSTANCE.Write(value.Nodes, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.Bytes, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Unstable, stream);
+    }
+}
+
+
+
+public record SwitchEventInfo (
+    long At, 
+    string Group, 
+    string FromNode, 
+    string ToNode, 
+    SwitchReason Reason
+) {
+}
+
+class FfiConverterTypeSwitchEventInfo: FfiConverterRustBuffer<SwitchEventInfo> {
+    public static FfiConverterTypeSwitchEventInfo INSTANCE = new FfiConverterTypeSwitchEventInfo();
+
+    public override SwitchEventInfo Read(BigEndianStream stream) {
+        return new SwitchEventInfo(
+            At: FfiConverterInt64.INSTANCE.Read(stream),
+            Group: FfiConverterString.INSTANCE.Read(stream),
+            FromNode: FfiConverterString.INSTANCE.Read(stream),
+            ToNode: FfiConverterString.INSTANCE.Read(stream),
+            Reason: FfiConverterTypeSwitchReason.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SwitchEventInfo value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.At)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Group)
+            + FfiConverterString.INSTANCE.AllocationSize(value.FromNode)
+            + FfiConverterString.INSTANCE.AllocationSize(value.ToNode)
+            + FfiConverterTypeSwitchReason.INSTANCE.AllocationSize(value.Reason);
+    }
+
+    public override void Write(SwitchEventInfo value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.At, stream);
+            FfiConverterString.INSTANCE.Write(value.Group, stream);
+            FfiConverterString.INSTANCE.Write(value.FromNode, stream);
+            FfiConverterString.INSTANCE.Write(value.ToNode, stream);
+            FfiConverterTypeSwitchReason.INSTANCE.Write(value.Reason, stream);
+    }
+}
+
+
+
+/// <summary>
+/// 时间线上的一段：这段时间用的是哪个节点。`rescued` 表示因故障或变慢换过来的。
+/// </summary>
+public record TimelineSegmentInfo (
+    string Node, 
+    long Start, 
+    long End, 
+    bool Rescued
+) {
+}
+
+class FfiConverterTypeTimelineSegmentInfo: FfiConverterRustBuffer<TimelineSegmentInfo> {
+    public static FfiConverterTypeTimelineSegmentInfo INSTANCE = new FfiConverterTypeTimelineSegmentInfo();
+
+    public override TimelineSegmentInfo Read(BigEndianStream stream) {
+        return new TimelineSegmentInfo(
+            Node: FfiConverterString.INSTANCE.Read(stream),
+            Start: FfiConverterInt64.INSTANCE.Read(stream),
+            End: FfiConverterInt64.INSTANCE.Read(stream),
+            Rescued: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TimelineSegmentInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Node)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.Start)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.End)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Rescued);
+    }
+
+    public override void Write(TimelineSegmentInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Node, stream);
+            FfiConverterInt64.INSTANCE.Write(value.Start, stream);
+            FfiConverterInt64.INSTANCE.Write(value.End, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Rescued, stream);
     }
 }
 
@@ -7673,6 +8602,93 @@ class FfiConverterTypeRuleTarget : FfiConverterRustBuffer<RuleTarget>{
 
 
 
+public enum SpeedStage: int {
+    Idle,
+    Screening,
+    Downloading
+}
+
+class FfiConverterTypeSpeedStage: FfiConverterRustBuffer<SpeedStage> {
+    public static FfiConverterTypeSpeedStage INSTANCE = new FfiConverterTypeSpeedStage();
+
+    public override SpeedStage Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1: return SpeedStage.Idle;
+            case 2: return SpeedStage.Screening;
+            case 3: return SpeedStage.Downloading;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSpeedStage.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(SpeedStage value) {
+        return 4;
+    }
+
+    public override void Write(SpeedStage value, BigEndianStream stream) {
+        switch (value) {
+            case SpeedStage.Idle: stream.WriteInt(1); break;
+            case SpeedStage.Screening: stream.WriteInt(2); break;
+            case SpeedStage.Downloading: stream.WriteInt(3); break;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSpeedStage.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+public enum SwitchReason: int {
+    Failed,
+    Slow,
+    Faster,
+    Recovered,
+    Region,
+    Manual
+}
+
+class FfiConverterTypeSwitchReason: FfiConverterRustBuffer<SwitchReason> {
+    public static FfiConverterTypeSwitchReason INSTANCE = new FfiConverterTypeSwitchReason();
+
+    public override SwitchReason Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1: return SwitchReason.Failed;
+            case 2: return SwitchReason.Slow;
+            case 3: return SwitchReason.Faster;
+            case 4: return SwitchReason.Recovered;
+            case 5: return SwitchReason.Region;
+            case 6: return SwitchReason.Manual;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSwitchReason.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(SwitchReason value) {
+        return 4;
+    }
+
+    public override void Write(SwitchReason value, BigEndianStream stream) {
+        switch (value) {
+            case SwitchReason.Failed: stream.WriteInt(1); break;
+            case SwitchReason.Slow: stream.WriteInt(2); break;
+            case SwitchReason.Faster: stream.WriteInt(3); break;
+            case SwitchReason.Recovered: stream.WriteInt(4); break;
+            case SwitchReason.Region: stream.WriteInt(5); break;
+            case SwitchReason.Manual: stream.WriteInt(6); break;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSwitchReason.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
 public enum TakeOver: int {
     SystemProxy,
     Tun,
@@ -7735,6 +8751,37 @@ class FfiConverterOptionalUInt32: FfiConverterRustBuffer<uint?> {
         } else {
             stream.WriteByte(1);
             FfiConverterUInt32.INSTANCE.Write((uint)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalUInt64: FfiConverterRustBuffer<ulong?> {
+    public static FfiConverterOptionalUInt64 INSTANCE = new FfiConverterOptionalUInt64();
+
+    public override ulong? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterUInt64.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(ulong? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterUInt64.INSTANCE.AllocationSize((ulong)value);
+        }
+    }
+
+    public override void Write(ulong? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterUInt64.INSTANCE.Write((ulong)value, stream);
         }
     }
 }
@@ -8641,6 +9688,236 @@ class FfiConverterSequenceTypeRuleProviderInfo: FfiConverterRustBuffer<RuleProvi
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterTypeRuleProviderInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSmartGroupInfo: FfiConverterRustBuffer<SmartGroupInfo[]> {
+    public static FfiConverterSequenceTypeSmartGroupInfo INSTANCE = new FfiConverterSequenceTypeSmartGroupInfo();
+
+    public override SmartGroupInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new SmartGroupInfo[length];
+        var readFn = FfiConverterTypeSmartGroupInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(SmartGroupInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSmartGroupInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(SmartGroupInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeSmartGroupInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSpeedNodeInfo: FfiConverterRustBuffer<SpeedNodeInfo[]> {
+    public static FfiConverterSequenceTypeSpeedNodeInfo INSTANCE = new FfiConverterSequenceTypeSpeedNodeInfo();
+
+    public override SpeedNodeInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new SpeedNodeInfo[length];
+        var readFn = FfiConverterTypeSpeedNodeInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(SpeedNodeInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSpeedNodeInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(SpeedNodeInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeSpeedNodeInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSpeedReportInfo: FfiConverterRustBuffer<SpeedReportInfo[]> {
+    public static FfiConverterSequenceTypeSpeedReportInfo INSTANCE = new FfiConverterSequenceTypeSpeedReportInfo();
+
+    public override SpeedReportInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new SpeedReportInfo[length];
+        var readFn = FfiConverterTypeSpeedReportInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(SpeedReportInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSpeedReportInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(SpeedReportInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeSpeedReportInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSwitchEventInfo: FfiConverterRustBuffer<SwitchEventInfo[]> {
+    public static FfiConverterSequenceTypeSwitchEventInfo INSTANCE = new FfiConverterSequenceTypeSwitchEventInfo();
+
+    public override SwitchEventInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new SwitchEventInfo[length];
+        var readFn = FfiConverterTypeSwitchEventInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(SwitchEventInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSwitchEventInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(SwitchEventInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeSwitchEventInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeTimelineSegmentInfo: FfiConverterRustBuffer<TimelineSegmentInfo[]> {
+    public static FfiConverterSequenceTypeTimelineSegmentInfo INSTANCE = new FfiConverterSequenceTypeTimelineSegmentInfo();
+
+    public override TimelineSegmentInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new TimelineSegmentInfo[length];
+        var readFn = FfiConverterTypeTimelineSegmentInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(TimelineSegmentInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTimelineSegmentInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(TimelineSegmentInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeTimelineSegmentInfo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

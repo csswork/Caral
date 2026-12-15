@@ -63,6 +63,8 @@ fn opts(work: &Path) -> RuntimeOptions {
         tun_fd: None,
         ipv6: false,
         prepend_rules: vec![],
+        speed_route: None,
+        multi_route: None,
     }
 }
 
