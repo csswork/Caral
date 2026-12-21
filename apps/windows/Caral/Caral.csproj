@@ -24,9 +24,9 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
     <SelfContained>true</SelfContained>
-    <!-- Native AOT：发布时编译成原生代码，不带 .NET 运行时；界面程序按体积优化即可 -->
+    <!-- Native AOT：发布时编译成原生代码，不带 .NET 运行时，启动不需要即时编译；生成的代码按速度优化 -->
     <PublishAot>true</PublishAot>
-    <OptimizationPreference>Size</OptimizationPreference>
+    <OptimizationPreference>Speed</OptimizationPreference>
     <!-- 只带英文与简体中文的资源；不把调试符号放进发布目录 -->
     <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>

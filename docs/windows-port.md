@@ -145,7 +145,7 @@ Native AOT 发布要用 MSVC 链接器：需要安装 Visual Studio 生成工具
 | 措施 | 去掉的内容 | 约省 |
 |---|---|---|
 | 只引用 `Microsoft.WindowsAppSDK.WinUI` + `.Runtime` 组件包，不用 `Microsoft.WindowsAppSDK` 总包 | AI（onnxruntime、DirectML、Windows.AI.*）、ML、Search、Widgets、DWriteCore | 60MB |
-| Native AOT 发布（`PublishAot`，按体积优化） | .NET 运行时 191 个文件、26MB 的 `Microsoft.Windows.SDK.NET.dll` 整体；只留用到的代码 | 90MB 以上 |
+| Native AOT 发布（`PublishAot`，按速度优化：`OptimizationPreference=Speed`） | .NET 运行时 191 个文件、26MB 的 `Microsoft.Windows.SDK.NET.dll` 整体；只留用到的代码 | 90MB 以上 |
 | 默认使用系统共享的 Windows App Runtime（`CaralSharedRuntime=true`） | 随包的 WinUI / Windows App SDK 运行时 | 70MB |
 | `SatelliteResourceLanguages=en;zh-Hans`、发布目录不放 pdb | 多语言资源目录、调试符号 | 3MB 以上 |
 

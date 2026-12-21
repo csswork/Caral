@@ -84,7 +84,7 @@
   4. `./gradlew assembleDebug`（或 `assembleRelease`）
 - `fetch-mihomo.sh`：增加参数指定目标平台；补上 `mihomo-android-arm64-v8-v1.19.34.gz`、`mihomo-android-amd64-v1.19.34.gz` 的 SHA-256（取自 GitHub Release 资产的 digest）。
 - 安卓工程目录：`apps/android/`（Gradle、Kotlin、Compose，`minSdk 26`、`targetSdk` 用当时的最新版本）。
-- **发布版开启 R8**（2026-12-21）：`isMinifyEnabled`、`isShrinkResources`，并且只打包英文和中文的依赖库文案（`localeFilters`）。dex 从 23.4MB 降到 2.7MB；加上 Rust 核心改为按体积优化（根目录 `Cargo.toml` 的 `opt-level = "z"`，`libcaral_ffi.so` 从 7.9MB 降到 6.7MB），APK 从 39.3MB 降到 31.3MB。剩下的大头是 `libmihomo.so`（63MB，压缩后 21MB）和 geo 数据（12MB，压缩后 5MB）。
+- **发布版开启 R8**（2026-12-21）：`isMinifyEnabled`、`isShrinkResources`，并且只打包英文和中文的依赖库文案（`localeFilters`）。dex 从 23.4MB 降到 2.7MB，APK 从 39.3MB 降到约 32MB（R8 同时做内联等优化，不会变慢）。Rust 核心保持按速度优化（opt 3），不为体积牺牲速度，见根目录 `Cargo.toml` 的实测数据。剩下的大头是 `libmihomo.so`（63MB，压缩后 21MB）和 geo 数据（12MB，压缩后 5MB）。
   UniFFI 的 Kotlin 绑定通过 JNA 反射调用 Rust（接口方法名就是导出符号名，`Structure` 按字段名读写），所以 `app/proguard-rules.pro` 整包保留了 `uniffi.**` 和 `com.sun.jna.**`。新增依赖反射的库时要在那里补规则，这类问题只会在运行发布版时暴露。
 
 ### 4.2 `caral-core` 平台适配
