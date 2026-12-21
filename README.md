@@ -32,7 +32,7 @@ Paste a subscription link and you are connected. Caral hides ports, cores and ru
 - **Native on every platform** — SwiftUI on macOS, WinUI 3 on Windows, Jetpack Compose on Android. No Electron, no web view, small memory footprint.
 - **One Rust core** — subscription parsing, config generation, core management, rules, LAN sync and AI judgment live in a shared Rust library exposed through UniFFI, so all platforms behave the same.
 - **Official mihomo core** — the stable upstream build, pinned to a version and verified by SHA-256 at build time. No forks, no mystery binaries.
-- **Secrets stay secret** — subscription links and API keys live in the macOS Keychain, Windows Credential Manager (DPAPI) or Android Keystore, and are never written to logs. Plain `http://` subscription links are refused.
+- **Secrets stay secret** — subscription links and API keys live in a private file only you can read on macOS (no repeated Keychain prompts after updates; older Keychain entries are moved over once), Windows Credential Manager (DPAPI) or Android Keystore, and are never written to logs. Plain `http://` subscription links are refused.
 - **No admin rights by default** — Caral starts with the system proxy. TUN mode is opt-in, through a small privileged helper that only forwards an allow-listed set of requests, and only for you.
 - **Understand every request** — see which rule each connection hit and which node it used, test any domain against the live core, and add a rule in one click.
 - **AI-assisted routing (optional)** — ask any OpenAI-compatible model whether a domain should go direct, through the proxy or be rejected. Only the domain, port and current route are sent, you confirm every request, and answers are cached locally.
@@ -94,7 +94,7 @@ Paste a subscription link and you are connected. Caral hides ports, cores and ru
 ### AI judgment (optional)
 
 - Identify the service behind a domain and get a routing suggestion with a confidence score.
-- Works with any OpenAI-compatible endpoint; API key stored in the Keychain.
+- Works with any OpenAI-compatible endpoint; API key stored in a private file only you can read.
 - Privacy first: only the domain, port, current route and matched rule type are sent — never IPs, nodes, groups or subscription details. You confirm every request; results are cached locally for 30 days.
 
 ### Hosts (macOS)
@@ -162,7 +162,7 @@ cargo test -p caral-core --test e2e -- --ignored --nocapture   # end-to-end test
 scripts/build-macos.sh --run     # build and open build/Caral.app
 ```
 
-`build-macos.sh` signs with a self-signed certificate named “Caral Local Signing” from your keychain if present (or set `CARAL_SIGN_IDENTITY`). With a stable signature you only need to click “Always Allow” once for Keychain items; ad-hoc signing prompts again after every rebuild.
+`build-macos.sh` signs with a self-signed certificate named “Caral Local Signing” from your keychain if present (or set `CARAL_SIGN_IDENTITY`). Secrets are kept in private files in the data directory rather than the Keychain, since the Keychain asks again after every rebuild for apps without a Team ID.
 
 Use a separate data folder while debugging so your daily setup stays untouched:
 

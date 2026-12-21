@@ -1,5 +1,6 @@
-//! 订阅链接（含 token）与 AI 服务的 API Key 存放在系统钥匙串（Windows 为凭据管理器），不落盘明文。
-//! 两者分属不同的钥匙串条目。macOS 上局域网同步的密钥例外，存在数据目录的私有文件里（见 [`FileStore`]）。
+//! 订阅链接（含 token）、AI 服务的 API Key、局域网同步密钥的存储，三者分开存放。
+//! Windows 存在凭据管理器里；安卓由界面层提供 Keystore；macOS 存在数据目录里只有当前用户可读写的文件里
+//! （见 [`FileStore`]，钥匙串对自签名的 App 每次更新都要重新授权），旧版钥匙串里的会自动搬过来。
 
 use crate::error::CoreError;
 use crate::error::Result;
@@ -13,7 +14,9 @@ pub trait SecretStore: Send {
 const SERVICE: &str = "Caral 订阅链接";
 const AI_SERVICE: &str = "Caral AI 密钥";
 const LAN_SERVICE: &str = "Caral 局域网同步";
-/// macOS 上存放局域网同步密钥的文件（在数据目录里）。
+/// macOS 上存放三类凭据的文件（在数据目录里）。
+pub const SUBS_FILE: &str = "subscription-secrets.json";
+pub const AI_FILE: &str = "ai-secrets.json";
 pub const LAN_FILE: &str = "lan-secrets.json";
 
 /// 系统钥匙串，参数为钥匙串条目的服务名。
@@ -231,20 +234,26 @@ pub fn from_backend(
     (scoped(SERVICE), scoped(AI_SERVICE), scoped(LAN_SERVICE))
 }
 
-/// 存在数据目录里一个只有当前用户可读写的文件（0600）里，内容是「键 → 值」的 JSON 对象。
+/// 存在数据目录里一个只有当前用户可读写的文件（0600）里，内容是「键 → 值」的 JSON 对象，
+/// 删除的条目记为 `null`（见 [`Migrating`]：删掉的不会再从钥匙串搬回来）。
 ///
-/// macOS 上局域网同步的密钥放在这里：App 用自签名证书签名、没有 Team ID，
-/// 钥匙串按每次构建的 cdhash 记授权，每次更新都会弹授权框；局域网同步启动就要读密钥，体验太差。
+/// macOS 上订阅链接、AI 密钥、局域网同步密钥都放在这里：App 用自签名证书签名、没有 Team ID，
+/// 钥匙串按每次构建的 cdhash 记授权，每次更新后、甚至每次启动（只点了「允许」时）都会弹授权框。
 pub struct FileStore {
     path: std::path::PathBuf,
     lock: std::sync::Mutex<()>,
 }
 
+type Entries = std::collections::BTreeMap<String, Option<String>>;
+
 impl FileStore {
     pub fn new(path: std::path::PathBuf) -> Self {
         Self { path, lock: Default::default() }
     }
-    fn read_all(&self) -> Result<std::collections::BTreeMap<String, String>> {
+    fn guard(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn read_all(&self) -> Result<Entries> {
         match std::fs::read(&self.path) {
             Ok(b) => serde_json::from_slice(&b)
                 .map_err(|e| CoreError::Secret(format!("{} 已损坏：{e}", self.path.display()))),
@@ -252,53 +261,58 @@ impl FileStore {
             Err(e) => Err(CoreError::Secret(e.to_string())),
         }
     }
-    fn write_all(&self, m: &std::collections::BTreeMap<String, String>) -> Result<()> {
+    fn write_all(&self, m: &Entries) -> Result<()> {
         let b = serde_json::to_vec_pretty(m).map_err(|e| CoreError::Secret(e.to_string()))?;
         crate::paths::write_private(&self.path, &b).map_err(|e| CoreError::Secret(e.to_string()))
+    }
+    /// 外层 `None`：文件里没有这一条；`Some(None)`：已删除。
+    fn entry(&self, key: &str) -> Result<Option<Option<String>>> {
+        let _g = self.guard();
+        Ok(self.read_all()?.remove(key))
     }
 }
 
 impl SecretStore for FileStore {
     fn set(&self, key: &str, value: &str) -> Result<()> {
-        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = self.guard();
         let mut m = self.read_all()?;
-        m.insert(key.into(), value.into());
+        m.insert(key.into(), Some(value.into()));
         self.write_all(&m)
     }
     fn get(&self, key: &str) -> Result<Option<String>> {
-        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        Ok(self.read_all()?.remove(key))
+        Ok(self.entry(key)?.flatten())
     }
     fn delete(&self, key: &str) -> Result<()> {
-        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = self.guard();
         let mut m = self.read_all()?;
-        if m.remove(key).is_some() {
+        if m.insert(key.into(), None) != Some(None) {
             self.write_all(&m)?;
         }
         Ok(())
     }
 }
 
-/// 换存储位置时用：先读新位置；新位置没有的条目再到旧位置找一次，找到就搬到新位置，之后不再访问旧位置。
-/// 旧位置读取失败（比如钥匙串授权框里点了「拒绝」）时报错而不是当作没有，免得生成新密钥覆盖掉原来的。
-pub struct Migrating<N, O> {
-    new: N,
+/// 从钥匙串换到文件：先读文件；文件里从没出现过的条目再到钥匙串找一次，找到就写进文件，之后不再访问钥匙串。
+/// 钥匙串读取失败（比如授权框里点了「拒绝」）时报错而不是当作没有，免得生成新密钥覆盖掉原来的；下次启动再试。
+/// 写入、删除只动文件，不碰钥匙串（访问钥匙串就可能弹授权框）。
+pub struct Migrating<O> {
+    new: FileStore,
     old: O,
 }
 
-impl<N: SecretStore, O: SecretStore> Migrating<N, O> {
-    pub fn new(new: N, old: O) -> Self {
+impl<O: SecretStore> Migrating<O> {
+    pub fn new(new: FileStore, old: O) -> Self {
         Self { new, old }
     }
 }
 
-impl<N: SecretStore, O: SecretStore> SecretStore for Migrating<N, O> {
+impl<O: SecretStore> SecretStore for Migrating<O> {
     fn set(&self, key: &str, value: &str) -> Result<()> {
         self.new.set(key, value)
     }
     fn get(&self, key: &str) -> Result<Option<String>> {
-        if let Some(v) = self.new.get(key)? {
-            return Ok(Some(v));
+        if let Some(v) = self.new.entry(key)? {
+            return Ok(v);
         }
         let v = self.old.get(key)?;
         if let Some(v) = &v {
@@ -307,9 +321,7 @@ impl<N: SecretStore, O: SecretStore> SecretStore for Migrating<N, O> {
         Ok(v)
     }
     fn delete(&self, key: &str) -> Result<()> {
-        self.new.delete(key)?;
-        // 旧位置里的也删掉，否则下次读取又会被搬回来
-        self.old.delete(key)
+        self.new.delete(key)
     }
 }
 
@@ -331,37 +343,27 @@ impl SecretStore for Memory {
     }
 }
 
-pub fn system() -> Box<dyn SecretStore> {
-    #[cfg(target_os = "macos")]
-    return Box::new(Keychain(SERVICE));
-    #[cfg(windows)]
-    return Box::new(CredManager(SERVICE));
-    #[cfg(not(any(target_os = "macos", windows)))]
-    return Box::new(Memory::default());
-}
-
-/// 局域网同步的设备密钥与本地状态加密密钥。`root` 为数据目录。
+/// 系统凭据存储。`root` 为数据目录，`file` 为 macOS 上使用的文件名，`service` 为钥匙串 / 凭据管理器里的服务名。
 ///
-/// macOS 上存在数据目录的 [`LAN_FILE`] 里（见 [`FileStore`]），旧版存在钥匙串里的会在第一次读取时搬过来。
-pub fn system_lan(root: &std::path::Path) -> Box<dyn SecretStore> {
+/// macOS 上存在数据目录的私有文件里（见 [`FileStore`]），旧版存在钥匙串里的会在第一次读取时搬过来；
+/// Windows 上存在凭据管理器里（不会弹框）；其他平台只存在内存里。
+#[allow(unused_variables)]
+fn system_store(root: &std::path::Path, file: &str, service: &'static str) -> Box<dyn SecretStore> {
     #[cfg(target_os = "macos")]
-    return Box::new(Migrating::new(FileStore::new(root.join(LAN_FILE)), Keychain(LAN_SERVICE)));
-    #[cfg(not(target_os = "macos"))]
-    let _ = root;
+    return Box::new(Migrating::new(FileStore::new(root.join(file)), Keychain(service)));
     #[cfg(windows)]
-    return Box::new(CredManager(LAN_SERVICE));
+    return Box::new(CredManager(service));
     #[cfg(not(any(target_os = "macos", windows)))]
     return Box::new(Memory::default());
 }
 
-/// AI 服务的 API Key。
-pub fn system_ai() -> Box<dyn SecretStore> {
-    #[cfg(target_os = "macos")]
-    return Box::new(Keychain(AI_SERVICE));
-    #[cfg(windows)]
-    return Box::new(CredManager(AI_SERVICE));
-    #[cfg(not(any(target_os = "macos", windows)))]
-    return Box::new(Memory::default());
+/// 订阅链接、AI 密钥、局域网同步密钥三个存储。`root` 为数据目录。
+pub fn system(root: &std::path::Path) -> (Box<dyn SecretStore>, Box<dyn SecretStore>, Box<dyn SecretStore>) {
+    (
+        system_store(root, SUBS_FILE, SERVICE),
+        system_store(root, AI_FILE, AI_SERVICE),
+        system_store(root, LAN_FILE, LAN_SERVICE),
+    )
 }
 
 #[cfg(test)]
@@ -468,6 +470,9 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        // 上一版写的纯字符串格式能读
+        std::fs::write(&path, br#"{"a":"1"}"#).unwrap();
+        assert_eq!(f.get("a").unwrap().as_deref(), Some("1"));
         // 文件损坏时报错，不当作空（否则会生成新的设备密钥覆盖掉）
         std::fs::write(&path, b"{oops").unwrap();
         assert!(f.get("a").is_err());
@@ -475,28 +480,33 @@ mod tests {
 
     #[test]
     fn migrating_moves_old_entries_once() {
+        let dir = tempfile::tempdir().unwrap();
         let old = Counting::default();
         old.inner.set("device-key", "k").unwrap();
-        let m = Migrating::new(Memory::default(), old);
+        old.inner.set("sub", "https://a").unwrap();
+        let m = Migrating::new(FileStore::new(dir.path().join(LAN_FILE)), old);
         for _ in 0..3 {
             assert_eq!(m.get("device-key").unwrap().as_deref(), Some("k"));
         }
         assert_eq!(m.old.gets.load(std::sync::atomic::Ordering::Relaxed), 1);
         assert_eq!(m.new.get("device-key").unwrap().as_deref(), Some("k"));
-        // 新旧都没有：返回空，之后写入只进新位置
+        // 新旧都没有：返回空，之后写入只进文件
         assert_eq!(m.get("state-key").unwrap(), None);
         m.set("state-key", "s").unwrap();
         assert_eq!(m.old.inner.get("state-key").unwrap(), None);
-        // 删除时新旧都删，不会被搬回来
-        m.delete("device-key").unwrap();
-        assert_eq!(m.get("device-key").unwrap(), None);
+        // 删除后不会再从钥匙串搬回来，也不访问钥匙串
+        let before = m.old.gets.load(std::sync::atomic::Ordering::Relaxed);
+        m.delete("sub").unwrap();
+        assert_eq!(m.get("sub").unwrap(), None);
+        assert_eq!(m.old.gets.load(std::sync::atomic::Ordering::Relaxed), before);
     }
 
     #[test]
     fn migrating_does_not_hide_old_read_errors() {
-        let m = Migrating::new(Memory::default(), Denying::default());
+        let dir = tempfile::tempdir().unwrap();
+        let m = Migrating::new(FileStore::new(dir.path().join(LAN_FILE)), Denying::default());
         assert!(m.get("device-key").is_err());
-        assert_eq!(m.new.get("device-key").unwrap(), None);
+        assert_eq!(m.new.entry("device-key").unwrap(), None);
     }
 
     #[test]

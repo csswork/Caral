@@ -370,7 +370,7 @@ impl Engine {
         if cfg!(target_os = "android") {
             return Err(CoreError::Unsupported);
         }
-        Self::with_secrets(root, resources, secrets::system(), secrets::system_ai(), secrets::system_lan)
+        Self::with_secrets(root, resources, secrets::system)
     }
 
     /// 由宿主平台提供凭据库（安卓：Android Keystore）。数据目录必须明确给出（安卓：`Context.filesDir`）。
@@ -380,7 +380,7 @@ impl Engine {
         backend: std::sync::Arc<dyn secrets::SecretBackend>,
     ) -> Result<Self> {
         let (subs, ai, lan) = secrets::from_backend(backend);
-        Self::with_secrets(Some(root), resources, subs, ai, move |_: &std::path::Path| lan)
+        Self::with_secrets(Some(root), resources, move |_: &std::path::Path| (subs, ai, lan))
     }
 
     /// 测试用：订阅链接只存在内存里，不写入系统钥匙串。
@@ -389,9 +389,10 @@ impl Engine {
         let e = Self::with_secrets(
             Some(root),
             resources,
-            Box::new(secrets::Memory::default()),
-            Box::new(secrets::Memory::default()),
-            |_: &std::path::Path| Box::new(secrets::Memory::default()) as Box<dyn secrets::SecretStore>,
+            |_: &std::path::Path| {
+                let m = || Box::new(secrets::Memory::default()) as Box<dyn secrets::SecretStore>;
+                (m(), m(), m())
+            },
         )?;
         e.lock().no_system_writes = true;
         Ok(e)
@@ -400,12 +401,11 @@ impl Engine {
     fn with_secrets(
         root: Option<PathBuf>,
         resources: Option<PathBuf>,
-        secrets: Box<dyn secrets::SecretStore>,
-        ai_secrets: Box<dyn secrets::SecretStore>,
-        // 局域网同步密钥的存储要用到数据目录（macOS 上存成数据目录里的私有文件）
-        lan_secrets: impl FnOnce(&std::path::Path) -> Box<dyn secrets::SecretStore>,
+        // 订阅链接、AI 密钥、局域网同步密钥的存储；要用到数据目录（macOS 上存成数据目录里的私有文件）
+        make_secrets: impl FnOnce(
+            &std::path::Path,
+        ) -> (Box<dyn secrets::SecretStore>, Box<dyn secrets::SecretStore>, Box<dyn secrets::SecretStore>),
     ) -> Result<Self> {
-        let (secrets, ai_secrets) = (secrets::cached(secrets), secrets::cached(ai_secrets));
         // 使用默认数据目录时，先把旧名称 MyClash 的数据搬过来
         let default_root = root.is_none();
         let paths = Paths::new(root.unwrap_or_else(Paths::default_root));
@@ -413,7 +413,9 @@ impl Engine {
             crate::legacy::migrate_data_dir(&paths.root);
         }
         paths.ensure()?;
-        let lan_secrets = secrets::cached(lan_secrets(&paths.root));
+        let (secrets, ai_secrets, lan_secrets) = make_secrets(&paths.root);
+        let (secrets, ai_secrets, lan_secrets) =
+            (secrets::cached(secrets), secrets::cached(ai_secrets), secrets::cached(lan_secrets));
         crate::applog::init(paths.root.join("caral.log"));
         crate::applog::log(format!("App 启动（核心 {}）", env!("CARGO_PKG_VERSION")));
         let mut settings: Settings = std::fs::read(paths.settings())

@@ -30,7 +30,7 @@ pub enum CoreError {
     Controller(String),
     #[error("系统代理设置失败：{0}")]
     SysProxy(String),
-    #[error("钥匙串操作失败：{0}")]
+    #[error("凭据存储出错：{0}")]
     Secret(String),
     #[error("虚拟网卡模式需要先安装特权助手")]
     HelperRequired,

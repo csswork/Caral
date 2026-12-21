@@ -62,7 +62,7 @@ cp "$APP_DIR/Info.plist" "$APP/Contents/Info.plist"
 # 签名身份：环境变量 CARAL_SIGN_IDENTITY > 钥匙串里的「Caral Local Signing」（本机自签名证书，不受系统信任也能用）> 临时签名。
 # 临时签名每次构建都不同，钥匙串会把新构建当成另一个 App，读取订阅链接时反复弹授权框；
 # 用固定的证书签名能让钥匙串的「可信应用」认出新构建，但没有 Team ID 的签名，钥匙串的分区列表仍按每次构建的 cdhash 记，
-# 所以每次重新构建 / 更新后，每个钥匙串条目还会再问一次（点「始终允许」后同一构建不再问）。彻底不问需要 Developer ID 签名。
+# 所以每次重新构建 / 更新后钥匙串都会重新询问；因此 macOS 上的凭据改存在数据目录的私有文件里，不再用钥匙串。
 IDENTITY="${CARAL_SIGN_IDENTITY:-}"
 if [ -z "$IDENTITY" ] && security find-identity -p codesigning 2>/dev/null | grep -q '"Caral Local Signing"'; then
   IDENTITY="Caral Local Signing"
