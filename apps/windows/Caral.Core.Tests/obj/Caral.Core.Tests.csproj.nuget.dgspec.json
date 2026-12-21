@@ -1,20 +1,20 @@
 {
   "format": 1,
   "restore": {
-    "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\Caral.Core.Tests.csproj": {}
+    "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj": {}
   },
   "projects": {
-    "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\Caral.Core.Tests.csproj": {
+    "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\Caral.Core.Tests.csproj",
+        "projectUniqueName": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj",
         "projectName": "Caral.Core.Tests",
-        "projectPath": "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\Caral.Core.Tests.csproj",
-        "packagesPath": "C:\\Users\\Administrator\\.nuget\\packages\\",
-        "outputPath": "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\obj\\",
+        "projectPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj",
+        "packagesPath": "/Users/haibo/.nuget/packages/",
+        "outputPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "C:\\Users\\Administrator\\AppData\\Roaming\\NuGet\\NuGet.Config"
+          "/Users/haibo/.nuget/NuGet/NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
@@ -27,8 +27,8 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj": {
-                "projectPath": "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj"
+              "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj": {
+                "projectPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj"
               }
             }
           }
@@ -72,7 +72,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "/Users/haibo/.dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",
@@ -348,24 +348,19 @@
             "System.Xml.XPath.XDocument": "(,5.0.32767]"
           }
         }
-      },
-      "runtimes": {
-        "win-x64": {
-          "#import": []
-        }
       }
     },
-    "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj": {
+    "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj",
+        "projectUniqueName": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj",
         "projectName": "Caral.Core",
-        "projectPath": "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj",
-        "packagesPath": "C:\\Users\\Administrator\\.nuget\\packages\\",
-        "outputPath": "D:\\Caral\\apps\\windows\\Caral.Core\\obj\\",
+        "projectPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj",
+        "packagesPath": "/Users/haibo/.nuget/packages/",
+        "outputPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "C:\\Users\\Administrator\\AppData\\Roaming\\NuGet\\NuGet.Config"
+          "/Users/haibo/.nuget/NuGet/NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
@@ -401,6 +396,12 @@
             "CommunityToolkit.Mvvm": {
               "target": "Package",
               "version": "[8.4.2, )"
+            },
+            "Microsoft.NET.ILLink.Tasks": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[10.0.15, )",
+              "autoReferenced": true
             }
           },
           "imports": [
@@ -419,7 +420,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "/Users/haibo/.dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",
@@ -694,11 +695,6 @@
             "System.Xml.XPath": "(,4.3.32767]",
             "System.Xml.XPath.XDocument": "(,5.0.32767]"
           }
-        }
-      },
-      "runtimes": {
-        "win-x64": {
-          "#import": []
         }
       }
     }

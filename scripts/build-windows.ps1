@@ -6,6 +6,10 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1            # 本机架构，输出 build\windows\publish\<rid>\
 #   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Arch x64  # 指定架构（x64 | arm64）
 #   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run       # 编译后直接启动
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -SelfContainedRuntime  # 绿色版：自带 Windows App Runtime
+#
+# 默认产物是 Native AOT 编译的原生 exe，使用系统共享的 Windows App Runtime（不随包携带，约小 70MB）；
+# 用户电脑上没有时，Caral 启动会提示下载微软官方安装包。-SelfContainedRuntime 则把运行时一起打包，解压即用。
 #
 # 需要：.NET 10 SDK（winget install Microsoft.DotNet.SDK.10）；内核与 geo 数据缺失时用 Git Bash 运行下载脚本。
 # 不在 Mac 上准备原生文件时，可加 -BuildRust 在 Windows 上直接编译 Rust 核心
@@ -16,6 +20,7 @@ param(
     [ValidateSet("x64", "arm64", "")]
     [string]$Arch = "",
     [switch]$BuildRust,
+    [switch]$SelfContainedRuntime,
     [switch]$Run
 )
 $ErrorActionPreference = "Stop"
@@ -96,15 +101,22 @@ try {
 
     Write-Host "==> 编译并发布 WinUI 界面（$Rid）"
     $Publish = Join-Path $Out "publish\$Rid"
-    dotnet publish Caral\Caral.csproj -c Release -r $Rid -p:Platform=$Platform -o $Publish
+    # 清掉旧产物：以前自带 .NET / Windows App SDK 运行时的几百个文件不能残留在发布目录里
+    if (Test-Path $Publish) { Remove-Item -Recurse -Force $Publish }
+    $SharedRuntime = if ($SelfContainedRuntime) { "false" } else { "true" }
+    dotnet publish Caral\Caral.csproj -c Release -r $Rid -p:Platform=$Platform -p:CaralSharedRuntime=$SharedRuntime -o $Publish
     if ($LASTEXITCODE -ne 0) { throw "界面编译失败" }
+    # 调试符号不随包发布（Native AOT 的 pdb 有几十 MB）
+    Get-ChildItem $Publish -Recurse -Include *.pdb | Remove-Item -Force
 }
 finally {
     Pop-Location
 }
 
+$files = Get-ChildItem $Publish -Recurse -File
+$mb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
 Write-Host ""
-Write-Host "完成：$Publish\Caral.exe"
+Write-Host "完成：$Publish\Caral.exe（$($files.Count) 个文件，共 $mb MB）"
 Write-Host "调试时可用独立数据目录：`$env:CARAL_DATA_DIR = `"$env:TEMP\caral-dev`"; & `"$Publish\Caral.exe`""
 
 if ($Run) {

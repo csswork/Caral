@@ -435,429 +435,6 @@
           "bin/placeholder/Caral.Core.dll": {}
         }
       }
-    },
-    "net10.0/win-x64": {
-      "CommunityToolkit.Mvvm/8.4.2": {
-        "type": "package",
-        "compile": {
-          "lib/net8.0/CommunityToolkit.Mvvm.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net8.0/CommunityToolkit.Mvvm.dll": {
-            "related": ".xml"
-          }
-        },
-        "build": {
-          "buildTransitive/CommunityToolkit.Mvvm.targets": {}
-        }
-      },
-      "Microsoft.ApplicationInsights/2.23.0": {
-        "type": "package",
-        "compile": {
-          "lib/netstandard2.0/Microsoft.ApplicationInsights.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.0/Microsoft.ApplicationInsights.dll": {
-            "related": ".pdb;.xml"
-          }
-        }
-      },
-      "Microsoft.Bcl.AsyncInterfaces/6.0.0": {
-        "type": "package",
-        "compile": {
-          "lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "Microsoft.Testing.Extensions.Telemetry/2.5.3": {
-        "type": "package",
-        "dependencies": {
-          "Microsoft.ApplicationInsights": "2.23.0",
-          "Microsoft.Testing.Platform": "[2.5.3, 3.0.0)"
-        },
-        "compile": {
-          "lib/net9.0/Microsoft.Testing.Extensions.Telemetry.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "runtime": {
-          "lib/net9.0/Microsoft.Testing.Extensions.Telemetry.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "resource": {
-          "lib/net9.0/cs/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "cs"
-          },
-          "lib/net9.0/de/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "de"
-          },
-          "lib/net9.0/es/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "es"
-          },
-          "lib/net9.0/fr/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "fr"
-          },
-          "lib/net9.0/it/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "it"
-          },
-          "lib/net9.0/ja/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "ja"
-          },
-          "lib/net9.0/ko/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "ko"
-          },
-          "lib/net9.0/pl/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "pl"
-          },
-          "lib/net9.0/pt-BR/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "pt-BR"
-          },
-          "lib/net9.0/ru/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "ru"
-          },
-          "lib/net9.0/tr/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "tr"
-          },
-          "lib/net9.0/zh-Hans/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "zh-Hans"
-          },
-          "lib/net9.0/zh-Hant/Microsoft.Testing.Extensions.Telemetry.resources.dll": {
-            "locale": "zh-Hant"
-          }
-        },
-        "build": {
-          "buildTransitive/net9.0/Microsoft.Testing.Extensions.Telemetry.props": {}
-        },
-        "buildMultiTargeting": {
-          "buildMultiTargeting/Microsoft.Testing.Extensions.Telemetry.props": {}
-        }
-      },
-      "Microsoft.Testing.Extensions.TrxReport.Abstractions/2.5.3": {
-        "type": "package",
-        "dependencies": {
-          "Microsoft.Testing.Platform": "[2.5.3, 3.0.0)"
-        },
-        "compile": {
-          "lib/net9.0/Microsoft.Testing.Extensions.TrxReport.Abstractions.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "runtime": {
-          "lib/net9.0/Microsoft.Testing.Extensions.TrxReport.Abstractions.dll": {
-            "related": ".pdb;.xml"
-          }
-        }
-      },
-      "Microsoft.Testing.Platform/2.5.3": {
-        "type": "package",
-        "compile": {
-          "lib/net9.0/Microsoft.Testing.Platform.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "runtime": {
-          "lib/net9.0/Microsoft.Testing.Platform.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "resource": {
-          "lib/net9.0/cs/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "cs"
-          },
-          "lib/net9.0/de/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "de"
-          },
-          "lib/net9.0/es/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "es"
-          },
-          "lib/net9.0/fr/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "fr"
-          },
-          "lib/net9.0/it/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "it"
-          },
-          "lib/net9.0/ja/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "ja"
-          },
-          "lib/net9.0/ko/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "ko"
-          },
-          "lib/net9.0/pl/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "pl"
-          },
-          "lib/net9.0/pt-BR/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "pt-BR"
-          },
-          "lib/net9.0/ru/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "ru"
-          },
-          "lib/net9.0/tr/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "tr"
-          },
-          "lib/net9.0/zh-Hans/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "zh-Hans"
-          },
-          "lib/net9.0/zh-Hant/Microsoft.Testing.Platform.resources.dll": {
-            "locale": "zh-Hant"
-          }
-        },
-        "build": {
-          "buildTransitive/net9.0/Microsoft.Testing.Platform.props": {},
-          "buildTransitive/net9.0/Microsoft.Testing.Platform.targets": {}
-        },
-        "buildMultiTargeting": {
-          "buildMultiTargeting/Microsoft.Testing.Platform.props": {},
-          "buildMultiTargeting/Microsoft.Testing.Platform.targets": {}
-        }
-      },
-      "Microsoft.Testing.Platform.MSBuild/2.5.3": {
-        "type": "package",
-        "dependencies": {
-          "Microsoft.Testing.Platform": "[2.5.3, 3.0.0)"
-        },
-        "compile": {
-          "lib/net9.0/Microsoft.Testing.Extensions.MSBuild.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "runtime": {
-          "lib/net9.0/Microsoft.Testing.Extensions.MSBuild.dll": {
-            "related": ".pdb;.xml"
-          }
-        },
-        "resource": {
-          "lib/net9.0/cs/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "cs"
-          },
-          "lib/net9.0/de/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "de"
-          },
-          "lib/net9.0/es/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "es"
-          },
-          "lib/net9.0/fr/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "fr"
-          },
-          "lib/net9.0/it/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "it"
-          },
-          "lib/net9.0/ja/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "ja"
-          },
-          "lib/net9.0/ko/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "ko"
-          },
-          "lib/net9.0/pl/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "pl"
-          },
-          "lib/net9.0/pt-BR/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "pt-BR"
-          },
-          "lib/net9.0/ru/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "ru"
-          },
-          "lib/net9.0/tr/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "tr"
-          },
-          "lib/net9.0/zh-Hans/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "zh-Hans"
-          },
-          "lib/net9.0/zh-Hant/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
-            "locale": "zh-Hant"
-          }
-        },
-        "build": {
-          "buildTransitive/Microsoft.Testing.Platform.MSBuild.props": {},
-          "buildTransitive/Microsoft.Testing.Platform.MSBuild.targets": {}
-        },
-        "buildMultiTargeting": {
-          "buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.props": {},
-          "buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets": {}
-        }
-      },
-      "Microsoft.Win32.Registry/5.0.0": {
-        "type": "package",
-        "compile": {
-          "ref/netstandard2.0/Microsoft.Win32.Registry.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "runtimes/win/lib/netstandard2.0/Microsoft.Win32.Registry.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "System.Security.AccessControl/6.0.1": {
-        "type": "package",
-        "compile": {
-          "lib/net6.0/System.Security.AccessControl.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "runtimes/win/lib/net6.0/System.Security.AccessControl.dll": {
-            "related": ".xml"
-          }
-        },
-        "build": {
-          "buildTransitive/netcoreapp3.1/_._": {}
-        }
-      },
-      "xunit.analyzers/2.4.0": {
-        "type": "package"
-      },
-      "xunit.v3/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "xunit.v3.mtp-v2": "[4.0.4]"
-        },
-        "compile": {
-          "lib/net8.0/_._": {}
-        },
-        "runtime": {
-          "lib/net8.0/_._": {}
-        }
-      },
-      "xunit.v3.assert/4.0.4": {
-        "type": "package",
-        "compile": {
-          "lib/net8.0/xunit.v3.assert.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net8.0/xunit.v3.assert.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "xunit.v3.common/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "Microsoft.Bcl.AsyncInterfaces": "6.0.0"
-        },
-        "compile": {
-          "lib/netstandard2.0/xunit.v3.common.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.0/xunit.v3.common.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "xunit.v3.core.mtp-v2/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "Microsoft.Testing.Extensions.Telemetry": "2.5.3",
-          "Microsoft.Testing.Extensions.TrxReport.Abstractions": "2.5.3",
-          "Microsoft.Testing.Platform": "2.5.3",
-          "Microsoft.Testing.Platform.MSBuild": "2.5.3",
-          "xunit.v3.extensibility.core": "[4.0.4]",
-          "xunit.v3.runner.inproc.console": "[4.0.4]"
-        },
-        "compile": {
-          "lib/net8.0/xunit.v3.mtp-v2.dll": {}
-        },
-        "runtime": {
-          "lib/net8.0/xunit.v3.mtp-v2.dll": {}
-        },
-        "build": {
-          "buildTransitive/xunit.v3.core.mtp-v2.props": {},
-          "buildTransitive/xunit.v3.core.mtp-v2.targets": {}
-        }
-      },
-      "xunit.v3.extensibility.core/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "xunit.v3.common": "[4.0.4]"
-        },
-        "compile": {
-          "lib/netstandard2.0/xunit.v3.core.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.0/xunit.v3.core.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "xunit.v3.mtp-v2/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "xunit.analyzers": "2.4.0",
-          "xunit.v3.assert": "[4.0.4]",
-          "xunit.v3.core.mtp-v2": "[4.0.4]"
-        },
-        "compile": {
-          "lib/net8.0/_._": {}
-        },
-        "runtime": {
-          "lib/net8.0/_._": {}
-        }
-      },
-      "xunit.v3.runner.common/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "Microsoft.Win32.Registry": "[5.0.0]",
-          "System.Security.AccessControl": "[6.0.1]",
-          "xunit.v3.common": "[4.0.4]"
-        },
-        "compile": {
-          "lib/netstandard2.0/xunit.v3.runner.common.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.0/xunit.v3.runner.common.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "xunit.v3.runner.inproc.console/4.0.4": {
-        "type": "package",
-        "dependencies": {
-          "xunit.v3.extensibility.core": "[4.0.4]",
-          "xunit.v3.runner.common": "[4.0.4]"
-        },
-        "compile": {
-          "lib/net8.0/xunit.v3.runner.inproc.console.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net8.0/xunit.v3.runner.inproc.console.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "Caral.Core/1.0.0": {
-        "type": "project",
-        "framework": ".NETCoreApp,Version=v10.0",
-        "dependencies": {
-          "CommunityToolkit.Mvvm": "8.4.2"
-        },
-        "compile": {
-          "bin/placeholder/Caral.Core.dll": {}
-        },
-        "runtime": {
-          "bin/placeholder/Caral.Core.dll": {}
-        }
-      }
     }
   },
   "libraries": {
@@ -1454,19 +1031,19 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\Administrator\\.nuget\\packages\\": {}
+    "/Users/haibo/.nuget/packages/": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\Caral.Core.Tests.csproj",
+      "projectUniqueName": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj",
       "projectName": "Caral.Core.Tests",
-      "projectPath": "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\Caral.Core.Tests.csproj",
-      "packagesPath": "C:\\Users\\Administrator\\.nuget\\packages\\",
-      "outputPath": "D:\\Caral\\apps\\windows\\Caral.Core.Tests\\obj\\",
+      "projectPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj",
+      "packagesPath": "/Users/haibo/.nuget/packages/",
+      "outputPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/obj/",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "C:\\Users\\Administrator\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        "/Users/haibo/.nuget/NuGet/NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net10.0"
@@ -1479,8 +1056,8 @@
           "framework": "net10.0",
           "targetAlias": "net10.0",
           "projectReferences": {
-            "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj": {
-              "projectPath": "D:\\Caral\\apps\\windows\\Caral.Core\\Caral.Core.csproj"
+            "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj": {
+              "projectPath": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj"
             }
           }
         }
@@ -1524,7 +1101,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
+        "runtimeIdentifierGraphPath": "/Users/haibo/.dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
         "packagesToPrune": {
           "Microsoft.CSharp": "(,4.7.32767]",
           "Microsoft.VisualBasic": "(,10.4.32767]",
@@ -1799,11 +1376,6 @@
           "System.Xml.XPath": "(,4.3.32767]",
           "System.Xml.XPath.XDocument": "(,5.0.32767]"
         }
-      }
-    },
-    "runtimes": {
-      "win-x64": {
-        "#import": []
       }
     }
   }

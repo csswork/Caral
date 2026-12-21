@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Caral")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+98fa636900dfc40adfb8f2efc731a5172a357d84")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c17516623cbdaae8c0b03094a561db417c4fca2c")]
 [assembly: System.Reflection.AssemblyProductAttribute("Caral")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Caral.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
