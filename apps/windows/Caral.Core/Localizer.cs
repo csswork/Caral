@@ -44,7 +44,7 @@ public sealed class Localizer
                 Dictionary<string, string>? map;
                 try
                 {
-                    map = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file));
+                    map = JsonSerializer.Deserialize(File.ReadAllText(file), CoreJson.Default.DictionaryStringString);
                 }
                 catch (Exception)
                 {

@@ -16,7 +16,7 @@ namespace Caral.Pages;
 internal enum RulePolicy { All, Proxy, Direct, Reject }
 
 /// <summary>规则表的一行：显示用的文字和颜色都已算好（只读属性的类，供 x:Bind 使用）。</summary>
-public sealed class RuleLine
+public sealed partial class RuleLine
 {
     internal RuleLine(RuleRow r)
     {
@@ -46,7 +46,7 @@ public sealed class RuleLine
 }
 
 /// <summary>规则集卡片（只读属性的类，供 x:Bind 使用）。</summary>
-public sealed class ProviderLine
+public sealed partial class ProviderLine
 {
     internal ProviderLine(RuleProviderInfo p, bool connected, bool updating)
     {

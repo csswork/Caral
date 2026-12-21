@@ -13,6 +13,10 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+#if CARAL_SHARED_RUNTIME
+        // 先连接系统共享的 Windows App Runtime：后面的 AppInstance、WinUI 都依赖它
+        if (!WindowsAppRuntime.Initialize()) return 1;
+#endif
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var key = AppInstance.FindOrRegisterForKey("Caral.Main");
         if (!key.IsCurrent)

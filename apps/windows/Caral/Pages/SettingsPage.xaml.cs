@@ -313,7 +313,7 @@ public sealed partial class SettingsPage : CaralPage
 /// 设备列表的一行（x:Bind 用，只读属性）：在 <see cref="LanDeviceRow"/> 之上算好显示用的颜色与可见性。
 /// 主题切换时页面会重新加载，所以颜色在创建时取一次即可。
 /// </summary>
-public sealed class LanDeviceItem
+public sealed partial class LanDeviceItem
 {
     public LanDeviceItem(LanDeviceRow row, bool divider)
     {

@@ -1,7 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Windows 版界面（WinUI 3，非打包、自带 Windows App SDK 运行时）。只能在 Windows 上编译：XAML 编译器是 Windows 程序。
+    Windows 版界面（WinUI 3，非打包）。只能在 Windows 上编译：XAML 编译器是 Windows 程序。
     原生文件（caral_ffi.dll、mihomo.exe、geo 数据、语言包）由 macOS 上的 scripts/build-windows.sh 准备到 build/windows/。
+
+    体积相关的三个选择（详见 docs/windows-port.md「发布体积」）：
+    - 只引用用到的 Windows App SDK 组件包（WinUI + Runtime），不用总包：总包会带上 AI、ML、搜索、小组件等约 60MB 用不到的组件。
+    - Native AOT 发布：编译成原生 exe，不再带 .NET 运行时，WinRT 投影也只留用到的部分。
+    - 默认使用系统共享的 Windows App Runtime（CaralSharedRuntime=true），启动时连接；缺少时提示用户安装（见 WindowsAppRuntime.cs）。
+      需要绿色版（自带运行时、解压即用）时发布加 -p:CaralSharedRuntime=false。
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -17,12 +23,30 @@
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
+    <!-- Native AOT：发布时编译成原生代码，不带 .NET 运行时；界面程序按体积优化即可 -->
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <!-- 只带英文与简体中文的资源；不把调试符号放进发布目录 -->
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <!-- 通知区域图标直接调用 Win32（函数指针回调） -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- 自己写 Main：先做单实例检查，再启动界面 -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <!-- 界面工程还没在 Windows 上完整编译验证过：警告先不阻断构建 -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Windows App Runtime：默认用系统共享的（不随包携带），自己在 Main 里连接，缺少时给出中英文提示 -->
+  <PropertyGroup>
+    <CaralSharedRuntime Condition="'$(CaralSharedRuntime)' == ''">true</CaralSharedRuntime>
+    <WindowsAppSDKSelfContained Condition="'$(CaralSharedRuntime)' != 'true'">true</WindowsAppSDKSelfContained>
+    <!-- 关掉 SDK 自带的启动初始化（失败时只弹英文对话框并跳到文档页），改由 WindowsAppRuntime.Initialize 处理 -->
+    <WindowsAppSdkBootstrapInitialize Condition="'$(CaralSharedRuntime)' == 'true'">false</WindowsAppSdkBootstrapInitialize>
+    <!-- 编译进 Microsoft.WindowsAppSDK.Release / Runtime.Version 等版本常量，连接运行时要用 -->
+    <WindowsAppSdkIncludeVersionInfo>true</WindowsAppSdkIncludeVersionInfo>
+    <DefineConstants Condition="'$(CaralSharedRuntime)' == 'true'">$(DefineConstants);CARAL_SHARED_RUNTIME</DefineConstants>
   </PropertyGroup>
 
   <!-- 没指定架构时按平台选择 -->
@@ -37,9 +61,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <!--
+      不引用 Microsoft.WindowsAppSDK 总包：它还依赖 AI、ML（onnxruntime + DirectML）、Search、Widgets、DWrite，
+      界面都用不到。WinUI 会带上 Foundation（AppInstance 等）、InteractiveExperiences、Base；Runtime 提供版本常量。
+      升级时这两个包的版本保持一致。
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
-    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
   </ItemGroup>
 
   <ItemGroup>

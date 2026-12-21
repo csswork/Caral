@@ -10,10 +10,12 @@
 using System;
 using System.Reflection;
 
+[assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
+[assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
 [assembly: System.Reflection.AssemblyCompanyAttribute("Caral")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ae57ebc5f3c3a35c3ef20361f77a46a02ccc8996")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+98fa636900dfc40adfb8f2efc731a5172a357d84")]
 [assembly: System.Reflection.AssemblyProductAttribute("Caral")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Caral.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

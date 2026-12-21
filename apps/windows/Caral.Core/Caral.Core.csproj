@@ -7,6 +7,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Caral.Core</RootNamespace>
+    <!-- 界面以 Native AOT 发布：这里开启裁剪 / AOT 分析，不兼容的写法（如反射式 JSON）在编译时就报错 -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
   <!-- 绑定由 scripts/build-windows.sh 生成到 Ffi/CaralFfi.cs（不提交），生成时在文件头关闭编译警告 -->

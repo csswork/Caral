@@ -285,7 +285,7 @@ public sealed partial class NodesPage : CaralPage
 }
 
 /// <summary>节点行 / 卡片的显示数据（在 <see cref="NodeRow"/> 之上算好颜色、可见性等，供 x:Bind 直接绑定）。</summary>
-public sealed class NodeItem
+public sealed partial class NodeItem
 {
     public NodeItem(NodeRow row, bool testingAll, bool showKind, bool showCardKind)
     {

@@ -127,7 +127,7 @@ public sealed partial class SubscriptionsPage : CaralPage
 }
 
 /// <summary>订阅卡片要显示的内容（只读属性的类，供 x:Bind 使用）。</summary>
-public sealed class ProfileCardItem
+public sealed partial class ProfileCardItem
 {
     public ProfileCardItem(ProfileRow row, bool canUpdate, Brush avatar)
     {

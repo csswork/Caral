@@ -97,18 +97,12 @@ public sealed class Prefs
 
     [JsonIgnore] public string? Path { get; private set; }
 
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     public static Prefs Load(string path)
     {
         Prefs p;
         try
         {
-            p = JsonSerializer.Deserialize<Prefs>(File.ReadAllText(path), Json) ?? new();
+            p = JsonSerializer.Deserialize(File.ReadAllText(path), CoreJson.Default.Prefs) ?? new();
         }
         catch (Exception)
         {
@@ -125,7 +119,7 @@ public sealed class Prefs
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             var tmp = Path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, CoreJson.Default.Prefs));
             File.Move(tmp, Path, overwrite: true);
         }
         catch (IOException)
