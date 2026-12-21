@@ -1,7 +1,6 @@
 //! mihomo RESTful 控制接口客户端，走 Unix socket / Windows 命名管道（不开 TCP 端口，其他网页和局域网设备无法访问）。
 //! 请求量很小，这里手写最小的 HTTP/1.1 客户端，避免引入完整的 HTTP 栈。
 
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -180,33 +179,6 @@ impl Controller {
         .map(drop)
     }
 
-    /// 并发测试整个分组的延迟，返回 节点名 → 毫秒（超时的节点不在结果里）。
-    pub fn group_delay(
-        &self,
-        group: &str,
-        url: &str,
-        timeout_ms: u32,
-    ) -> Result<HashMap<String, u32>> {
-        let path = format!(
-            "/group/{}/delay?url={}&timeout={timeout_ms}",
-            enc(group),
-            enc(url)
-        );
-        let v = self.request(
-            "GET",
-            &path,
-            None,
-            Duration::from_millis(u64::from(timeout_ms) + 15_000),
-        )?;
-        Ok(v.as_object()
-            .map(|o| {
-                o.iter()
-                    .filter_map(|(k, v)| Some((k.clone(), v.as_u64()? as u32)))
-                    .collect()
-            })
-            .unwrap_or_default())
-    }
-
     /// 测试单个节点的延迟。超时或不可达时 mihomo 返回错误状态码，这里返回 Ok(None)；
     /// 无论结果如何，mihomo 都会把这次结果记进节点历史，之后 /proxies 里能读到。
     pub fn proxy_delay(&self, name: &str, url: &str, timeout_ms: u32) -> Result<Option<u32>> {
@@ -215,11 +187,12 @@ impl Controller {
             enc(name),
             enc(url)
         );
+        // 内核到点会回 504；个别节点（如握手卡住的 AnyTLS）到点后仍不返回，这里再多等 2 秒就放弃
         match self.request(
             "GET",
             &path,
             None,
-            Duration::from_millis(u64::from(timeout_ms) + 5_000),
+            Duration::from_millis(u64::from(timeout_ms) + 2_000),
         ) {
             Ok(v) => Ok(v["delay"].as_u64().map(|d| d as u32)),
             Err(CoreError::Controller(_)) => Ok(None),

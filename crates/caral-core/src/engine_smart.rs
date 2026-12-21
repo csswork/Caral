@@ -34,7 +34,7 @@ const HEAD_TIMEOUT: Duration = Duration::from_secs(6);
 const WARMUP: Duration = Duration::from_millis(500);
 /// 测延迟的并发数。同时测全部节点会互相抢带宽，结果偏高
 const SCREEN_WORKERS: usize = 8;
-const SCREEN_TIMEOUT_MS: u32 = 3000;
+const SCREEN_TIMEOUT_MS: u32 = 5000;
 /// 除当前节点外，下载测速的候选数
 const FINALISTS: usize = 4;
 const HISTORY_FILE: &str = "speed-tests.json";
