@@ -11,3 +11,16 @@
 /Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Release/net10.0/refint/Caral.Core.dll
 /Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Release/net10.0/Caral.Core.pdb
 /Users/haibo/dev/Caral/apps/windows/Caral.Core/obj/Release/net10.0/ref/Caral.Core.dll
+D:\Caral\apps\windows\Caral.Core\bin\Release\net10.0\Caral.Core.deps.json
+D:\Caral\apps\windows\Caral.Core\bin\Release\net10.0\Caral.Core.dll
+D:\Caral\apps\windows\Caral.Core\bin\Release\net10.0\Caral.Core.pdb
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.csproj.AssemblyReference.cache
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.GeneratedMSBuildEditorConfig.editorconfig
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.AssemblyInfoInputs.cache
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.AssemblyInfo.cs
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.csproj.CoreCompileInputs.cache
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.sourcelink.json
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.dll
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\refint\Caral.Core.dll
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\Caral.Core.pdb
+D:\Caral\apps\windows\Caral.Core\obj\Release\net10.0\ref\Caral.Core.dll
