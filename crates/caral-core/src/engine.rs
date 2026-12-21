@@ -100,7 +100,7 @@ impl Default for Settings {
             // 安卓不能改系统代理，只能用 VpnService 接管
             take: if cfg!(target_os = "android") { Take::Tun } else { Take::SystemProxy },
             auto_connect: false,
-            test_url: "https://www.gstatic.com/generate_204".into(),
+            test_url: DEFAULT_TEST_URL.into(),
             selections: HashMap::new(),
             saved_selections: HashMap::new(),
             custom_rules: Vec::new(),
@@ -345,6 +345,17 @@ const FALLBACK_SAVE_SECS: u32 = 30;
 /// 钥匙串里 AI API Key 的账户名
 const AI_KEY: &str = "api-key";
 
+/// 测延迟的地址。用 http：经 REALITY / Vision 等节点时，https 还要在隧道里再做一次 TLS 握手，
+/// 加上 unified-delay 的二次请求，很容易超过测速上限，整组节点都显示超时。
+const DEFAULT_TEST_URL: &str = "http://www.gstatic.com/generate_204";
+/// 旧版本的默认测速地址：读到它时换成新的默认值（界面没有修改入口，只可能是默认值）
+const OLD_DEFAULT_TEST_URL: &str = "https://www.gstatic.com/generate_204";
+/// 单个节点测延迟的上限（毫秒）
+const DELAY_TIMEOUT_MS: u32 = 5000;
+/// 测整组延迟时同时测几个节点。一次全部交给内核会让大量节点共用同一个超时、互相抢带宽，
+/// 卡住的节点还会拖住整个请求，结果几乎全是超时
+const DELAY_WORKERS: usize = 12;
+
 /// 记录"系统代理是我们设的"，崩溃后下次启动据此恢复，不误改其他软件设置的代理。
 const SYSPROXY_MARK: &str = "sysproxy.on";
 /// 记录"助手正在为我们运行虚拟网卡模式的内核"，异常退出后下次启动据此让助手停下。
@@ -405,10 +416,13 @@ impl Engine {
         let lan_secrets = secrets::cached(lan_secrets(&paths.root));
         crate::applog::init(paths.root.join("caral.log"));
         crate::applog::log(format!("App 启动（核心 {}）", env!("CARGO_PKG_VERSION")));
-        let settings: Settings = std::fs::read(paths.settings())
+        let mut settings: Settings = std::fs::read(paths.settings())
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        if settings.test_url == OLD_DEFAULT_TEST_URL {
+            settings.test_url = DEFAULT_TEST_URL.into();
+        }
         let store = Store::open(paths.clone(), secrets)?;
         #[cfg(target_os = "macos")]
         if default_root {
@@ -1262,7 +1276,22 @@ impl Engine {
             (r.core.controller().clone(), g.settings.test_url.clone())
         };
         // 测速耗时数秒，期间不持有锁，界面仍可刷新状态
-        ctl.group_delay(group, &url, 5000)?;
+        let all = ctl.proxies()?;
+        let all = &all["proxies"];
+        if all[group]["all"].is_null() {
+            return Err(CoreError::Controller(format!("找不到分组 {group}")));
+        }
+        let mut seen = std::collections::HashSet::new();
+        let nodes: Vec<String> = all[group]["all"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|n| !is_internal_group(n) && is_testable(all, n))
+            .filter(|n| seen.insert(*n))
+            .map(str::to_owned)
+            .collect();
+        delay_all(&ctl, &nodes, &url);
         Self::spawn_geo_lookup(&self.lock(), group);
         self.groups()
     }
@@ -1274,7 +1303,7 @@ impl Engine {
             let r = g.running.as_ref().ok_or(CoreError::NotRunning)?;
             (r.core.controller().clone(), g.settings.test_url.clone())
         };
-        ctl.proxy_delay(node, &url, 5000)?;
+        ctl.proxy_delay(node, &url, DELAY_TIMEOUT_MS)?;
         self.groups()
     }
 
@@ -1627,6 +1656,29 @@ impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+/// 分组成员是否需要测延迟：排除 DIRECT / REJECT 等内置策略，保留代理节点与子分组。
+fn is_testable(all: &Value, n: &str) -> bool {
+    !matches!(
+        all[n]["type"].as_str(),
+        None | Some("Direct" | "Reject" | "RejectDrop" | "Compatible" | "Pass" | "Dns")
+    )
+}
+
+/// 逐个测节点延迟（限制并发），每个节点有自己的超时，卡住的节点不会拖住其他节点。
+/// 结果由内核记进各节点的历史，之后从 /proxies 读取。
+fn delay_all(ctl: &Controller, nodes: &[String], url: &str) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..DELAY_WORKERS.min(nodes.len()) {
+            scope.spawn(|| {
+                while let Some(n) = nodes.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let _ = ctl.proxy_delay(n, url, DELAY_TIMEOUT_MS);
+                }
+            });
+        }
+    });
 }
 
 /// 本地端口是否已被占用。
@@ -2130,6 +2182,49 @@ mod tests {
         assert_eq!(rule_kind("RuleSet"), "RULE-SET");
         assert_eq!(rule_kind("Match"), "MATCH");
         assert_eq!(rule_kind("ProcessName"), "PROCESS-NAME");
+    }
+
+    #[test]
+    fn test_group_tests_each_node_independently() {
+        if mihomo::find(None).is_none() {
+            eprintln!("缺少 vendor/mihomo，跳过");
+            return;
+        }
+        let good = smart::tests::fake(1_000_000);
+        let sub = format!(
+            "proxies:\n  - {{name: 香港 好, type: socks5, server: 127.0.0.1, port: {}}}\n  - {{name: 香港 坏, type: socks5, server: 127.0.0.1, port: 1}}\nproxy-groups:\n  - {{name: 主, type: select, proxies: [香港 好, 香港 坏, DIRECT]}}\nrules: ['MATCH,主']\n",
+            good.port
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        e.update_settings(17899, false, Take::PortOnly, false).unwrap();
+        {
+            let mut g = e.lock();
+            let m = g.store.add(sub.as_bytes(), Incoming { name: "t".into(), ..Default::default() }).unwrap();
+            g.store.set_current(&m.id).unwrap();
+            g.settings.test_url = "http://delay.test/".into();
+        }
+        e.connect().unwrap();
+        let groups = e.test_group("主").unwrap();
+        let main = groups.iter().find(|g| g.name == "主").unwrap();
+        let delay = |name: &str| main.nodes.iter().find(|n| n.name == name).unwrap().delay_ms;
+        assert!(delay("香港 好").is_some_and(|d| d > 0), "可用节点应测出正延迟: {:?}", delay("香港 好"));
+        assert_eq!(delay("香港 坏"), Some(0), "不可用节点应为 0（超时）");
+        assert_eq!(delay("DIRECT"), None, "DIRECT 不参与测速");
+        e.disconnect().unwrap();
+    }
+
+    #[test]
+    fn migrates_old_default_test_url_but_keeps_custom() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.json");
+        std::fs::write(&settings_path, format!(r#"{{"test_url":"{OLD_DEFAULT_TEST_URL}"}}"#)).unwrap();
+        let e = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        assert_eq!(e.settings().test_url, DEFAULT_TEST_URL);
+
+        std::fs::write(&settings_path, r#"{"test_url":"http://cp.cloudflare.com/generate_204"}"#).unwrap();
+        let e = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
+        assert_eq!(e.settings().test_url, "http://cp.cloudflare.com/generate_204");
     }
 
     #[test]
