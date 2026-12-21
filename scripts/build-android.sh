@@ -18,6 +18,9 @@ export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | 
 
 echo "==> 1/4 编译 Rust 核心（arm64-v8a，API 26）"
 cargo ndk -t arm64-v8a -P 26 -o "$JNI" build --release -p caral-ffi
+# 再显式拷一次：Cargo 复用缓存时产物的修改时间可能比 jniLibs 里的旧，cargo-ndk 会因此跳过拷贝，
+# 留下上一次（比如改编译参数之前）的库
+cp target/aarch64-linux-android/release/libcaral_ffi.so "$JNI/arm64-v8a/libcaral_ffi.so"
 
 echo "==> 2/4 生成 Kotlin 绑定"
 # release 版安卓库已 strip，读不到 UniFFI 元数据；用本机库生成（两端接口相同）
