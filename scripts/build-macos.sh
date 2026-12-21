@@ -50,6 +50,9 @@ echo "==> 5/5 组装 Caral.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Caral"
+# 去掉符号表（约 7MB，主要是静态链接进来的 Rust 核心的导出符号）：运行时用不到，Xcode 发布版默认也这样做。
+# 必须在下面签名之前
+strip "$APP/Contents/MacOS/Caral"
 # 语言包（SwiftPM 资源包）、图标、虚拟网卡助手
 cp -R "$(dirname "$BIN")/Caral_Caral.bundle" "$APP/Contents/Resources/"
 cp "$APP_DIR/Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"

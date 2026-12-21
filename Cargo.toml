@@ -7,6 +7,10 @@ edition = "2024"
 license = "UNLICENSED"
 
 [profile.release]
+# 按体积优化：核心只负责界面逻辑、订阅解析与配置生成，流量由 mihomo 处理，不在性能热路径上。
+# 实测（2026-12-21，macOS arm64 的 libcaral_ffi.dylib）：opt 3 为 7.45MB，"s" 为 6.21MB，"z" 为 5.03MB；
+# lto 改成 "fat" 没有额外收益。三端的核心库都随之变小。
+opt-level = "z"
 lto = "thin"
 codegen-units = 1
 strip = true

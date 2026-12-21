@@ -15,6 +15,8 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     buildFeatures { compose = true; buildConfig = true }
+    // 界面语言只有英文和简体中文（自带语言包）：依赖库里其他语言的系统文案不打包
+    androidResources { localeFilters += listOf("en", "zh-rCN", "zh-rHK", "zh-rTW") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -23,7 +25,11 @@ android {
     packaging { jniLibs { useLegacyPackaging = true } }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8：压缩、优化代码并去掉用不到的资源（未开启时 Compose 与 Kotlin 库全量打包，dex 约 23MB）。
+            // JNA / UniFFI 绑定依赖反射，保留规则见 proguard-rules.pro
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 发布版不可调试；沿用之前各版本的签名，老用户才能直接覆盖升级
             signingConfig = signingConfigs.getByName("debug")
         }
