@@ -139,7 +139,7 @@
   xattr -dr com.apple.quarantine /Applications/Caral.app
   ```
 
-- **Windows**：把 `Caral-win-x64.zip` 或 `Caral-win-arm64.zip` 解压到任意位置，运行 `Caral.exe`。无需安装，无需管理员权限。
+- **Windows**：把 `Caral-win-x64.zip` 或 `Caral-win-arm64.zip` 解压到任意位置，运行 `Caral.exe`。无需安装，无需管理员权限。Caral 使用系统共享的微软 Windows App Runtime；电脑上没有时，首次启动会提示下载官方安装包（每台电脑只需装一次）。
 - **安卓**：安装 APK，首次连接时允许 VPN 权限。
 
 ## 安全与隐私

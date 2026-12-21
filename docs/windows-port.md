@@ -8,7 +8,7 @@
 - **目标**：与 macOS 版一致的核心体验：导入 Clash / Clash Meta 订阅、选节点、规则/全局/直连、系统代理、测速、连接记录、自定义规则、规则测试、局域网同步。
 - **原则**：沿用「Rust 核心 + 原生界面」。界面用 **WinUI 3（C#，Windows App SDK）**，通过 UniFFI 生成的 C# 绑定调用 `caral-ffi`；内核仍用 **mihomo 官方稳定版**并校验 SHA-256。
 - **最低系统**：Windows 10 2004（19041）；首发 x64 与 ARM64（Windows on ARM 原生）。
-- **运行方式**：非打包（unpackaged）、自带 Windows App SDK 运行时，解压即用；普通用户权限，不需要管理员。
+- **运行方式**：非打包（unpackaged），解压即用；普通用户权限，不需要管理员。界面以 Native AOT 编译，使用系统共享的 Windows App Runtime（缺少时首次启动提示安装，见 §6.3）。
 
 ### 不在首版范围
 
@@ -78,7 +78,7 @@
 - 主窗口为 Mac 式侧边栏：品牌标识、导航（选中为反色块）、底部状态小卡片。
 - 国旗：Windows 自带的 Segoe UI Emoji 不显示国旗，打包了 Twemoji Mozilla 字体（`Assets/Fonts/`，Apache 2.0 + CC-BY 4.0）作为 emoji 回退字体（`CaralFontFamily`）。
 
-其他：自绘标题栏；**单实例**（`AppInstance.FindOrRegisterForKey`，再次启动会唤起已运行的窗口）；**通知区域图标**（H.NotifyIcon，左键打开、右键连接/模式/退出）；关闭窗口默认缩到通知区域，「退出」才断开并恢复系统代理。
+其他：自绘标题栏；**单实例**（`AppInstance.FindOrRegisterForKey`，再次启动会唤起已运行的窗口）；**通知区域图标**（`TrayIcon.cs` 直接调用 Win32 `Shell_NotifyIconW` 与系统原生弹出菜单，左键打开、右键连接/模式/智能选路/退出；资源管理器重启后自动重新添加）；关闭窗口默认缩到通知区域，「退出」才断开并恢复系统代理。
 
 图标由 macOS 版已有的品牌标志 `Brand/logo.png` 转换而来（`scripts/icon/make-windows-icon.py`，只换格式不改设计）。
 
@@ -131,9 +131,35 @@ winget install Microsoft.DotNet.SDK.10
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 ```
 
+Native AOT 发布要用 MSVC 链接器：需要安装 Visual Studio 生成工具的「使用 C++ 的桌面开发」工作负载（`-BuildRust` 编译 Rust 本来就需要它；GitHub 的 Windows 运行器已预装）。
+本机没装 Windows App Runtime 2.7 时，运行发布产物会先弹出安装提示（见 §6.3）；也可以加 `-SelfContainedRuntime` 打绿色版。
+
 输出 `build\windows\publish\win-<arch>\Caral.exe`。调试时用独立数据目录：`$env:CARAL_DATA_DIR = "$env:TEMP\caral-dev"`。
 
 原生文件可以先在 Mac 上用 `scripts/build-windows.sh` 准备；也可以加 `-BuildRust` 完全在 Windows 上构建（需 Rust、VS 生成工具的 C++ 工作负载、`uniffi-bindgen-cs`）。内核与 geo 数据缺失时脚本会用 Git Bash 运行下载脚本获取并校验。仓库的 `.gitattributes` 让 `.sh` 在 Windows 上检出时保持 LF。
+
+### 6.3 发布体积
+
+1.0.0 的 Windows 包解压后 333MB / 540 个文件（zip 约 130MB），其中只有约 82MB 是必需的（mihomo 61MB、geo 数据 12MB、Rust 核心 9MB），其余都是随包携带的运行时。现在的做法：
+
+| 措施 | 去掉的内容 | 约省 |
+|---|---|---|
+| 只引用 `Microsoft.WindowsAppSDK.WinUI` + `.Runtime` 组件包，不用 `Microsoft.WindowsAppSDK` 总包 | AI（onnxruntime、DirectML、Windows.AI.*）、ML、Search、Widgets、DWriteCore | 60MB |
+| Native AOT 发布（`PublishAot`，按体积优化） | .NET 运行时 191 个文件、26MB 的 `Microsoft.Windows.SDK.NET.dll` 整体；只留用到的代码 | 90MB 以上 |
+| 默认使用系统共享的 Windows App Runtime（`CaralSharedRuntime=true`） | 随包的 WinUI / Windows App SDK 运行时 | 70MB |
+| `SatelliteResourceLanguages=en;zh-Hans`、发布目录不放 pdb | 多语言资源目录、调试符号 | 3MB 以上 |
+
+预计解压后约 100MB、zip 约 40MB，其中 mihomo 等必需文件占了大部分。
+
+**共享运行时**：`Program.Main` 第一件事是调用 `WindowsAppRuntime.Initialize()`，通过 Bootstrap API 连接系统里的 Windows App Runtime（版本常量来自 `Microsoft.WindowsAppSDK.Runtime` 包，升级 SDK 时自动跟随）。没有安装时按系统语言弹出说明，点「是」用浏览器下载与 SDK 版本、处理器架构对应的微软官方安装包（`https://aka.ms/windowsappsdk/<主.次>/latest/windowsappruntimeinstall-<x64|arm64>.exe`，约 120MB，只需装一次，其他应用共用），装好后重新打开 Caral。不使用 SDK 自带的启动初始化：它失败时只弹英文对话框并打开文档页。
+需要绿色版时：`build-windows.ps1 -SelfContainedRuntime`（等同 `dotnet publish -p:CaralSharedRuntime=false`），把运行时一起打包，体积约多 70MB。
+
+**Native AOT 的约束**（改代码时注意）：
+
+- JSON 一律走源生成：类型登记在 `Caral.Core/CoreJson.cs`。反射式 `JsonSerializer` 在 AOT 下会失败，而读写语言包、`ui.json` 的地方都会吞掉异常，表现为「静默回到默认值」。`Caral.Core` 开了 `IsAotCompatible`，这类写法在编译时就会报错。
+- XAML 只用 `x:Bind`；作为列表项交给 WinUI 的类，以及实现 WinRT 接口的类，都声明为 `partial`（CsWinRT 要为它们生成互操作代码）。
+- 原生调用用 `LibraryImport`，回调用 `[UnmanagedCallersOnly]` 函数指针（参见 `TrayIcon.cs`）。
+- 在 Mac 上可以验证逻辑层：用一个引用 `Caral.Core` 的小控制台程序 `dotnet publish -r osx-arm64 -p:PublishAot=true`，配本机的 `libcaral_ffi.dylib` 运行（2026-12-21 验证：0 个 AOT 警告，语言包、偏好读写、同步/异步 FFI 调用、错误码全部正常）。
 
 ## 7. 里程碑
 
@@ -156,7 +182,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 
 仍待验证：
 
-- H.NotifyIcon 在非打包应用里用 `ms-appx:///Assets/Caral.ico` 加载图标。
+- Native AOT 发布的界面（2026-12-21 起）：各页面、列表、导航、主题切换在 AOT 下是否正常；发布目录的文件数与体积。
+- 自己实现的通知区域图标：高 DPI 下图标是否清晰、右键菜单位置（任务栏在底部 / 侧边）、点菜单外部能否关闭、资源管理器重启后图标是否恢复。
+- 共享运行时：在没装 Windows App Runtime 2.7 的干净系统上，中英文安装提示与下载链接是否正确；装好后能否正常启动。
 - 命名管道在长时间、高并发下的表现（并发请求时 `ERROR_PIPE_BUSY` 的重试、流式接口的读超时）。
 - WinINet 设置后 Edge / Chrome 是否立即生效；断开后是否正确恢复原有的「自动检测」设置。
 - Job 对象：在任务管理器里结束 Caral 后 mihomo.exe 是否随之退出。
@@ -170,4 +198,4 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run
 | uniffi-bindgen-cs 跟进 UniFFI 新版本较慢 | 锁定 0.32.2；升级时三端绑定一起重新生成 |
 | 命名管道被同机其他用户抢先创建（管道名可推算） | 只会导致连接失败；请求带随机 secret，内核不认就不响应。M3 可改为随机管道名并校验 `GetNamedPipeServerProcessId` |
 | 杀毒软件误报 mihomo.exe | 使用官方发布版并校验哈希；M4 做代码签名 |
-| Windows App SDK 2.x 与 H.NotifyIcon 的兼容性 | H.NotifyIcon 2.4.1 依赖 WASDK ≥ 1.6；如有问题可改为自己 P/Invoke `Shell_NotifyIconW` |
+| 用户电脑上没有 Windows App Runtime | 首次启动给出中英文说明并直接下载官方安装包；必要时用 `-SelfContainedRuntime` 发布绿色版 |

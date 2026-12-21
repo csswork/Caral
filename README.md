@@ -139,7 +139,7 @@ Grab the latest build from [Releases](https://github.com/csswork/Caral/releases/
   xattr -dr com.apple.quarantine /Applications/Caral.app
   ```
 
-- **Windows** — unzip `Caral-win-x64.zip` or `Caral-win-arm64.zip` anywhere and run `Caral.exe`. No installer and no admin rights required.
+- **Windows** — unzip `Caral-win-x64.zip` or `Caral-win-arm64.zip` anywhere and run `Caral.exe`. No installer and no admin rights required. Caral uses the shared Microsoft Windows App Runtime; if it is missing, Caral offers to download the official installer on first launch (once per computer).
 - **Android** — install the APK and allow the VPN permission when you first connect.
 
 ## Security & privacy
