@@ -109,6 +109,8 @@ final class AppModel {
     var findingFastest = false
     /// 节点列表只显示这个地区（* = 全部）
     var listRegion = "*"
+    /// 节点名 → 所属地区（出口 IP 实测优先），用于显示国旗
+    private(set) var nodeRegions: [String: String] = [:]
     var speedProgress: SpeedProgressInfo?
     /// 当前订阅的测速历史，最新的在前
     var speedReports: [SpeedReportInfo] = []
@@ -311,6 +313,12 @@ final class AppModel {
         }
     }
 
+    /// 节点的国旗：查过出口 IP 的按实际所在地区，其余按名称推断。
+    func nodeFlag(_ name: String) -> String? {
+        if let r = nodeRegions[name], r != "other" { return NodeFlag.flag(countryCode: r) }
+        return NodeFlag.flag(for: name)
+    }
+
     func refreshGroups() {
         guard !profiles.isEmpty else { groups = []; return }
         perform({ try $0.groups() }) { g in self.applyGroups(g) }
@@ -318,6 +326,9 @@ final class AppModel {
 
     private func applyGroups(_ g: [ProxyGroup]) {
         groups = g
+        var regions: [String: String] = [:]
+        for n in g.flatMap(\.nodes) where !n.region.isEmpty { regions[n.name] = n.region }
+        nodeRegions = regions
         if selectedGroup == nil || !g.contains(where: { $0.name == selectedGroup && $0.selectable }) {
             selectedGroup = g.first(where: \.selectable)?.name
         }

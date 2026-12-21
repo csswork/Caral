@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import app.caral.ui.AppearancePref
 import app.caral.ui.L
 import app.caral.ui.Localizer
+import app.caral.ui.NodeFlag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -99,6 +100,9 @@ object AppModel {
     var ipUpdatedAt by mutableStateOf<Long?>(null)
 
     var groups by mutableStateOf<List<ProxyGroup>>(emptyList())
+    /** 节点名 → 所属地区（出口 IP 实测优先），用于显示国旗 */
+    var nodeRegions by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
     var selectedGroup by mutableStateOf<String?>(null)
     var profiles by mutableStateOf<List<ProfileInfo>>(emptyList())
     var settingsLoaded by mutableStateOf(false)
@@ -251,10 +255,15 @@ object AppModel {
 
     private fun applyGroups(g: List<ProxyGroup>) {
         groups = g
+        nodeRegions = g.flatMap { it.nodes }.filter { it.region.isNotEmpty() }.associate { it.name to it.region }
         if (selectedGroup == null || g.none { it.name == selectedGroup && it.selectable }) {
             selectedGroup = g.firstOrNull { it.selectable }?.name
         }
     }
+
+    /** 节点的国旗：查过出口 IP 的按实际所在地区，其余按名称推断。 */
+    fun nodeFlag(name: String): String? =
+        nodeRegions[name]?.takeIf { it != "other" }?.let(NodeFlag::flagForCountry) ?: NodeFlag.flag(name)
 
     // MARK: 连接（VPN 授权由 MainActivity 处理）
 

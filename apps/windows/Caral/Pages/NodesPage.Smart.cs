@@ -61,7 +61,7 @@ public sealed partial class NodesPage
     private void RefreshCurrent()
     {
         var now = Model.SmartLeaf?.Now ?? "";
-        CurrentNode.Text = string.Join(" ", new[] { NodeFlag.Flag(now), NodeFlag.DisplayName(now) }.Where(x => !string.IsNullOrEmpty(x)));
+        CurrentNode.Text = string.Join(" ", new[] { Model.NodeFlagOf(now), NodeFlag.DisplayName(now) }.Where(x => !string.IsNullOrEmpty(x)));
         SetSmartTag(CurrentTag, Model, Model.CurrentGroup);
         GroupButton.Visibility = Ui.Show(Model.CurrentGroup is not null);
         GroupName.Text = Model.CurrentGroup?.Name ?? "";

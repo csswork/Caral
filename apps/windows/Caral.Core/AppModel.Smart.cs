@@ -265,7 +265,7 @@ public sealed partial class AppModel
                 return new SpeedRow(
                     n.Name,
                     NodeFlag.DisplayName(n.Name),
-                    NodeFlag.Flag(n.Name) ?? "",
+                    NodeFlagOf(n.Name) ?? "",
                     Fmt.Delay(delay),
                     QualityOf.Delay(delay),
                     n.Speed is { } s ? Fmt.Speed(s) : L.T("smart.failed"),

@@ -179,7 +179,7 @@ private fun NodeRow(n: ProxyNode, selected: Boolean, testing: Boolean, onSelect:
         // 左侧色条：延迟状态（选中时为紫色）
         Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(if (selected) c.accent else c.delayFill(n.delayMs).copy(alpha = if (n.delayMs == null) 0.6f else 1f)))
         Spacer(Modifier.width(Space.m))
-        val flag = NodeFlag.flag(n.name)
+        val flag = AppModel.nodeFlag(n.name)
         Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
             if (flag != null) Text(flag, fontSize = FontSize.body) else Icon(IconName.GLOBE, IconSize.s, c.text3)
         }

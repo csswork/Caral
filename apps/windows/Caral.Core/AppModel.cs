@@ -353,12 +353,19 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         .Select(g => new GroupRow(g.Name, g.Now, g.Nodes.Length, g.Name == CurrentGroup?.Name))
         .ToList();
 
+    /// <summary>节点的国旗：查过出口 IP 的按实际所在地区，其余按名称推断。</summary>
+    public string? NodeFlagOf(string name) =>
+        FlagFor(name, Groups.SelectMany(g => g.Nodes).FirstOrDefault(n => n.Name == name && n.Region.Length > 0)?.Region);
+
+    private static string? FlagFor(string name, string? region) =>
+        region is { Length: > 0 } r && r != "other" ? NodeFlag.FlagForCountry(r) : NodeFlag.Flag(name);
+
     public IReadOnlyList<NodeRow> NodeRows => CurrentGroup is not { } g
         ? []
         : g.Nodes.Where(n => EffectiveListRegion is var r && (r == "*" || n.Region == r)).Select(n => new NodeRow(
             n.Name,
             NodeFlag.DisplayName(n.Name),
-            NodeFlag.Flag(n.Name) ?? "",
+            FlagFor(n.Name, n.Region) ?? "",
             Fmt.NodeKind(n.Kind),
             n.DelayMs,
             _testingNodes.Contains(n.Name) ? L.T("nodes.testing") : Fmt.Delay(n.DelayMs),

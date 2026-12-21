@@ -471,7 +471,7 @@ private fun reasonText(r: SwitchReason) = L(
 private fun NodeName(name: String, strong: Boolean) {
     val c = Theme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
-        NodeFlag.flag(name)?.let {
+        AppModel.nodeFlag(name)?.let {
             Text(it, fontSize = FontSize.body)
             Spacer(Modifier.width(Space.s))
         }

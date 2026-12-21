@@ -288,14 +288,15 @@ struct FilterChip: View {
     }
 }
 
-/// 国旗：识别不出国家时用地球图标占位，保持对齐。
+/// 国旗（查过出口 IP 的按实际所在地区）：识别不出国家时用地球图标占位，保持对齐。
 struct FlagView: View {
+    @Environment(AppModel.self) private var model
     let name: String
     var size: CGFloat = ui(16)
 
     var body: some View {
         Group {
-            if let f = NodeFlag.flag(for: name) {
+            if let f = model.nodeFlag(name) {
                 Text(f).font(.system(size: size))
             } else {
                 Icon(.globe, size: size * 0.9).foregroundStyle(Theme.text3)

@@ -122,7 +122,7 @@ private fun ConnectCard(onConnect: () -> Unit) {
                 val node = m.currentNode
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val name = node?.name ?: "—"
-                    NodeFlag.flag(name)?.let { Text(it, fontSize = FontSize.callout); Spacer(Modifier.width(Space.s)) }
+                    m.nodeFlag(name)?.let { Text(it, fontSize = FontSize.callout); Spacer(Modifier.width(Space.s)) }
                     Text(
                         NodeFlag.displayName(name), fontSize = FontSize.callout, fontWeight = FontWeight.SemiBold, color = c.text,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),

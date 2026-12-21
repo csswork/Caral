@@ -193,7 +193,7 @@ public sealed partial class HomePage : CaralPage
         // 当前节点：主分组正在用的节点
         var group = Model.MainGroup;
         var now = group?.Now is { Length: > 0 } n ? n : null;
-        var flag = now is null ? null : NodeFlag.Flag(now);
+        var flag = now is null ? null : Model.NodeFlagOf(now);
         NodeFlagText.Text = flag ?? "";
         NodeFlagText.Visibility = Ui.Show(flag is not null);
         NodeName.Text = now is null ? "—" : NodeFlag.DisplayName(now);

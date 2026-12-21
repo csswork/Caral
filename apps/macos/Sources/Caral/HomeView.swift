@@ -196,7 +196,7 @@ private struct NodeLine: View {
     var body: some View {
         let name = model.mainGroup?.now
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            if let n = name, let f = NodeFlag.flag(for: n) { Text(f).font(.system(size: FontSize.title3)) }
+            if let n = name, let f = model.nodeFlag(n) { Text(f).font(.system(size: FontSize.title3)) }
             Text(name.map(NodeFlag.displayName) ?? "—")
                 .font(.system(size: FontSize.title3, weight: .semibold))
                 .tracking(ui(-0.2))
