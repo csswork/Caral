@@ -24,8 +24,9 @@ use crate::connections::{ConnStore, LiveUse};
 use crate::controller::Controller;
 use crate::error::Result;
 use crate::netmemory::NetMemory;
+use crate::nodegeo::NodeRegions;
 use crate::paths::write_private;
-use crate::region;
+use crate::region::Regions;
 
 const LOG_FILE: &str = "smart-log.json";
 const MAX_EVENTS: usize = 300;
@@ -184,6 +185,10 @@ pub(super) struct Shared {
     /// 多节点并行正在使用的节点
     parallel: Mutex<Vec<String>>,
     memory: Mutex<NetMemory>,
+    /// 节点出口 IP 实际所在的地区
+    pub(super) regions: Mutex<NodeRegions>,
+    /// 正在后台查询节点出口地区
+    pub(super) geo_busy: AtomicBool,
     /// 换过几次网络，后台线程据此察觉
     network_changes: AtomicU64,
     /// 状态变化计数，界面据此决定是否重新读取
@@ -211,6 +216,8 @@ impl Shared {
             path,
             parallel: Mutex::default(),
             memory: Mutex::new(NetMemory::load(root)),
+            regions: Mutex::new(NodeRegions::load(root, smart::unix_now())),
+            geo_busy: AtomicBool::new(false),
             network_changes: AtomicU64::new(0),
             generation: AtomicU64::new(0),
             timing: Mutex::default(),
@@ -219,9 +226,16 @@ impl Shared {
 
     pub(super) fn forget_profile(&self, id: &str) {
         lock(&self.memory).forget_profile(id);
+        lock(&self.regions).forget_profile(id);
     }
 
-    fn touch(&self) {
+    /// 这个订阅里各节点所属的地区（查过出口 IP 的用实测结果）。
+    pub(super) fn regions(&self, profile: &str) -> Regions {
+        lock(&self.regions).regions(profile)
+    }
+
+    /// 状态有变化，界面会重新读取分组与自动选路状态。
+    pub(super) fn touch(&self) {
         self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -354,6 +368,7 @@ impl Engine {
     /// 内核启动或重载后：隐藏的测速分组指回主分组，恢复自动选中的节点。
     pub(super) fn after_core_ready(g: &Inner, ctl: &Controller) {
         Self::reset_speed_group(g, ctl);
+        Self::reset_geo_group(g, ctl);
         let id = g.store.current_id().unwrap_or_default();
         lock(&g.auto.overlay).retain(|group, o| g.settings.smart.enabled && o.profile == id && ctl.select(group, &o.node).is_ok());
         Self::sync_auto(g, true);
@@ -553,7 +568,7 @@ impl Topo {
             if t.leaf.get(name) == Some(name) {
                 t.now.insert(name.clone(), v["now"].as_str().unwrap_or_default().to_owned());
                 let nodes = v["all"].as_array().into_iter().flatten().filter_map(Value::as_str);
-                t.members.insert(name.clone(), nodes.filter(|n| !smart::member_region(all, n).is_empty()).map(str::to_owned).collect());
+                t.members.insert(name.clone(), nodes.filter(|n| smart::is_real_node(all, n)).map(str::to_owned).collect());
             }
         }
         t
@@ -790,7 +805,7 @@ impl Worker {
                 continue;
             }
             let base = lock(&self.auto.overlay).get(&group).map_or_else(|| cfg.selections.get(&group).unwrap_or(&current).clone(), |o| o.base.clone());
-            if !self.scope(&group, &base, &policy.region).contains(&node) {
+            if !self.scope(cfg, &group, &base, &policy.region).contains(&node) {
                 continue; // 订阅里没有了，或不在现在允许的范围里
             }
             let results = self.delay(cfg, &[current.clone(), node.clone()], 3000);
@@ -819,7 +834,7 @@ impl Worker {
         let node = self.groups[name].node.clone();
         let overlay = lock(&self.auto.overlay).get(name).cloned();
         let base = overlay.as_ref().map_or_else(|| cfg.selections.get(name).unwrap_or(&node).clone(), |o| o.base.clone());
-        let scope = self.scope(name, &base, if auto { &policy.region } else { "" });
+        let scope = self.scope(cfg, name, &base, if auto { &policy.region } else { "" });
 
         let on_node = |c: &&LiveUse, n: &str| c.chain.iter().any(|x| x == name) && c.chain.last().is_some_and(|x| x == n);
         let mine: Vec<&LiveUse> = live.iter().filter(|c| on_node(c, &node)).collect();
@@ -944,7 +959,7 @@ impl Worker {
         let policy = cfg.policies.get(&leaf).cloned().unwrap_or_default();
         let base = lock(&self.auto.overlay).get(&leaf).map_or_else(|| cfg.selections.get(&leaf).unwrap_or(&node).clone(), |o| o.base.clone());
         let region = if cfg.auto_best && !policy.pinned { policy.region.as_str() } else { "" };
-        let scope = self.scope(&leaf, &base, region);
+        let scope = self.scope(cfg, &leaf, &base, region);
         let mut nodes = vec![node.clone()];
         nodes.extend(self.backups(&scope, &node).into_iter().take(9));
         let results = self.delay(cfg, &nodes, 3000);
@@ -968,17 +983,18 @@ impl Worker {
     }
 
     /// 可以换过去的节点（含当前节点）。看不出地区的节点可能在任何国家，除非用户明确选了「全部」，否则不自动切换。
-    fn scope(&self, group: &str, base: &str, want: &str) -> Vec<String> {
+    fn scope(&self, cfg: &Cfg, group: &str, base: &str, want: &str) -> Vec<String> {
+        let regions = self.auto.regions(&cfg.profile);
         let want = match want {
             "*" => None,
-            "" => match region::region_of(base) {
+            "" => match regions.of(base) {
                 Some(r) => Some(r),
                 None => return Vec::new(),
             },
             r => Some(r.to_owned()),
         };
         let nodes = self.topo.members.get(group).into_iter().flatten();
-        nodes.filter(|n| want.as_ref().is_none_or(|w| region::region_code(n) == *w)).cloned().collect()
+        nodes.filter(|n| want.as_ref().is_none_or(|w| regions.code(n) == *w)).cloned().collect()
     }
 
     fn cooling(&self, node: &str) -> bool {

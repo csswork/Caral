@@ -14,6 +14,7 @@ pub mod hosts;
 mod legacy;
 mod mihomo;
 mod netmemory;
+mod nodegeo;
 pub mod paths;
 pub mod platform;
 mod region;

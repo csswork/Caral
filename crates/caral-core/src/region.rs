@@ -1,5 +1,9 @@
 //! 从节点名推断地区：优先名称里的旗帜 emoji，其次国家 / 城市关键词，最后独立的两字母代码。
 //! 规则与 macOS 界面的 `Flags.swift` 保持一致。
+//!
+//! 名称写的不一定准，全部测速后查到的出口 IP 所在地区（见 `nodegeo`）优先，见 [`Regions`]。
+
+use std::collections::HashMap;
 
 /// 关键词按顺序匹配，较长或易混的放前面（如「印度尼西亚」在「印度」之前）。
 const KEYWORDS: &[(&str, &[&str])] = &[
@@ -76,9 +80,24 @@ pub fn region_of(name: &str) -> Option<String> {
 /// 识别不出地区的节点归入的类别。
 pub const OTHER: &str = "other";
 
-/// 节点所属的地区代码；识别不出时为 [`OTHER`]。
-pub fn region_code(name: &str) -> String {
-    region_of(name).unwrap_or_else(|| OTHER.to_owned())
+/// 节点所属地区：查到过出口 IP 所在地的用实测结果，其余按名称推断。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Regions(HashMap<String, String>);
+
+impl Regions {
+    /// `measured`：节点名 → 出口 IP 所在的国家代码。
+    pub fn new(measured: HashMap<String, String>) -> Self {
+        Self(measured)
+    }
+
+    pub fn of(&self, name: &str) -> Option<String> {
+        self.0.get(name).cloned().or_else(|| region_of(name))
+    }
+
+    /// 所属的地区代码；识别不出时为 [`OTHER`]。
+    pub fn code(&self, name: &str) -> String {
+        self.of(name).unwrap_or_else(|| OTHER.to_owned())
+    }
 }
 
 /// 名称里的第一个旗帜 emoji（两个连续的区域指示符）→ 国家代码。
@@ -90,7 +109,7 @@ fn flag(name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::region_of;
+    use super::{Regions, region_of};
 
     #[test]
     fn recognizes_flags_keywords_and_codes() {
@@ -107,5 +126,13 @@ mod tests {
         ] {
             assert_eq!(region_of(name).as_deref(), want, "{name}");
         }
+    }
+
+    #[test]
+    fn measured_region_wins_over_name() {
+        let r = Regions::new([("香港 01".to_owned(), "JP".to_owned())].into());
+        assert_eq!(r.code("香港 01"), "JP");
+        assert_eq!(r.code("香港 02"), "HK");
+        assert_eq!(r.code("高速专线 5"), "other");
     }
 }

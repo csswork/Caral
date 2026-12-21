@@ -64,6 +64,8 @@ pub struct RuntimeOptions {
     pub speed_route: Option<SpeedRoute>,
     /// 智能选路的多节点并行；None 表示没有启用
     pub multi_route: Option<MultiRoute>,
+    /// 查询节点出口地区的通道，做法同测速通道：隐藏分组 + 一条只匹配查询域名的规则
+    pub geo_route: Option<SpeedRoute>,
 }
 
 /// 下载测速通道：一个隐藏的手动分组，加一条只匹配测速域名的规则。
@@ -80,6 +82,7 @@ pub struct SpeedRoute {
 
 /// 隐藏测速分组的名称前缀，界面据此过滤。
 const SPEED_GROUP: &str = "__caral_speed";
+const GEO_GROUP: &str = "__caral_geo";
 
 /// Caral 自己注入的隐藏分组，不在界面上展示。
 pub fn is_internal_group(name: &str) -> bool {
@@ -118,6 +121,11 @@ pub fn multi_group_name(profile: &Profile) -> String {
 /// 隐藏测速分组的名称；订阅里已有同名的分组或节点时加后缀避开。
 pub fn speed_group_name(profile: &Profile) -> String {
     free_name(profile, SPEED_GROUP)
+}
+
+/// 查询节点出口地区用的隐藏分组名；订阅里已有同名的分组或节点时加后缀避开。
+pub fn geo_group_name(profile: &Profile) -> String {
+    free_name(profile, GEO_GROUP)
 }
 
 fn free_name(profile: &Profile, base: &str) -> String {
@@ -241,6 +249,9 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
         out.insert("rules".into(), Value::Sequence(rules));
     }
     if let Some(r) = &opts.speed_route {
+        add_speed_route(&mut out, r);
+    }
+    if let Some(r) = &opts.geo_route {
         add_speed_route(&mut out, r);
     }
     if opts.tun_fd.is_some() {
@@ -595,7 +606,21 @@ mod tests {
             prepend_rules: vec![],
             speed_route: None,
             multi_route: None,
+            geo_route: None,
         }
+    }
+
+    #[test]
+    fn geo_route_coexists_with_speed_route() {
+        let p = parse(b"proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\n").unwrap();
+        let speed = SpeedRoute { group: speed_group_name(&p), main: "G".into(), host: "speed.example.com".into() };
+        let geo = SpeedRoute { group: geo_group_name(&p), main: "G".into(), host: "geo.example.com".into() };
+        assert!(is_internal_group(&geo.group));
+        let (cfg, _) = build_runtime_config(&p, &RuntimeOptions { speed_route: Some(speed), geo_route: Some(geo), ..opts() });
+        let rules: Vec<&str> = cfg["rules"].as_sequence().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(rules, ["DOMAIN,geo.example.com,__caral_geo", "DOMAIN,speed.example.com,__caral_speed", "MATCH,G"]);
+        let groups: Vec<&str> = cfg["proxy-groups"].as_sequence().unwrap().iter().filter_map(|g| g["name"].as_str()).collect();
+        assert_eq!(groups, ["G", "__caral_speed", "__caral_geo"]);
     }
 
     #[test]

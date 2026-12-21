@@ -20,7 +20,7 @@ use super::{Engine, Inner, MultiRoute, ProxyMode, Settings, SpeedRoute, speed_gr
 use crate::controller::Controller;
 use crate::error::{CoreError, Result};
 use crate::paths::write_private;
-use crate::region::region_code;
+use crate::region::Regions;
 
 const DEFAULT_SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes=4194304";
 /// 每个节点测几轮。出口网络会波动，只测一次容易误判；第二轮倒序，避免总是先测的占便宜
@@ -242,15 +242,20 @@ pub(super) fn is_node(all: &Value, n: &str) -> bool {
         && !matches!(all[n]["type"].as_str(), None | Some("Direct" | "Reject" | "RejectDrop" | "Compatible" | "Pass" | "Dns"))
 }
 
+/// 真正的代理节点，且不是订阅的信息条目。
+pub(super) fn is_real_node(all: &Value, n: &str) -> bool {
+    is_node(all, n) && !is_info_entry(n)
+}
+
 /// 分组成员所属的地区，供界面按国家归类；分组、直连、订阅的信息条目不归类，返回空字符串。
-pub(super) fn member_region(all: &Value, n: &str) -> String {
-    if is_node(all, n) && !is_info_entry(n) { region_code(n) } else { String::new() }
+pub(super) fn member_region(all: &Value, n: &str, regions: &Regions) -> String {
+    if is_real_node(all, n) { regions.code(n) } else { String::new() }
 }
 
 /// 同 [`member_region`]，用于未连接时：`kind` 为订阅里写的节点类型，不是节点时为 None。
-pub(super) fn profile_region(n: &str, kind: Option<&str>) -> String {
+pub(super) fn profile_region(n: &str, kind: Option<&str>, regions: &Regions) -> String {
     let real = kind.is_some_and(|k| !matches!(k, "direct" | "reject" | "dns"));
-    if real && !is_info_entry(n) { region_code(n) } else { String::new() }
+    if real && !is_info_entry(n) { regions.code(n) } else { String::new() }
 }
 
 #[derive(Debug, PartialEq)]
@@ -263,7 +268,7 @@ struct Candidates {
 /// 找出要比较的节点。`all` 为内核 `/proxies` 的内容。
 /// 分组选中的可能是另一个分组：沿引用找到真正选中节点的那个手动分组。
 /// `region` 的取值见 [`Engine::find_fastest`]。
-fn candidates(all: &Value, group: &str, region: &str) -> Option<Candidates> {
+fn candidates(all: &Value, group: &str, region: &str, regions: &Regions) -> Option<Candidates> {
     let members = |g: &str| -> Vec<String> {
         all[g]["all"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
     };
@@ -286,14 +291,14 @@ fn candidates(all: &Value, group: &str, region: &str) -> Option<Candidates> {
     // 没有正在用的节点时不限地区
     let want = match region {
         "*" => None,
-        "" => current.as_deref().map(region_code),
+        "" => current.as_deref().map(|c| regions.code(c)),
         r => Some(r.to_owned()),
     };
     let nodes: Vec<String> = members(&target)
         .into_iter()
         .filter(|n| is_node(n))
         .filter(|n| current.as_ref() == Some(n) || !is_info_entry(n))
-        .filter(|n| want.as_ref().is_none_or(|r| region_code(n) == *r))
+        .filter(|n| want.as_ref().is_none_or(|r| regions.code(n) == *r))
         .collect();
     // 正在用的节点不在比较范围内（指定了其他国家）时，不拿它作对照
     let current = current.filter(|c| nodes.contains(c));
@@ -449,7 +454,7 @@ impl Engine {
     /// `region` 为比较范围：空 = 当前节点所在地区，`*` = 全部地区，`other` = 识别不出地区的节点，其余为国家代码。
     /// 找最快节点：阻塞到测完，约 15–40 秒。进度用 [`Engine::speed_progress`] 查询。
     pub fn find_fastest(&self, group: &str, region: &str) -> Result<SpeedReport> {
-        let (ctl, route, port, s, profile_id) = {
+        let (ctl, route, port, s, profile_id, regions) = {
             let g = self.lock();
             let s = g.settings.clone();
             if !s.smart.enabled {
@@ -461,13 +466,14 @@ impl Engine {
             }
             let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
             let route = Self::speed_route(&s, &g.store.load(&id)?).ok_or(CoreError::SmartNoNodes)?;
-            (r.core.controller().clone(), route, s.mixed_port, s, id)
+            let regions = g.auto.regions(&id);
+            (r.core.controller().clone(), route, s.mixed_port, s, id, regions)
         };
         let busy = Busy::acquire(&self.smart)?;
         let cancelled = || self.smart.cancel.load(Ordering::SeqCst);
 
         let all = ctl.proxies()?;
-        let c = candidates(&all["proxies"], group, region).ok_or(CoreError::SmartNoNodes)?;
+        let c = candidates(&all["proxies"], group, region, &regions).ok_or(CoreError::SmartNoNodes)?;
         let delays = self.screen(&ctl, &c.nodes, &s.test_url);
         if cancelled() {
             return Err(CoreError::Cancelled);
@@ -636,24 +642,35 @@ pub(super) mod tests {
 
     #[test]
     fn follows_nested_groups_and_limits_region() {
-        let c = candidates(&proxies(), "漏网", "").unwrap();
+        let none = Regions::default();
+        let c = candidates(&proxies(), "漏网", "", &none).unwrap();
         assert_eq!(c, Candidates { group: "主".into(), current: Some("香港 01".into()), nodes: vec!["香港 01".into(), "香港 02".into()] });
-        let c = candidates(&proxies(), "主", "*").unwrap();
+        let c = candidates(&proxies(), "主", "*", &none).unwrap();
         assert_eq!(c.nodes, ["香港 01", "香港 02", "日本 01"]);
         // 指定其他国家：只比较那个国家的节点，不混入当前节点
-        let c = candidates(&proxies(), "漏网", "JP").unwrap();
+        let c = candidates(&proxies(), "漏网", "JP", &none).unwrap();
         assert_eq!((c.group.as_str(), c.current, c.nodes), ("主", None, vec!["日本 01".to_owned()]));
-        assert_eq!(candidates(&proxies(), "主", "US"), None);
+        assert_eq!(candidates(&proxies(), "主", "US", &none), None);
         // 直连分组没有节点可比
-        assert_eq!(candidates(&proxies(), "直连", "*"), None);
+        assert_eq!(candidates(&proxies(), "直连", "*", &none), None);
         // 选中自动分组时，切换的仍是外层的手动分组
         let mut p = proxies();
         p["主"]["now"] = "自动".into();
-        let c = candidates(&p, "主", "").unwrap();
+        let c = candidates(&p, "主", "", &none).unwrap();
         assert_eq!((c.group.as_str(), c.current.as_deref()), ("主", Some("日本 01")));
         // 互相引用不会死循环
         p["主"]["now"] = "漏网".into();
-        assert_eq!(candidates(&p, "漏网", "").unwrap().current, None);
+        assert_eq!(candidates(&p, "漏网", "", &none).unwrap().current, None);
+    }
+
+    #[test]
+    fn measured_regions_override_names_when_limiting_region() {
+        // 「香港 02」实测出口在日本：按日本比较时算进来，按当前节点（香港）比较时排除
+        let measured = Regions::new([("香港 02".to_owned(), "JP".to_owned())].into());
+        let c = candidates(&proxies(), "主", "JP", &measured).unwrap();
+        assert_eq!(c.nodes, ["香港 02", "日本 01"]);
+        let c = candidates(&proxies(), "主", "", &measured).unwrap();
+        assert_eq!(c.nodes, ["香港 01"]);
     }
 
     #[test]

@@ -26,6 +26,7 @@ use crate::helper;
 use crate::mihomo::{self, CoreProcess};
 use crate::paths::{Paths, random_hex, write_private};
 use crate::store::{Incoming, ProfileMeta, Store};
+use crate::region::Regions;
 use crate::{secrets, sysproxy, verge};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -326,6 +327,9 @@ pub use smart::{SmartSettings, SpeedNode, SpeedProgress, SpeedReport, SpeedStage
 
 #[path = "engine_auto.rs"]
 mod auto;
+
+#[path = "engine_geo.rs"]
+mod geo;
 pub use auto::{GroupPolicy, SmartGroup, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment};
 
 #[path = "engine_lan.rs"]
@@ -731,6 +735,7 @@ impl Engine {
             prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
             speed_route: Self::speed_route(s, &profile),
             multi_route: Self::multi_route(s, &profile),
+            geo_route: Self::geo_route(&profile),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
         Ok(cfg)
@@ -1194,6 +1199,7 @@ impl Engine {
         let g = self.lock();
         let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
         let profile = g.store.load(&id)?;
+        let regions = g.auto.regions(&id);
         let order: Vec<String> = profile
             .seq("proxy-groups")
             .iter()
@@ -1208,10 +1214,10 @@ impl Engine {
                 }
                 Ok(names
                     .iter()
-                    .filter_map(|n| group_from_api(&all["proxies"], n))
+                    .filter_map(|n| group_from_api(&all["proxies"], n, &regions))
                     .collect())
             }
-            None => Ok(groups_from_profile(&profile, &g.settings.selections)),
+            None => Ok(groups_from_profile(&profile, &g.settings.selections, &regions)),
         }
     }
 
@@ -1248,6 +1254,7 @@ impl Engine {
     }
 
     /// 测试一个分组内全部节点的延迟（需要已连接），返回刷新后的分组。
+    /// 之后在后台查询能连上的节点出口 IP 实际所在的地区，查到后节点按实际地区重新分组。
     pub fn test_group(&self, group: &str) -> Result<Vec<Group>> {
         let (ctl, url) = {
             let g = self.lock();
@@ -1256,6 +1263,7 @@ impl Engine {
         };
         // 测速耗时数秒，期间不持有锁，界面仍可刷新状态
         ctl.group_delay(group, &url, 5000)?;
+        Self::spawn_geo_lookup(&self.lock(), group);
         self.groups()
     }
 
@@ -1795,7 +1803,7 @@ fn delay_of(v: &Value) -> Option<u32> {
         .map(|h| h["delay"].as_u64().unwrap_or(0) as u32)
 }
 
-fn group_from_api(all: &Value, name: &str) -> Option<Group> {
+fn group_from_api(all: &Value, name: &str, regions: &Regions) -> Option<Group> {
     let g = all.get(name)?;
     let members = g["all"].as_array()?;
     let kind = g["type"].as_str().unwrap_or_default().to_owned();
@@ -1812,13 +1820,13 @@ fn group_from_api(all: &Value, name: &str) -> Option<Group> {
                 name: m.to_owned(),
                 kind: all[m]["type"].as_str().unwrap_or_default().to_owned(),
                 delay_ms: all.get(m).and_then(delay_of),
-                region: smart::member_region(all, m),
+                region: smart::member_region(all, m, regions),
             })
             .collect(),
     })
 }
 
-fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>) -> Vec<Group> {
+fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>, regions: &Regions) -> Vec<Group> {
     let kind_of: HashMap<&str, &str> = p
         .seq("proxies")
         .iter()
@@ -1847,7 +1855,7 @@ fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>) -> Vec
                                 .map_or("Direct", |k| k)
                                 .to_owned(),
                             delay_ms: None,
-                            region: smart::profile_region(m, kind_of.get(m).copied()),
+                            region: smart::profile_region(m, kind_of.get(m).copied(), regions),
                         })
                         .collect()
                 })
