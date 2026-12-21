@@ -6,7 +6,7 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "Caral.Core/0.1.0": {
+      "Caral.Core/1.0.0": {
         "dependencies": {
           "CommunityToolkit.Mvvm": "8.4.2"
         },
@@ -25,7 +25,7 @@
     }
   },
   "libraries": {
-    "Caral.Core/0.1.0": {
+    "Caral.Core/1.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

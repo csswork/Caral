@@ -71,7 +71,7 @@
     "/Users/haibo/.nuget/packages/": {}
   },
   "project": {
-    "version": "0.1.0",
+    "version": "1.0.0",
     "restore": {
       "projectUniqueName": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj",
       "projectName": "Caral.Core",

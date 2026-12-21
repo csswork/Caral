@@ -1,16 +1,16 @@
 import CaralCore
 import SwiftUI
 
-/// 节点页的「智能选路」标签：总开关、找最快节点、候选对比与参数，都在这里管理。
+/// 节点页的「智能选路」标签：总开关、当前节点（选节点方式、范围、时间线、测速与结果）与参数，都在这里管理。
 struct SmartRoutingView: View {
     @Environment(AppModel.self) private var model
+    /// 测速结果是否展开完整对比
+    @State private var showCompare = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
             masterSwitch
             current
-            finder
-            if let r = model.speedReports.first { SpeedResultCard(report: r) }
             if model.smart.enabled { SwitchEventsCard() }
             options
         }
@@ -64,7 +64,7 @@ struct SmartRoutingView: View {
 
     // MARK: - 当前节点
 
-    /// 选分组、自动或固定、自动选择的范围，以及 24 小时时间线。
+    /// 一张卡片：当前节点、选节点方式（自动 / 固定）、范围、24 小时时间线，以及在同一范围里测速与结果。
     private var current: some View {
         let leaf = model.leafGroup(model.currentGroup)
         let policy = model.smartGroup(model.currentGroup)
@@ -84,70 +84,108 @@ struct SmartRoutingView: View {
                     Spacer(minLength: Space.l)
                     if model.selectableGroups.count > 1 { groupMenu }
                 }
-                if model.autoBest, let leaf, let policy, !leaf.regions.isEmpty {
-                    HStack(spacing: Space.l) {
-                        VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text(L("smart.group_auto")).font(.system(size: FontSize.body, weight: .medium)).foregroundStyle(Theme.text)
-                            Text(L("smart.group_auto_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
-                        }
-                        Spacer()
-                        Toggle(L("smart.group_auto"), isOn: Binding(
-                            get: { !policy.pinned }, set: { model.setGroupPolicy(leaf.name, pinned: !$0, region: policy.region) }
-                        ))
-                        .labelsHidden().toggleStyle(.switch).tint(Theme.accent).pointer()
-                    }
-                    if !policy.pinned, leaf.regions.count > 1 {
-                        HStack(spacing: Space.l) {
-                            Text(L("smart.auto_range")).font(.system(size: FontSize.footnote, weight: .medium)).foregroundStyle(Theme.text3)
-                            RegionChips(leading: [("", L("region.current")), ("*", L("region.all"))], regions: leaf.regions, selected: policy.region) {
-                                model.setGroupPolicy(leaf.name, pinned: false, region: $0)
-                            }
-                        }
-                    }
+                if model.smart.enabled, let leaf, let policy {
+                    modeRow(leaf, policy)
+                    if leaf.regions.count > 1 { rangeRow(leaf, policy) }
                 }
                 if model.smart.enabled {
-                    Rectangle().fill(Theme.stroke).frame(height: 1)
+                    divider
                     SmartTimeline()
+                    divider
+                    tester(leaf, policy)
                 }
             }
         }
     }
 
-    // MARK: - 找最快节点
-
-    /// 找最快节点可选的地区
-    private var regions: [RegionCount] { model.leafGroup(model.currentGroup)?.regions ?? [] }
-
-    /// 比较范围；指定的国家在这个分组里没有时，回到当前地区。
-    private var region: String {
-        model.smartRegion == "*" || regions.contains { $0.code == model.smartRegion } ? model.smartRegion : ""
+    private var divider: some View {
+        Rectangle().fill(Theme.stroke).frame(height: 1)
     }
 
-    private var finder: some View {
-        Card {
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: FontSize.footnote, weight: .medium))
+            .foregroundStyle(Theme.text3)
+            .lineLimit(1)
+            .frame(width: ui(76), alignment: .leading)
+    }
+
+    /// 这个分组是否由自动选路管理（全局「自动优选」关闭时一律算固定）
+    private func isAuto(_ policy: SmartGroupInfo?) -> Bool {
+        model.autoBest && policy?.pinned == false
+    }
+
+    /// 选节点方式：自动 / 固定。全局「自动优选」关闭时锁在固定。
+    private func modeRow(_ leaf: ProxyGroup, _ policy: SmartGroupInfo) -> some View {
+        let auto = isAuto(policy)
+        let hint = !model.autoBest ? "smart.mode_locked_hint" : auto ? "smart.mode_auto_hint" : "smart.mode_fixed_hint"
+        return HStack(spacing: Space.l) {
+            fieldLabel(L("smart.mode"))
+            Segmented(
+                items: [.init(value: false, title: L("smart.mode_auto")), .init(value: true, title: L("smart.mode_fixed"))],
+                selection: !auto,
+                compact: true
+            ) { pinned in
+                model.setGroupPolicy(leaf.name, pinned: pinned, region: policy.region)
+            }
+            .fixedSize()
+            .disabled(!model.autoBest || model.findingFastest)
+            .opacity(model.autoBest ? 1 : 0.55)
+            Text(L(hint))
+                .font(.system(size: FontSize.footnote))
+                .foregroundStyle(Theme.text3)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 范围：自动选路在这里选，测速也在这里测。指定的国家在这个分组里没有时，按当前地区算。
+    private func region(_ leaf: ProxyGroup?, _ policy: SmartGroupInfo?) -> String {
+        guard let leaf, let r = policy?.region else { return "" }
+        return r == "*" || leaf.regions.contains { $0.code == r } ? r : ""
+    }
+
+    private func rangeRow(_ leaf: ProxyGroup, _ policy: SmartGroupInfo) -> some View {
+        HStack(spacing: Space.l) {
+            fieldLabel(L(isAuto(policy) ? "smart.range" : "smart.range_test"))
+            RegionChips(leading: [("", L("region.current")), ("*", L("region.all"))], regions: leaf.regions, selected: region(leaf, policy)) {
+                model.setGroupPolicy(leaf.name, pinned: policy.pinned, region: $0)
+            }
+        }
+        .disabled(model.findingFastest)
+    }
+
+    // MARK: - 测速
+
+    /// 测速按钮、进度，以及这个分组最近一次的结果。
+    @ViewBuilder
+    private func tester(_ leaf: ProxyGroup?, _ policy: SmartGroupInfo?) -> some View {
+        let auto = isAuto(policy)
+        let report = model.speedReports.first.flatMap { r in
+            r.group == leaf?.name || r.group == model.currentGroup?.name ? r : nil
+        }
+        if model.findingFastest {
+            progress
+        } else {
             VStack(alignment: .leading, spacing: Space.l) {
-                CardHeader(icon: .gauge, title: L("smart.find_title"))
                 HStack(spacing: Space.l) {
-                    Text(L("smart.find_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
-                    Spacer(minLength: Space.l)
-                    if model.findingFastest {
-                        Button(L("common.cancel")) { model.cancelFindFastest() }.buttonStyle(SecondaryButtonStyle())
-                    } else {
-                        Button { if let g = model.currentGroup { model.findFastest(group: g.name, region: region) } } label: {
-                            IconLabel(icon: .gauge, text: L("smart.find"))
+                    let title = L(report != nil ? "smart.test_again" : auto ? "smart.test_now" : "smart.find")
+                    let label = IconLabel(icon: .gauge, text: title)
+                    let find = { if let g = model.currentGroup { model.findFastest(group: g.name, region: region(leaf, policy)) } }
+                    Group {
+                        if auto {
+                            Button(action: find) { label }.buttonStyle(SecondaryButtonStyle())
+                        } else {
+                            Button(action: find) { label }.buttonStyle(PrimaryButtonStyle())
                         }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(model.currentGroup == nil || model.savingSmart)
                     }
+                    .disabled(model.currentGroup == nil || model.savingSmart)
+                    Text(L("smart.test_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(2)
+                    Spacer(minLength: 0)
                 }
-                if regions.count > 1 {
-                    HStack(spacing: Space.l) {
-                        Text(L("smart.region")).font(.system(size: FontSize.footnote, weight: .medium)).foregroundStyle(Theme.text3)
-                        RegionChips(leading: [("", L("region.current")), ("*", L("region.all"))], regions: regions, selected: region) { model.smartRegion = $0 }
-                    }
-                    .disabled(model.findingFastest)
+                if let report {
+                    SpeedResult(report: report, auto: auto, now: leaf?.now, expanded: $showCompare)
                 }
-                if model.findingFastest { progress }
             }
         }
     }
@@ -158,7 +196,7 @@ struct SmartRoutingView: View {
                 Button(g.name) { model.selectedGroup = g.name }
             }
         } label: {
-            Text(model.currentGroup?.name ?? "").lineLimit(1)
+            Text("\(L("smart.group_label")) · \(model.currentGroup?.name ?? "")").lineLimit(1)
         }
         .menuStyle(.button)
         .fixedSize()
@@ -175,9 +213,13 @@ struct SmartRoutingView: View {
         default: L("nodes.testing")
         }
         let frac = p.map { $0.total == 0 ? 0 : Double($0.done) / Double($0.total) } ?? 0
-        return VStack(alignment: .leading, spacing: Space.s) {
+        return VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.l) {
+                Button(L("common.cancel")) { model.cancelFindFastest() }.buttonStyle(SecondaryButtonStyle())
+                Text(text).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2).lineLimit(1)
+                Spacer(minLength: 0)
+            }
             SpeedBar(fraction: frac)
-            Text(text).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2).lineLimit(1)
         }
     }
 
@@ -228,31 +270,83 @@ private struct SpeedUrlRow: View {
     private func save() { model.saveSmart { $0.speedUrl = url } }
 }
 
-/// 最近一次测速的候选对比。
-private struct SpeedResultCard: View {
+/// 测速结果：先给一句结论和一个按钮，完整对比默认收起。
+private struct SpeedResult: View {
     @Environment(AppModel.self) private var model
     let report: SpeedReportInfo
+    /// 分组由自动选路管理：按钮是「换过去」，否则是「固定到它」
+    let auto: Bool
+    /// 分组正在用的节点
+    let now: String?
+    @Binding var expanded: Bool
+
+    private struct Verdict {
+        let title: String
+        var note: String?
+        /// 不用换：显示对勾、不给按钮
+        var ok = false
+    }
 
     var body: some View {
-        let best = report.nodes.first?.speed ?? 0
-        let now = model.groups.first { $0.name == report.group }?.now
-        Card {
-            VStack(alignment: .leading, spacing: Space.l) {
-                CardHeader(icon: .activity, title: L("smart.result_title")) {
-                    Text(([report.group] + (report.region.isEmpty ? [] : [regionName(report.region)]) + [Fmt.relative(report.testedAt)]).joined(separator: " · "))
-                        .font(.system(size: FontSize.footnote))
-                        .foregroundStyle(Theme.text3)
-                        .lineLimit(1)
+        let v = verdict
+        let best = report.nodes.first
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.l) {
+                if v.ok {
+                    Icon(.check, size: IconSize.s)
+                        .foregroundStyle(Theme.mint)
+                        .frame(width: ui(20), height: ui(20))
+                        .background(Theme.mintSoft, in: Circle())
                 }
-                Text(report.verdict).font(.system(size: FontSize.callout, weight: .semibold)).foregroundStyle(Theme.text)
-                VStack(spacing: Space.xs) {
-                    ForEach(report.nodes, id: \.name) { n in
-                        row(n, best: best, inUse: n.name == now)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(v.title).font(.system(size: FontSize.callout, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)
+                    if let note = v.note {
+                        Text(note).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(2)
                     }
                 }
-                Text(footnote).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                Spacer(minLength: Space.l)
+                if !v.ok, let best {
+                    Button(L(auto ? "smart.switch_to" : "smart.pin_to")) { model.useFastest(group: report.group, node: best.name) }
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+            }
+            HStack(spacing: Space.l) {
+                Text(meta).font(.system(size: FontSize.caption)).foregroundStyle(Theme.text3).lineLimit(1)
+                Spacer(minLength: Space.l)
+                Button(L(expanded ? "smart.hide_compare" : "smart.show_compare")) { expanded.toggle() }
+                    .buttonStyle(LinkButtonStyle())
+            }
+            if expanded {
+                let fastest = best?.speed ?? 0
+                VStack(spacing: Space.xs) {
+                    ForEach(report.nodes, id: \.name) { n in
+                        row(n, best: fastest, inUse: n.name == now)
+                    }
+                }
             }
         }
+        .padding(.horizontal, Space.l + Space.xxs)
+        .padding(.vertical, Space.l)
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: ui(10), style: .continuous))
+    }
+
+    private var verdict: Verdict {
+        guard let best = report.nodes.first else { return Verdict(title: "", ok: true) }
+        let name = NodeFlag.displayName(best.name)
+        if best.name == now { return Verdict(title: L("smart.verdict_in_use", name), ok: true) }
+        let note = L(auto ? "smart.switch_note" : "smart.pin_note")
+        guard let gain = report.gain else { return Verdict(title: L("smart.verdict_best", name), note: note) }
+        if gain.isInfinite { return Verdict(title: L("smart.verdict_current_down", name), note: note) }
+        let percent = Int((gain * 100).rounded())
+        // 差距在波动范围内，不值得换
+        if gain < 0.15 { return Verdict(title: L("smart.verdict_fine"), note: L("smart.verdict_fine_note", name, percent), ok: true) }
+        return Verdict(title: L("smart.verdict_faster", name, percent), note: note)
+    }
+
+    private var meta: String {
+        let tested = report.nodes.filter { $0.delayMs != nil }.count
+        let warning = report.unstable ? L("smart.unstable") + " " : ""
+        return warning + L("smart.result_meta", report.screened, tested, Fmt.bytes(report.bytes), Fmt.relative(report.testedAt))
     }
 
     private func row(_ n: SpeedNodeInfo, best: UInt64, inUse: Bool) -> some View {
@@ -273,21 +367,15 @@ private struct SpeedResultCard: View {
                 if inUse {
                     Tag(text: L("smart.in_use"), tint: Theme.accentText, background: Theme.accentSoft)
                 } else {
-                    Button(L("smart.use")) { model.useFastest(group: report.group, node: n.name) }
+                    Button(L(auto ? "smart.switch_to" : "smart.pin_to")) { model.useFastest(group: report.group, node: n.name) }
                         .buttonStyle(LinkButtonStyle())
                         .disabled(n.speed == nil)
                         .opacity(n.speed == nil ? 0.4 : 1)
                 }
             }
-            .frame(width: ui(64), alignment: .trailing)
+            .frame(width: ui(72), alignment: .trailing)
         }
         .frame(height: RowHeight.compact)
-    }
-
-    private var footnote: String {
-        let faster = model.speedReports.filter { ($0.gain ?? 0) >= 0.3 }.count
-        let warning = report.unstable ? L("smart.unstable") + " " : ""
-        return warning + L("smart.result_note", report.screened, Fmt.bytes(report.bytes)) + " " + L("smart.history", model.speedReports.count, faster)
     }
 }
 
@@ -297,15 +385,6 @@ extension SpeedReportInfo {
         guard let cur = nodes.first(where: \.current), let best = nodes.first?.speed else { return nil }
         guard let s = cur.speed, s > 0 else { return .infinity }
         return Double(best) / Double(s) - 1
-    }
-
-    @MainActor var verdict: String {
-        let name = NodeFlag.displayName(nodes.first?.name ?? "")
-        guard let gain else { return L("smart.verdict_best", name) }
-        if gain.isInfinite { return L("smart.verdict_current_down", name) }
-        // 差距在波动范围内，不值得换
-        if gain < 0.15 { return L("smart.verdict_fine") }
-        return L("smart.verdict_faster", name, Int((gain * 100).rounded()))
     }
 }
 

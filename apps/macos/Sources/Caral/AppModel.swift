@@ -109,8 +109,6 @@ final class AppModel {
     var findingFastest = false
     /// 节点列表只显示这个地区（* = 全部）
     var listRegion = "*"
-    /// 找最快节点的比较范围（空 = 当前节点所在地区，* = 全部）
-    var smartRegion = ""
     var speedProgress: SpeedProgressInfo?
     /// 当前订阅的测速历史，最新的在前
     var speedReports: [SpeedReportInfo] = []

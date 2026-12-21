@@ -40,6 +40,7 @@ public sealed partial class NodesPage : CaralPage
             Refresh();
         };
         SortSeg.SelectionChanged += (s, i) => Refresh();
+        ModeSeg.SelectionChanged += Mode_SelectionChanged;
         LayoutSeg.SelectionChanged += (s, i) =>
         {
             s_grid = i == 1;
@@ -47,7 +48,7 @@ public sealed partial class NodesPage : CaralPage
             Refresh();
         };
         // 分组胶囊超出宽度时，鼠标滚轮横向滚动
-        foreach (var s in new[] { ChipScroller, RegionScroller, SmartRegionScroller, AutoRegionScroller, ParallelScroller })
+        foreach (var s in new[] { ChipScroller, RegionScroller, RangeScroller, ParallelScroller })
             s.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(Chips_PointerWheelChanged), true);
         _ready = true;
     }
@@ -59,7 +60,7 @@ public sealed partial class NodesPage : CaralPage
         if (property is nameof(AppModel.NodeRows) or nameof(AppModel.GroupRows) or nameof(AppModel.Testing)
             or nameof(AppModel.Status) or nameof(AppModel.Groups)
             or nameof(AppModel.Smart) or nameof(AppModel.SavingSmart) or nameof(AppModel.FindingFastest)
-            or nameof(AppModel.SmartRegion) or nameof(AppModel.SmartStatus) or nameof(AppModel.SpeedProgress) or nameof(AppModel.SpeedReports))
+            or nameof(AppModel.SmartStatus) or nameof(AppModel.SpeedProgress) or nameof(AppModel.SpeedReports))
             Refresh();
     }
 

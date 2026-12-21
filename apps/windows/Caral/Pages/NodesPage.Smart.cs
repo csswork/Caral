@@ -9,18 +9,21 @@ using Windows.System;
 
 namespace Caral.Pages;
 
-/// <summary>节点页的「智能选路」标签：总开关、找最快节点、候选对比与参数（对应 macOS 版 SmartRoutingView.swift）。</summary>
+/// <summary>节点页的「智能选路」标签：总开关、当前节点（选节点方式、范围、时间线、测速与结论）、切换记录与参数（对应 macOS 版 SmartRoutingView.swift）。</summary>
 public sealed partial class NodesPage
 {
     /// <summary>当前标签：本次运行内记住。</summary>
     private static bool s_smart;
 
+    /// <summary>测速结果是否展开对比：本次运行内记住，默认收起。</summary>
+    private static bool s_compare;
+
     /// <summary>代码同步开关状态时不当作用户操作。</summary>
     private bool _syncingSmart;
     private string? _speedUrl;
     private IReadOnlyList<SpeedRow>? _speedRows;
-    private IReadOnlyList<RegionRow>? _smartRegions;
-    private IReadOnlyList<RegionRow>? _autoRegions;
+    private bool _rowsAuto;
+    private IReadOnlyList<RegionRow>? _ranges;
     private IReadOnlyList<SwitchRow>? _switchRows;
     private string[]? _parallelSites;
 
@@ -38,8 +41,6 @@ public sealed partial class NodesPage
         FailoverSwitch.IsOn = Model.Smart.Failover;
         ParallelSwitch.IsOn = Model.Smart.Parallel;
         RememberSwitch.IsOn = Model.Smart.Remember;
-        var policy = Model.SmartGroupOf(Model.CurrentGroup);
-        GroupAutoSwitch.IsOn = policy is { Pinned: false };
         _syncingSmart = false;
         SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = ParallelSwitch.IsEnabled = RememberSwitch.IsEnabled = !Model.SavingSmart;
         RememberBox.Visibility = Ui.Show(Model.Smart.AutoBest);
@@ -47,66 +48,101 @@ public sealed partial class NodesPage
         NetworksBox.Visibility = Ui.Show(Model.Smart.Remember && Model.SmartStatus.Networks > 0);
         SmartFeatures.Visibility = Ui.Show(Model.Smart.Enabled);
         RefreshParallel();
-        RefreshCurrent(policy is not null);
+        RefreshCurrent();
         SmartRow.Hint = L.T(Model.Smart.Enabled ? "smart.on_hint" : "smart.off_hint");
         if (_speedUrl != Model.Smart.SpeedUrl)
         {
             _speedUrl = Model.Smart.SpeedUrl;
             SpeedUrlBox.Text = _speedUrl;
         }
-
-        // 找最快节点
-        var regions = Model.SmartRegionRows;
-        if (_smartRegions is null || !_smartRegions.SequenceEqual(regions))
-        {
-            _smartRegions = regions;
-            BuildRegionChips(SmartRegionPanel, regions, code => Model.SmartRegion = code);
-        }
-        SmartRegionBox.Visibility = Ui.Show(regions.Count > 0);
-        FindButton.IsEnabled = Model.CurrentGroup is not null && !Model.SavingSmart;
-        FindButton.Visibility = Ui.Show(!Model.FindingFastest);
-        CancelFindButton.Visibility = Ui.Show(Model.FindingFastest);
-        FindProgress.Visibility = Ui.Show(Model.FindingFastest);
-        var (text, fraction) = Model.SpeedProgressView;
-        FindProgressText.Text = text;
-        FindProgressBar.Fraction = fraction;
-
-        // 最近一次结果
-        var report = Model.SpeedReports.FirstOrDefault();
-        ResultCard.Visibility = Ui.Show(report is not null);
-        if (report is null) return;
-        ResultMeta.Text = AppModel.SpeedMeta(report);
-        ResultVerdict.Text = AppModel.SpeedVerdict(report);
-        ResultNote.Text = Model.SpeedNote;
-        var rows = Model.SpeedRows;
-        if (_speedRows is not null && _speedRows.SequenceEqual(rows)) return; // 每秒刷新时不重建，免得焦点闪动
-        _speedRows = rows;
-        ResultRows.Children.Clear();
-        foreach (var r in rows) ResultRows.Children.Add(ResultRow(r, report.Group));
     }
 
-    /// <summary>当前节点、自动选择的范围、时间线与切换记录。</summary>
-    private void RefreshCurrent(bool hasPolicy)
+    /// <summary>当前节点卡片：节点与分组、选节点（自动 / 固定）、范围、时间线、测速与结论。</summary>
+    private void RefreshCurrent()
     {
         var now = Model.SmartLeaf?.Now ?? "";
         CurrentNode.Text = string.Join(" ", new[] { NodeFlag.Flag(now), NodeFlag.DisplayName(now) }.Where(x => !string.IsNullOrEmpty(x)));
         SetSmartTag(CurrentTag, Model, Model.CurrentGroup);
-        GroupAutoRow.Visibility = Ui.Show(Model.AutoBest && hasPolicy && AppModel.RegionsOf(Model.SmartLeaf).Count > 0);
+        GroupButton.Visibility = Ui.Show(Model.CurrentGroup is not null);
+        GroupName.Text = Model.CurrentGroup?.Name ?? "";
+        AutomationProperties.SetName(GroupButton, $"{L.T("smart.group_label")} {GroupName.Text}");
 
-        var regions = Model.AutoRegionRows;
-        if (_autoRegions is null || !_autoRegions.SequenceEqual(regions))
+        var enabled = Model.Smart.Enabled;
+        var policy = Model.SmartGroupOf(Model.CurrentGroup);
+        var busy = Model.FindingFastest;
+        var auto = Model.SmartAuto;
+
+        // 选节点：自动优选关闭时锁定为「固定」
+        var locked = !Model.Smart.AutoBest;
+        ModeRow.Visibility = Ui.Show(enabled && policy is not null);
+        ModeSeg.SelectedIndex = auto ? 0 : 1;
+        ModeSeg.IsEnabled = !locked && !busy && !Model.SavingSmart;
+        ModeHint.Text = L.T(locked ? "smart.mode_locked_hint" : auto ? "smart.mode_auto_hint" : "smart.mode_fixed_hint");
+
+        // 范围：自动选择与测速共用，选了不改变是否固定
+        var ranges = Model.SmartRangeRows;
+        if (_ranges is null || !_ranges.SequenceEqual(ranges))
         {
-            _autoRegions = regions;
-            BuildRegionChips(AutoRegionPanel, regions, code =>
+            _ranges = ranges;
+            BuildRegionChips(RangePanel, ranges, code =>
             {
-                if (Model.SmartLeaf is { } leaf) _ = Model.SetGroupPolicy(leaf.Name, false, code);
+                if (Model.SmartLeaf is { } leaf && Model.SmartGroupOf(leaf) is { } p) _ = Model.SetGroupPolicy(leaf.Name, p.Pinned, code);
             });
         }
-        AutoRegionBox.Visibility = Ui.Show(regions.Count > 0);
+        foreach (var chip in RangePanel.Children.OfType<Control>()) chip.IsEnabled = !busy;
+        RangeRow.Visibility = Ui.Show(ranges.Count > 0);
+        RangeLabel.Text = L.T(auto ? "smart.range" : "smart.range_test");
 
-        TimelineBox.Visibility = Ui.Show(Model.Smart.Enabled);
-        EventsCard.Visibility = Ui.Show(Model.Smart.Enabled);
-        if (!Model.Smart.Enabled) return;
+        TimelineBox.Visibility = Ui.Show(enabled);
+        TestBox.Visibility = Ui.Show(enabled);
+        EventsCard.Visibility = Ui.Show(enabled);
+        if (!enabled) return;
+        RefreshTest(auto);
+        RefreshTimeline();
+    }
+
+    /// <summary>测速按钮、进度与结论。自动模式下测速是次要操作，固定模式下是换节点的主要方式。</summary>
+    private void RefreshTest(bool auto)
+    {
+        var busy = Model.FindingFastest;
+        var report = Model.SmartReport;
+        FindButton.Visibility = FindHint.Visibility = Ui.Show(!busy);
+        CancelFindButton.Visibility = FindProgressText.Visibility = FindProgressBar.Visibility = Ui.Show(busy);
+        FindButton.IsEnabled = Model.CurrentGroup is not null && !Model.SavingSmart;
+        FindText.Text = L.T(report is not null ? "smart.test_again" : auto ? "smart.test_now" : "smart.find");
+        FindButton.Style = Ui.Style(auto ? "CaralSecondaryButton" : "CaralPrimaryButton");
+        // 换样式后图标不会跟着按钮的新文字色变，直接设
+        FindIcon.Foreground = Ui.Brush(auto ? "CaralText" : "CaralOnPrimary");
+        var (text, fraction) = Model.SpeedProgressView;
+        FindProgressText.Text = text;
+        FindProgressBar.Fraction = fraction;
+
+        ResultBox.Visibility = Ui.Show(report is not null);
+        if (report is null) return;
+        var verdict = AppModel.SpeedVerdict(report, Model.SmartLeaf?.Now, auto);
+        VerdictMark.Visibility = Ui.Show(verdict.Good);
+        VerdictText.Text = verdict.Text;
+        VerdictNote.Text = verdict.Note;
+        VerdictNote.Visibility = Ui.ShowIf(verdict.Note);
+        VerdictButton.Visibility = Ui.Show(verdict.CanSwitch);
+        VerdictButton.Content = AppModel.SwitchLabel(auto);
+        VerdictButton.IsEnabled = !busy;
+        AutomationProperties.SetName(VerdictButton, $"{AppModel.SwitchLabel(auto)} {NodeFlag.DisplayName(report.Nodes[0].Name)}");
+        ResultMeta.Text = AppModel.SpeedMeta(report);
+        CompareButton.Content = L.T(s_compare ? "smart.hide_compare" : "smart.show_compare");
+        ResultRows.Visibility = Ui.Show(s_compare);
+        if (!s_compare) return;
+        var rows = Model.SpeedRows;
+        if (_speedRows is not null && _speedRows.SequenceEqual(rows) && _rowsAuto == auto) return; // 每秒刷新时不重建，免得焦点闪动
+        _speedRows = rows;
+        _rowsAuto = auto;
+        ResultRows.Children.Clear();
+        foreach (var r in rows) ResultRows.Children.Add(ResultRow(r, report.Group, auto));
+    }
+
+    /// <summary>24 小时时间线与切换记录。</summary>
+    private void RefreshTimeline()
+    {
         var segments = AppModel.TimelineRows(Model.SmartStatus.Timeline, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), Model.Connected);
         TimelineNote.Text = Model.RescuedText;
         TimelineEmpty.Visibility = Ui.Show(segments.Count == 0);
@@ -135,6 +171,39 @@ public sealed partial class NodesPage
         _switchRows = rows;
         EventRows.Children.Clear();
         foreach (var r in rows) EventRows.Children.Add(EventRow(r));
+    }
+
+    /// <summary>分组菜单：打开时按当前分组生成。</summary>
+    private void GroupMenu_Opening(object sender, object e)
+    {
+        GroupMenu.Items.Clear();
+        foreach (var g in Model.GroupRows)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = g.Name, IsChecked = g.Selected };
+            item.Click += (_, _) =>
+            {
+                if (g.Name != Model.SelectedGroup) Model.SelectedGroup = g.Name;
+            };
+            GroupMenu.Items.Add(item);
+        }
+    }
+
+    /// <summary>用户点了「自动 / 固定」。</summary>
+    private void Mode_SelectionChanged(object? sender, int index)
+    {
+        if (Model.SmartLeaf is { } leaf && Model.SmartGroupOf(leaf) is { } p) _ = Model.SetGroupPolicy(leaf.Name, index == 1, p.Region);
+    }
+
+    /// <summary>结论里的「换过去 / 固定到它」：采用最快的节点，分组是否固定不变。</summary>
+    private void Verdict_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model.SmartReport is { } r) _ = Model.UseFastest(r.Group, r.Nodes[0].Name);
+    }
+
+    private void Compare_Click(object sender, RoutedEventArgs e)
+    {
+        s_compare = !s_compare;
+        Refresh();
     }
 
     private static Grid EventRow(SwitchRow r)
@@ -261,16 +330,10 @@ public sealed partial class NodesPage
         if (!_syncingSmart) _ = Model.SaveSmart(Model.Smart with { Failover = FailoverSwitch.IsOn });
     }
 
-    private void GroupAuto_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (!_syncingSmart && Model.SmartLeaf is { } leaf && Model.SmartGroupOf(leaf) is { } p)
-            _ = Model.SetGroupPolicy(leaf.Name, !GroupAutoSwitch.IsOn, p.Region);
-    }
-
     private void ClearEvents_Click(object sender, RoutedEventArgs e) => _ = Model.ClearSmartLog();
 
     /// <summary>候选节点一行：名称、延迟、速度条、速度、切换。</summary>
-    private Grid ResultRow(SpeedRow r, string group)
+    private Grid ResultRow(SpeedRow r, string group, bool auto)
     {
         var grid = new Grid { Height = 36, ColumnSpacing = 12 };
         foreach (var w in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(120), new GridLength(88), new GridLength(72) })
@@ -312,8 +375,9 @@ public sealed partial class NodesPage
         }
         else if (!r.Failed)
         {
-            var use = new Button { Content = L.T("smart.use"), Style = Ui.Style("CaralLinkButton"), HorizontalAlignment = HorizontalAlignment.Right };
-            AutomationProperties.SetName(use, $"{L.T("smart.use")} {r.Display}");
+            var label = AppModel.SwitchLabel(auto);
+            var use = new Button { Content = label, Style = Ui.Style("CaralLinkButton"), HorizontalAlignment = HorizontalAlignment.Right };
+            AutomationProperties.SetName(use, $"{label} {r.Display}");
             use.Click += (_, _) => _ = Model.UseFastest(group, r.Name);
             Add(use, 4);
         }

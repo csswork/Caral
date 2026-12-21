@@ -198,11 +198,27 @@ public sealed class EngineTests : IDisposable
         var fast = new SpeedNodeInfo("香港 快", false, 50, 2_000_000);
         var faster = R(fast, new("香港 慢", true, 40, 1_000_000));
         Assert.Equal(1.0, AppModel.SpeedGain(faster));
-        Assert.Contains("100%", AppModel.SpeedVerdict(faster));
-        Assert.Equal(L.T("smart.verdict_fine"), AppModel.SpeedVerdict(R(fast, new("b", true, 40, 1_900_000))));
-        Assert.Equal(L.T("smart.verdict_current_down", "香港 快"), AppModel.SpeedVerdict(R(fast, new("b", true, null, null))));
-        Assert.Equal(L.T("smart.verdict_best", "香港 快"), AppModel.SpeedVerdict(R(fast)));
-        Assert.StartsWith("G · 香港 · ", AppModel.SpeedMeta(R(fast)));
+        var v = AppModel.SpeedVerdict(faster, "香港 慢", auto: true);
+        Assert.Contains("100%", v.Text);
+        Assert.True(v.CanSwitch);
+        Assert.Equal(L.T("smart.switch_note"), v.Note);
+        Assert.Equal(L.T("smart.pin_note"), AppModel.SpeedVerdict(faster, "香港 慢", auto: false).Note);
+        // 最快的就是正在用的：不给按钮
+        var inUse = AppModel.SpeedVerdict(faster, "香港 快", auto: true);
+        Assert.Equal(L.T("smart.verdict_in_use", "香港 快"), inUse.Text);
+        Assert.True(inUse.Good);
+        Assert.False(inUse.CanSwitch);
+        // 差距在波动范围内：不用换
+        var fine = AppModel.SpeedVerdict(R(fast, new("b", true, 40, 1_900_000)), "b", auto: true);
+        Assert.Equal(L.T("smart.verdict_fine"), fine.Text);
+        Assert.Equal(L.T("smart.verdict_fine_note", "香港 快", 5), fine.Note);
+        Assert.False(fine.CanSwitch);
+        Assert.Equal(L.T("smart.verdict_current_down", "香港 快"), AppModel.SpeedVerdict(R(fast, new("b", true, null, null)), "b", true).Text);
+        Assert.Equal(L.T("smart.verdict_best", "香港 快"), AppModel.SpeedVerdict(R(fast), null, true).Text);
+        Assert.Equal(L.T("smart.switch_to"), AppModel.SwitchLabel(true));
+        Assert.Equal(L.T("smart.pin_to"), AppModel.SwitchLabel(false));
+        // 比较了 3 个里有延迟的 2 个
+        Assert.StartsWith(L.T("smart.result_meta", 3, 2, Fmt.Bytes(0), "").TrimEnd(), AppModel.SpeedMeta(faster));
     }
 
     [Fact]

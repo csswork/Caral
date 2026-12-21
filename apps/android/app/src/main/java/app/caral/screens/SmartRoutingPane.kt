@@ -2,6 +2,7 @@ package app.caral.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,15 +18,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +46,7 @@ import app.caral.ui.IconAction
 import app.caral.ui.IconBadge
 import app.caral.ui.IconName
 import app.caral.ui.IconSize
+import app.caral.ui.IconWeight
 import app.caral.ui.InputField
 import app.caral.ui.L
 import app.caral.ui.LinkButton
@@ -48,6 +55,7 @@ import app.caral.ui.PrimaryButton
 import app.caral.ui.Radius
 import app.caral.ui.RowDivider
 import app.caral.ui.SecondaryButton
+import app.caral.ui.Segmented
 import app.caral.ui.Space
 import app.caral.ui.Tag
 import app.caral.ui.Theme
@@ -59,7 +67,7 @@ import uniffi.caral_ffi.SpeedStage
 import uniffi.caral_ffi.SwitchReason
 import kotlin.math.roundToInt
 
-/** 节点页的「智能选路」标签：总开关、找最快节点、候选对比与参数（对应 macOS 版 SmartRoutingView.swift）。 */
+/** 节点页的「智能选路」标签：总开关、当前节点（选法、范围、测速与结果）与参数（对应 macOS 版 SmartRoutingView.swift）。 */
 @Composable
 fun SmartRoutingPane() {
     val m = AppModel
@@ -98,8 +106,6 @@ fun SmartRoutingPane() {
             }
         }
         CurrentCard()
-        Finder()
-        m.speedReports.firstOrNull()?.let { ResultCard(it) }
         if (m.smart.enabled) EventsCard()
         Panel {
             SpeedUrlRow()
@@ -153,7 +159,13 @@ private fun ParallelSites() {
     }
 }
 
-/** 当前节点：选分组、自动或固定、自动选择的范围，以及 24 小时时间线。 */
+/** 选节点的方式：自动、固定，或者总开关「自动优选」没开时只能固定。 */
+private enum class PickMode { AUTO, FIXED, LOCKED }
+
+/**
+ * 当前节点：分组、自动还是固定、范围、24 小时时间线，以及测速和结果。
+ * 范围只有一个：自动模式下是自动挑节点的范围，同时也是测速的范围。
+ */
 @Composable
 private fun CurrentCard() {
     val c = Theme.colors
@@ -161,13 +173,20 @@ private fun CurrentCard() {
     val group = m.currentGroup
     val leaf = m.leafGroup(group)
     val policy = m.smartGroup(group)
+    val regions = regionsOf(leaf)
+    val running = m.findingFastest
+    val mode = when {
+        !m.autoBest -> PickMode.LOCKED
+        policy?.pinned == false -> PickMode.AUTO
+        else -> PickMode.FIXED
+    }
+    // 范围在这个分组里已经没有时，回到当前地区
+    val region = policy?.region?.takeIf { r -> r == "*" || regions.any { it.first == r } } ?: ""
+    // 最近一次测速是这个分组的才显示结果
+    val report = m.speedReports.firstOrNull()?.takeIf { r -> r.group == group?.name || r.group == leaf?.name }
     Panel {
-        Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-            if (m.selectableGroups.size > 1) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    m.selectableGroups.forEach { g -> Chip(g.name, null, g.name == group?.name, enabled = !m.findingFastest) { m.selectedGroup = g.name } }
-                }
-            }
+        Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
+            if (m.selectableGroups.size > 1) GroupPicker(group?.name.orEmpty(), enabled = !running)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     val now = leaf?.now.orEmpty()
@@ -175,21 +194,183 @@ private fun CurrentCard() {
                 }
                 SmartTag(policy)
             }
-        }
-        val regions = regionsOf(leaf)
-        if (m.autoBest && leaf != null && policy != null && regions.isNotEmpty()) {
-            RowDivider()
-            ToggleRow(null, L("smart.group_auto"), L("smart.group_auto_hint"), !policy.pinned) { on -> m.setGroupPolicy(leaf.name, !on, policy.region) }
-            if (!policy.pinned && regions.size > 1) {
-                Column(Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                    Text(L("smart.auto_range"), fontSize = FontSize.footnote, color = c.text2)
-                    RegionChips(listOf("" to L("region.current"), "*" to L("region.all")), regions, policy.region) { m.setGroupPolicy(leaf.name, false, it) }
+            if (m.smart.enabled && leaf != null && policy != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    FieldLabel(L("smart.mode"))
+                    Segmented(
+                        listOf(PickMode.AUTO, PickMode.FIXED),
+                        if (mode == PickMode.AUTO) PickMode.AUTO else PickMode.FIXED,
+                        { m.setGroupPolicy(leaf.name, it == PickMode.FIXED, policy.region) },
+                        Modifier.fillMaxWidth().alpha(if (mode == PickMode.LOCKED) 0.5f else 1f),
+                        label = { L(if (it == PickMode.AUTO) "smart.mode_auto" else "smart.mode_fixed") },
+                        enabled = mode != PickMode.LOCKED && !running && !m.savingSmart,
+                    )
+                    Text(
+                        L(
+                            when (mode) {
+                                PickMode.AUTO -> "smart.mode_auto_hint"
+                                PickMode.FIXED -> "smart.mode_fixed_hint"
+                                PickMode.LOCKED -> "smart.mode_locked_hint"
+                            },
+                        ),
+                        fontSize = FontSize.footnote, color = c.text3,
+                    )
+                }
+                if (regions.size > 1) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        FieldLabel(L(if (mode == PickMode.AUTO) "smart.range" else "smart.range_test"))
+                        RegionChips(listOf("" to L("region.current"), "*" to L("region.all")), regions, region, enabled = !running) {
+                            m.setGroupPolicy(leaf.name, policy.pinned, it)
+                        }
+                    }
                 }
             }
         }
         if (m.smart.enabled) {
             RowDivider()
             Timeline()
+            RowDivider()
+            Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                if (running) {
+                    val p = m.speedProgress
+                    val done = p?.done?.toInt() ?: 0
+                    val total = p?.total?.toInt() ?: 0
+                    Text(
+                        when (p?.stage) {
+                            SpeedStage.SCREENING -> L("smart.screening", done, total)
+                            SpeedStage.DOWNLOADING -> L("smart.downloading", done + 1, total, NodeFlag.displayName(p.node))
+                            else -> L("nodes.testing")
+                        },
+                        fontSize = FontSize.footnote, color = c.text2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Bar(if (total == 0) 0f else done.toFloat() / total, Modifier.fillMaxWidth())
+                    SecondaryButton(L("common.cancel"), Modifier.fillMaxWidth()) { m.cancelFindFastest() }
+                } else {
+                    Text(L("smart.test_hint"), fontSize = FontSize.footnote, color = c.text3)
+                    val text = L(
+                        when {
+                            report != null -> "smart.test_again"
+                            mode == PickMode.AUTO -> "smart.test_now"
+                            else -> "smart.find"
+                        },
+                    )
+                    val enabled = group != null && !m.savingSmart
+                    val test = { group?.let { m.findFastest(it.name, region) }; Unit }
+                    // 自动模式下测速只是看看，固定模式下它是换节点的主要方式
+                    if (mode == PickMode.AUTO) SecondaryButton(text, Modifier.fillMaxWidth(), icon = IconName.GAUGE, enabled = enabled, onClick = test)
+                    else PrimaryButton(text, Modifier.fillMaxWidth(), icon = IconName.GAUGE, enabled = enabled, onClick = test)
+                }
+                report?.let { Result(it, leaf?.now, mode) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, fontSize = FontSize.footnote, fontWeight = FontWeight.Medium, color = Theme.colors.text2)
+}
+
+/** 分组选择：写明「分组」，免得「手动选择」这类分组名看着像模式开关。 */
+@Composable
+private fun GroupPicker(name: String, enabled: Boolean) {
+    val c = Theme.colors
+    val m = AppModel
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.height(28.dp).clip(RoundedCornerShape(Radius.control)).border(1.dp, c.strokeStrong, RoundedCornerShape(Radius.control))
+                .clickable(enabled = enabled) { open = true }.padding(horizontal = Space.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            Text(L("smart.group_label"), fontSize = FontSize.footnote, color = c.text3, maxLines = 1)
+            Text(name, fontSize = FontSize.footnote, fontWeight = FontWeight.Medium, color = if (enabled) c.text else c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(IconName.CHEVRON_RIGHT, IconSize.s, c.text2, IconWeight.bold, Modifier.rotate(90f))
+        }
+        DropdownMenu(open, { open = false }) {
+            m.selectableGroups.forEach { g ->
+                DropdownMenuItem(
+                    { Text(g.name, fontWeight = if (g.name == name) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { open = false; m.selectedGroup = g.name },
+                    trailingIcon = if (g.name == name) ({ Icon(IconName.CHECK, IconSize.s, c.accentText, IconWeight.bold) }) else null,
+                )
+            }
+        }
+    }
+}
+
+/** 测速结果：先给结论和一个按钮，对比明细默认收起。 */
+@Composable
+private fun Result(r: SpeedReportInfo, now: String?, mode: PickMode) {
+    val c = Theme.colors
+    val m = AppModel
+    val best = r.nodes.firstOrNull() ?: return
+    val name = NodeFlag.displayName(best.name)
+    val g = gain(r)
+    val auto = mode == PickMode.AUTO
+    val action = L(if (auto) "smart.switch_to" else "smart.pin_to")
+    // 结论、补充说明、是否打勾、是否给按钮
+    val inUse = best.name == now
+    val (verdict, note, ok) = when {
+        inUse -> Triple(L("smart.verdict_in_use", name), null, true)
+        g == null -> Triple(L("smart.verdict_best", name), null, false)
+        g.isInfinite() -> Triple(L("smart.verdict_current_down", name), null, false)
+        g < 0.15 -> Triple(L("smart.verdict_fine"), L("smart.verdict_fine_note", name, (g * 100).roundToInt()), true) // 差距在波动范围内，不值得换
+        else -> Triple(L("smart.verdict_faster", name, (g * 100).roundToInt()), null, false)
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(c.inset).padding(Space.l),
+        verticalArrangement = Arrangement.spacedBy(Space.m),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ok) {
+                    Icon(IconName.CHECK_CIRCLE, IconSize.s, c.mint, IconWeight.bold)
+                    Spacer(Modifier.width(Space.s))
+                }
+                Text(verdict, fontSize = FontSize.body, fontWeight = FontWeight.SemiBold, color = c.text)
+            }
+            (note ?: if (!ok) L(if (auto) "smart.switch_note" else "smart.pin_note") else null)?.let {
+                Text(it, fontSize = FontSize.footnote, color = c.text3)
+            }
+        }
+        if (!ok) PrimaryButton(action, Modifier.fillMaxWidth(), enabled = !m.findingFastest) { m.useFastest(r.group, best.name) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                (if (r.unstable) L("smart.unstable") + " " else "") +
+                    L("smart.result_meta", r.screened, r.nodes.count { it.delayMs != null }, Fmt.bytes(r.bytes), Fmt.relative(r.testedAt)),
+                fontSize = FontSize.caption, color = c.text3, modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            LinkButton(L(if (expanded) "smart.hide_compare" else "smart.show_compare")) { expanded = !expanded }
+        }
+        if (expanded) {
+            val top = best.speed ?: 0uL
+            r.nodes.forEach { n -> ResultRow(n, top, inUse = n.name == now, action) { m.useFastest(r.group, n.name) } }
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(n: SpeedNodeInfo, best: ULong, inUse: Boolean, action: String, onUse: () -> Unit) {
+    val c = Theme.colors
+    val speed = n.speed
+    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { NodeName(n.name, strong = inUse) }
+            Spacer(Modifier.width(Space.s))
+            if (inUse) Tag(L("smart.in_use"), c.accentText, c.accentSoft)
+            else if (speed != null) LinkButton(action, onClick = onUse)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Bar(if (best == 0uL || speed == null) 0f else (speed.toDouble() / best.toDouble()).toFloat(), Modifier.weight(1f))
+            Text(
+                speed?.let { Fmt.speed(it) } ?: L("smart.failed"), fontSize = FontSize.footnote, fontWeight = FontWeight.Medium,
+                color = if (speed == null) c.red else c.text, maxLines = 1,
+            )
+            DelayText(n.delayMs ?: 0u, testing = false)
         }
     }
 }
@@ -287,90 +468,6 @@ private fun reasonText(r: SwitchReason) = L(
 )
 
 @Composable
-private fun Finder() {
-    val c = Theme.colors
-    val m = AppModel
-    val group = m.currentGroup
-    val regions = regionsOf(m.leafGroup(group))
-    // 指定的国家在这个分组里没有时，回到当前地区
-    val region = m.smartRegion.takeIf { r -> r == "*" || regions.any { it.first == r } } ?: ""
-    Panel {
-        Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-            Text(L("smart.find_title"), fontSize = FontSize.body, fontWeight = FontWeight.SemiBold, color = c.text)
-            if (regions.size > 1) {
-                Text(L("smart.region"), fontSize = FontSize.footnote, color = c.text2)
-                RegionChips(listOf("" to L("region.current"), "*" to L("region.all")), regions, region, enabled = !m.findingFastest) { m.smartRegion = it }
-            }
-            Text(L("smart.find_hint"), fontSize = FontSize.footnote, color = c.text3)
-            if (m.findingFastest) {
-                val p = m.speedProgress
-                val done = p?.done?.toInt() ?: 0
-                val total = p?.total?.toInt() ?: 0
-                Bar(if (total == 0) 0f else done.toFloat() / total, Modifier.fillMaxWidth())
-                Text(
-                    when (p?.stage) {
-                        SpeedStage.SCREENING -> L("smart.screening", done, total)
-                        SpeedStage.DOWNLOADING -> L("smart.downloading", done + 1, total, NodeFlag.displayName(p.node))
-                        else -> L("nodes.testing")
-                    },
-                    fontSize = FontSize.footnote, color = c.text2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                SecondaryButton(L("common.cancel"), Modifier.fillMaxWidth()) { m.cancelFindFastest() }
-            } else {
-                PrimaryButton(L("smart.find"), Modifier.fillMaxWidth(), icon = IconName.GAUGE, enabled = group != null && !m.savingSmart) {
-                    group?.let { m.findFastest(it.name, region) }
-                }
-            }
-        }
-    }
-}
-
-/** 最近一次测速的候选对比。 */
-@Composable
-private fun ResultCard(r: SpeedReportInfo) {
-    val c = Theme.colors
-    val m = AppModel
-    val best = r.nodes.firstOrNull()?.speed ?: 0uL
-    val now = m.groups.firstOrNull { it.name == r.group }?.now
-    Panel {
-        Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(listOfNotNull(L("smart.result_title"), r.group, r.region.takeIf { it.isNotEmpty() }?.let { regionName(it) }, Fmt.relative(r.testedAt)).joinToString(" · "), fontSize = FontSize.caption, color = c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(verdict(r), fontSize = FontSize.callout, fontWeight = FontWeight.SemiBold, color = c.text)
-            }
-            r.nodes.forEach { n -> ResultRow(n, best, inUse = n.name == now) { m.useFastest(r.group, n.name) } }
-            val faster = m.speedReports.count { (gain(it) ?: 0.0) >= 0.3 }
-            Text(
-                (if (r.unstable) L("smart.unstable") + " " else "") + L("smart.result_note", r.screened, Fmt.bytes(r.bytes)) + " " + L("smart.history", m.speedReports.size, faster),
-                fontSize = FontSize.footnote, color = c.text3,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ResultRow(n: SpeedNodeInfo, best: ULong, inUse: Boolean, onUse: () -> Unit) {
-    val c = Theme.colors
-    val speed = n.speed
-    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { NodeName(n.name, strong = inUse) }
-            Spacer(Modifier.width(Space.s))
-            if (inUse) Tag(L("smart.in_use"), c.accentText, c.accentSoft)
-            else if (speed != null) LinkButton(L("smart.use"), onClick = onUse)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-            Bar(if (best == 0uL || speed == null) 0f else (speed.toDouble() / best.toDouble()).toFloat(), Modifier.weight(1f))
-            Text(
-                speed?.let { Fmt.speed(it) } ?: L("smart.failed"), fontSize = FontSize.footnote, fontWeight = FontWeight.Medium,
-                color = if (speed == null) c.red else c.text, maxLines = 1,
-            )
-            DelayText(n.delayMs ?: 0u, testing = false)
-        }
-    }
-}
-
-@Composable
 private fun NodeName(name: String, strong: Boolean) {
     val c = Theme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -423,15 +520,4 @@ private fun gain(r: SpeedReportInfo): Double? {
     val best = r.nodes.firstOrNull()?.speed ?: return null
     val s = cur.speed?.takeIf { it > 0uL } ?: return Double.POSITIVE_INFINITY
     return best.toDouble() / s.toDouble() - 1
-}
-
-@Composable
-private fun verdict(r: SpeedReportInfo): String {
-    val name = NodeFlag.displayName(r.nodes.firstOrNull()?.name ?: "")
-    val g = gain(r) ?: return L("smart.verdict_best", name)
-    return when {
-        g.isInfinite() -> L("smart.verdict_current_down", name)
-        g < 0.15 -> L("smart.verdict_fine") // 差距在波动范围内，不值得换
-        else -> L("smart.verdict_faster", name, (g * 100).roundToInt())
-    }
 }

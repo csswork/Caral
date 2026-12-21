@@ -489,41 +489,84 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 当前节点：自动或固定、自动选择的范围、24 小时时间线 -->
+                <!--
+                    当前节点（一张卡片）：节点与分组 → 选节点（自动 / 固定）→ 范围（自动选择与测速共用）
+                    → 24 小时时间线 → 测速与结果
+                -->
                 <Border Style="{StaticResource CaralCard}">
-                    <StackPanel Spacing="12">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock x:Name="CurrentNode" Style="{StaticResource CaralCallout}" VerticalAlignment="Center" />
-                            <c:Badge x:Name="CurrentTag" Visibility="Collapsed" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <Grid x:Name="GroupAutoRow" ColumnSpacing="12" Visibility="Collapsed">
+                    <StackPanel Spacing="14">
+                        <!-- 页头：当前节点、角标；右侧为分组选择 -->
+                        <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="{caral:Tr Key=smart.group_auto}" Style="{StaticResource CaralBody}" />
-                                <TextBlock Text="{caral:Tr Key=smart.group_auto_hint}" Style="{StaticResource CaralFootnote}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock x:Name="CurrentNode" Style="{StaticResource CaralCallout}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <c:Badge x:Name="CurrentTag" Visibility="Collapsed" VerticalAlignment="Center" />
                             </StackPanel>
-                            <ToggleSwitch
-                                x:Name="GroupAutoSwitch"
+                            <Button
+                                x:Name="GroupButton"
                                 Grid.Column="1"
-                                Style="{StaticResource CaralToggle}"
-                                AutomationProperties.Name="{caral:Tr Key=smart.group_auto}"
-                                Toggled="GroupAuto_Toggled" />
+                                Style="{StaticResource CaralSecondaryCompactButton}"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{caral:Tr Key=smart.group_label}" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                    <TextBlock Text="·" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="GroupName" FontWeight="SemiBold" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <c:CaralIcon Icon="chevronRight" Size="10" Foreground="{ThemeResource CaralText3}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                        <c:CaralIcon.RenderTransform>
+                                            <RotateTransform Angle="90" />
+                                        </c:CaralIcon.RenderTransform>
+                                    </c:CaralIcon>
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="GroupMenu" Placement="BottomEdgeAlignedRight" Opening="GroupMenu_Opening" />
+                                </Button.Flyout>
+                            </Button>
                         </Grid>
-                        <StackPanel x:Name="AutoRegionBox" Spacing="6" Visibility="Collapsed">
-                            <TextBlock Text="{caral:Tr Key=smart.auto_range}" Style="{StaticResource CaralFootnote2}" />
+
+                        <!-- 选节点：自动 / 固定（自动优选关闭时锁定为固定） -->
+                        <Grid x:Name="ModeRow" ColumnSpacing="12" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{caral:Tr Key=smart.mode}" Style="{StaticResource CaralFootnote2}" VerticalAlignment="Center" />
+                            <c:Segmented
+                                x:Name="ModeSeg"
+                                Grid.Column="1"
+                                SelectedIndex="0"
+                                AutomationProperties.Name="{caral:Tr Key=smart.mode}">
+                                <c:SegmentItem Text="{caral:Tr Key=smart.mode_auto}" />
+                                <c:SegmentItem Text="{caral:Tr Key=smart.mode_fixed}" />
+                            </c:Segmented>
+                            <TextBlock x:Name="ModeHint" Grid.Column="2" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- 范围：当前地区、全部、各个国家（由代码生成）；自动选择与测速共用 -->
+                        <Grid x:Name="RangeRow" ColumnSpacing="12" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="RangeLabel" Style="{StaticResource CaralFootnote2}" VerticalAlignment="Center" />
                             <ScrollViewer
-                                x:Name="AutoRegionScroller"
+                                x:Name="RangeScroller"
+                                Grid.Column="1"
                                 HorizontalScrollMode="Enabled"
                                 HorizontalScrollBarVisibility="Hidden"
                                 VerticalScrollMode="Disabled"
                                 VerticalScrollBarVisibility="Disabled">
-                                <StackPanel x:Name="AutoRegionPanel" Orientation="Horizontal" Spacing="8" Padding="0,2" />
+                                <StackPanel x:Name="RangePanel" Orientation="Horizontal" Spacing="8" Padding="0,2" />
                             </ScrollViewer>
-                        </StackPanel>
+                        </Grid>
+
+                        <!-- 24 小时时间线 -->
                         <StackPanel x:Name="TimelineBox" Spacing="6" Visibility="Collapsed">
+                            <Border Height="1" Margin="0,0,0,8" Background="{ThemeResource CaralStroke}" />
                             <Grid>
                                 <TextBlock Text="{caral:Tr Key=smart.timeline}" Style="{StaticResource CaralFootnote2}" />
                                 <TextBlock x:Name="TimelineNote" Style="{StaticResource CaralFootnote}" HorizontalAlignment="Right" />
@@ -541,68 +584,61 @@
                                 <TextBlock Text="{caral:Tr Key=smart.timeline_now}" Style="{StaticResource CaralCaption}" HorizontalAlignment="Right" />
                             </Grid>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
 
-                <!-- 找最快节点 -->
-                <Border Style="{StaticResource CaralCard}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{caral:Tr Key=smart.find_title}" Style="{StaticResource CaralCardLabel}" />
-                        <Grid ColumnSpacing="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{caral:Tr Key=smart.find_hint}" Style="{StaticResource CaralFootnote}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button
-                                x:Name="FindButton"
-                                Grid.Column="1"
-                                Style="{StaticResource CaralPrimaryButton}"
-                                Content="{caral:Tr Key=smart.find}"
-                                VerticalAlignment="Center"
-                                Click="Find_Click" />
-                            <Button
-                                x:Name="CancelFindButton"
-                                Grid.Column="1"
-                                Style="{StaticResource CaralSecondaryButton}"
-                                Content="{caral:Tr Key=common.cancel}"
-                                VerticalAlignment="Center"
-                                Visibility="Collapsed"
-                                Click="CancelFind_Click" />
-                        </Grid>
-                        <!-- 比较范围：当前地区、全部、各个国家（由代码生成） -->
-                        <StackPanel x:Name="SmartRegionBox" Spacing="6">
-                            <TextBlock Text="{caral:Tr Key=smart.region}" Style="{StaticResource CaralFootnote2}" />
-                            <ScrollViewer
-                                x:Name="SmartRegionScroller"
-                                HorizontalScrollMode="Enabled"
-                                HorizontalScrollBarVisibility="Hidden"
-                                VerticalScrollMode="Disabled"
-                                VerticalScrollBarVisibility="Disabled">
-                                <StackPanel x:Name="SmartRegionPanel" Orientation="Horizontal" Spacing="8" Padding="0,2" />
-                            </ScrollViewer>
-                        </StackPanel>
-                        <StackPanel x:Name="FindProgress" Spacing="6" Visibility="Collapsed">
-                            <c:Bar x:Name="FindProgressBar" Height="6" CornerRadius="3" Foreground="{ThemeResource CaralAccent}" />
-                            <TextBlock x:Name="FindProgressText" Style="{StaticResource CaralFootnote2}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+                        <!-- 测速：按钮与说明；测速中为取消与进度；测完在下面显示结论 -->
+                        <StackPanel x:Name="TestBox" Spacing="12" Visibility="Collapsed">
+                            <Border Height="1" Margin="0,0,0,2" Background="{ThemeResource CaralStroke}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="FindButton" Style="{StaticResource CaralSecondaryButton}" VerticalAlignment="Center" Click="Find_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <c:CaralIcon x:Name="FindIcon" Icon="gauge" Size="14" Weight="1.8" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="FindText" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    x:Name="CancelFindButton"
+                                    Style="{StaticResource CaralSecondaryButton}"
+                                    Content="{caral:Tr Key=common.cancel}"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed"
+                                    Click="CancelFind_Click" />
+                                <TextBlock x:Name="FindHint" Grid.Column="1" Text="{caral:Tr Key=smart.test_hint}" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="FindProgressText" Grid.Column="1" Style="{StaticResource CaralFootnote2}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            </Grid>
+                            <c:Bar x:Name="FindProgressBar" Height="6" CornerRadius="3" Foreground="{ThemeResource CaralAccent}" Visibility="Collapsed" />
 
-                <!-- 最近一次结果：各行由代码生成 -->
-                <Border x:Name="ResultCard" Style="{StaticResource CaralCard}" Visibility="Collapsed">
-                    <StackPanel Spacing="12">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{caral:Tr Key=smart.result_title}" Style="{StaticResource CaralCardLabel}" />
-                            <TextBlock x:Name="ResultMeta" Grid.Column="1" Style="{StaticResource CaralFootnote}" />
-                        </Grid>
-                        <TextBlock x:Name="ResultVerdict" Style="{StaticResource CaralCallout}" TextWrapping="Wrap" />
-                        <StackPanel x:Name="ResultRows" Spacing="4" />
-                        <TextBlock x:Name="ResultNote" Style="{StaticResource CaralFootnote}" TextWrapping="Wrap" />
+                            <!-- 结论（浅色底块）：一句话 + 按钮；说明与对比（默认收起，各行由代码生成） -->
+                            <Border x:Name="ResultBox" Background="{ThemeResource CaralInset}" CornerRadius="10" Padding="14,12" Visibility="Collapsed">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <c:CaralIcon x:Name="VerdictMark" Icon="checkCircle" Size="18" Foreground="{ThemeResource CaralMint}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock x:Name="VerdictText" Style="{StaticResource CaralCallout}" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="VerdictNote" Style="{StaticResource CaralFootnote}" />
+                                        </StackPanel>
+                                        <Button x:Name="VerdictButton" Grid.Column="2" Style="{StaticResource CaralPrimaryButton}" VerticalAlignment="Center" Click="Verdict_Click" />
+                                    </Grid>
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ResultMeta" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" />
+                                        <Button x:Name="CompareButton" Grid.Column="1" Style="{StaticResource CaralLinkButton}" VerticalAlignment="Center" Click="Compare_Click" />
+                                    </Grid>
+                                    <StackPanel x:Name="ResultRows" Spacing="4" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

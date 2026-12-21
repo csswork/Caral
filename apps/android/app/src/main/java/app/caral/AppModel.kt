@@ -115,8 +115,6 @@ object AppModel {
     var savingSmart by mutableStateOf(false)
     /** 节点列表只显示这个地区（* = 全部） */
     var listRegion by mutableStateOf("*")
-    /** 找最快节点的比较范围（空 = 当前节点所在地区，* = 全部） */
-    var smartRegion by mutableStateOf("")
     var findingFastest by mutableStateOf(false)
     var speedProgress by mutableStateOf<SpeedProgressInfo?>(null)
     /** 当前订阅的测速历史，最新的在前 */

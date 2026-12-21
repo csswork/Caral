@@ -15,6 +15,9 @@ public sealed record TimelineRow(double Start, double Width, bool Rescued, bool 
 /// <summary>一条自动切换记录。</summary>
 public sealed record SwitchRow(string Title, string Detail, SwitchReason Reason);
 
+/// <summary>测速结论：一句话、下面的补充说明、是否不用换（显示对勾）、是否给出切换按钮。</summary>
+public sealed record SpeedVerdictView(string Text, string Note, bool Good, bool CanSwitch);
+
 /// <summary>智能选路：总开关与「找最快节点」，对应 macOS 版 SmartRoutingView.swift。</summary>
 public sealed partial class AppModel
 {
@@ -30,9 +33,6 @@ public sealed partial class AppModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NodeRows))]
     public partial string ListRegion { get; set; } = "*";
-
-    /// <summary>找最快节点的比较范围（空 = 当前节点所在地区，* = 全部）。</summary>
-    [ObservableProperty] public partial string SmartRegion { get; set; } = "";
 
     /// <summary>地区代码的显示名（other = 其他，* = 全部）。语言包里没有的国家直接显示代码。</summary>
     public static string RegionName(string code) =>
@@ -56,16 +56,11 @@ public sealed partial class AppModel
         return g;
     }
 
-    // 指定的国家在当前分组里没有时，列表回到全部，找最快节点回到当前地区
+    // 指定的国家在当前分组里没有时，列表回到全部
     private string EffectiveListRegion => RegionsOf(CurrentGroup).Any(r => r.Code == ListRegion) ? ListRegion : "*";
-    private string EffectiveSmartRegion =>
-        SmartRegion == "*" || RegionsOf(LeafGroup(CurrentGroup)).Any(r => r.Code == SmartRegion) ? SmartRegion : "";
 
     /// <summary>节点列表上方的国家按钮；只有一个地区时为空。</summary>
     public IReadOnlyList<RegionRow> ListRegionRows => RegionRows(RegionsOf(CurrentGroup), EffectiveListRegion, "*");
-
-    /// <summary>智能选路的比较范围按钮；只有一个地区时为空。</summary>
-    public IReadOnlyList<RegionRow> SmartRegionRows => RegionRows(RegionsOf(LeafGroup(CurrentGroup)), EffectiveSmartRegion, "", "*");
 
     private static List<RegionRow> RegionRows(IReadOnlyList<(string Code, int Count)> regions, string selected, params string[] leading)
     {
@@ -115,9 +110,20 @@ public sealed partial class AppModel
 
     public Task ClearSmartLog() => Perform(e => { e.ClearSmartLog(); return e.SmartStatus(); }, s => SmartStatus = s);
 
-    /// <summary>自动选择的范围按钮；固定了节点、或只有一个地区时为空。</summary>
-    public IReadOnlyList<RegionRow> AutoRegionRows =>
-        AutoBest && SmartGroupOf(CurrentGroup) is { Pinned: false } p ? RegionRows(RegionsOf(SmartLeaf), p.Region, "", "*") : [];
+    /// <summary>当前分组是否在自动选节点（自动优选生效且没有固定节点）。</summary>
+    public bool SmartAuto => AutoBest && SmartGroupOf(CurrentGroup) is { Pinned: false };
+
+    /// <summary>
+    /// 当前分组的范围：自动选择与测速共用（空 = 当前节点所在地区，* = 全部）。
+    /// 分组策略里的国家在分组里已经没有了、或还没有策略时，回到当前地区。
+    /// </summary>
+    public string SmartRange => SmartGroupOf(CurrentGroup) is { } p && (p.Region == "*" || RegionsOf(SmartLeaf).Any(r => r.Code == p.Region))
+        ? p.Region
+        : "";
+
+    /// <summary>范围按钮（当前地区、全部、各个国家）；没有启用、没有策略或只有一个地区时为空。</summary>
+    public IReadOnlyList<RegionRow> SmartRangeRows =>
+        Smart.Enabled && SmartGroupOf(CurrentGroup) is not null ? RegionRows(RegionsOf(SmartLeaf), SmartRange, "", "*") : [];
 
     /// <summary>
     /// 节点列表最前面的「自动选择」一行：范围跟随筛选的国家；没有按国家筛选时为现有的范围。不适用时为 null。
@@ -206,7 +212,7 @@ public sealed partial class AppModel
         if (FindingFastest || _engine is not { } engine || CurrentGroup is not { } group) return;
         FindingFastest = true;
         SpeedProgress = null;
-        var region = EffectiveSmartRegion;
+        var region = SmartRange;
         try
         {
             var work = Task.Run(() =>
@@ -239,14 +245,20 @@ public sealed partial class AppModel
             ? L.T("smart.downloading", p.Done + 1, p.Total, NodeFlag.DisplayName(p.Node))
             : L.T("smart.screening", p.Done, p.Total), (double)p.Done / p.Total);
 
-    /// <summary>最近一次测速的各节点，从快到慢。</summary>
+    /// <summary>最近一次测速，只有测的是当前分组（或它真正选节点的分组）时才有。</summary>
+    public SpeedReportInfo? SmartReport => SpeedReports.FirstOrDefault() is { Nodes.Length: > 0 } r
+        && (r.Group == CurrentGroup?.Name || r.Group == SmartLeaf?.Name)
+            ? r
+            : null;
+
+    /// <summary>当前分组最近一次测速的各节点，从快到慢。</summary>
     public IReadOnlyList<SpeedRow> SpeedRows
     {
         get
         {
-            if (SpeedReports.FirstOrDefault() is not { } r) return [];
+            if (SmartReport is not { } r) return [];
             var best = r.Nodes.FirstOrDefault()?.Speed ?? 0;
-            var now = Groups.FirstOrDefault(g => g.Name == r.Group)?.Now;
+            var now = SmartLeaf?.Now;
             return r.Nodes.Select(n =>
             {
                 var delay = n.DelayMs ?? 0;
@@ -273,25 +285,28 @@ public sealed partial class AppModel
         return cur.Speed is { } s and > 0 ? (double)best / s - 1 : double.PositiveInfinity;
     }
 
-    /// <summary>结果的说明：分组、指定的地区、时间。</summary>
+    /// <summary>结果下方的说明：比较了多少个、用了多少流量、什么时候测的。</summary>
     public static string SpeedMeta(SpeedReportInfo r) =>
-        string.Join(" · ", new[] { r.Group, r.Region.Length > 0 ? RegionName(r.Region) : "", Fmt.Relative(r.TestedAt) }.Where(x => x.Length > 0));
+        (r.Unstable ? L.T("smart.unstable") + " " : "")
+        + L.T("smart.result_meta", r.Screened, r.Nodes.Count(n => n.DelayMs is not null), Fmt.Bytes(r.Bytes), Fmt.Relative(r.TestedAt));
 
-    public static string SpeedVerdict(SpeedReportInfo r)
+    /// <summary>切换按钮的文字：自动模式下「换过去」，固定模式下「固定到它」。</summary>
+    public static string SwitchLabel(bool auto) => L.T(auto ? "smart.switch_to" : "smart.pin_to");
+
+    /// <summary>测速结论。<paramref name="now"/> 为分组现在用的节点，<paramref name="auto"/> 为是否在自动选节点。</summary>
+    public static SpeedVerdictView SpeedVerdict(SpeedReportInfo r, string? now, bool auto)
     {
-        var name = NodeFlag.DisplayName(r.Nodes.FirstOrDefault()?.Name ?? "");
+        var best = r.Nodes.FirstOrDefault()?.Name ?? "";
+        var name = NodeFlag.DisplayName(best);
+        if (best == now) return new(L.T("smart.verdict_in_use", name), "", true, false);
+        var note = L.T(auto ? "smart.switch_note" : "smart.pin_note");
         return SpeedGain(r) switch
         {
-            null => L.T("smart.verdict_best", name),
-            double.PositiveInfinity => L.T("smart.verdict_current_down", name),
-            < 0.15 => L.T("smart.verdict_fine"), // 差距在波动范围内，不值得换
-            { } g => L.T("smart.verdict_faster", name, (int)Math.Round(g * 100)),
+            null => new(L.T("smart.verdict_best", name), note, false, true),
+            double.PositiveInfinity => new(L.T("smart.verdict_current_down", name), note, false, true),
+            // 差距在波动范围内，不值得换
+            double g when g < 0.15 => new(L.T("smart.verdict_fine"), L.T("smart.verdict_fine_note", name, (int)Math.Round(g * 100)), true, false),
+            { } g => new(L.T("smart.verdict_faster", name, (int)Math.Round(g * 100)), note, false, true),
         };
     }
-
-    /// <summary>结果下方的说明：本次用量与历史统计。</summary>
-    public string SpeedNote => SpeedReports.FirstOrDefault() is not { } r
-        ? ""
-        : (r.Unstable ? L.T("smart.unstable") + " " : "") + L.T("smart.result_note", r.Screened, Fmt.Bytes(r.Bytes)) + " "
-            + L.T("smart.history", SpeedReports.Count, SpeedReports.Count(x => SpeedGain(x) >= 0.3));
 }
