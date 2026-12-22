@@ -6,6 +6,7 @@
 
 pub mod custom;
 mod error;
+mod fakeip;
 #[cfg(feature = "fetch")]
 pub mod fetch;
 mod parse;

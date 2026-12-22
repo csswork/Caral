@@ -38,6 +38,7 @@ import uniffi.caral_ffi.ProxyMode
 import uniffi.caral_ffi.ProxyNode
 import uniffi.caral_ffi.RuleItem
 import uniffi.caral_ffi.RuleTarget
+import uniffi.caral_ffi.FakeIpInfo
 import uniffi.caral_ffi.SmartGroupInfo
 import uniffi.caral_ffi.SmartSettingsInfo
 import uniffi.caral_ffi.SmartStatusInfo
@@ -117,6 +118,8 @@ object AppModel {
     var smartStatus by mutableStateOf(SmartStatusInfo(emptyList(), emptyList(), emptyList(), 0u, emptyList(), 0u))
     private var smartGeneration: ULong? = null
     var savingSmart by mutableStateOf(false)
+    var fakeIp by mutableStateOf<FakeIpInfo?>(null)
+    var savingFakeIp by mutableStateOf(false)
     /** 节点列表只显示这个地区（* = 全部） */
     var listRegion by mutableStateOf("*")
     var findingFastest by mutableStateOf(false)
@@ -191,7 +194,7 @@ object AppModel {
                 done(r)
             } catch (e: Exception) {
                 busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
-                updatingId = null; lanBusy.clear(); savingSmart = false
+                updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false
                 if ((e as? CaralException.Failed)?.code == "cancelled") return@launch
                 message = describe(e)
             }
@@ -355,6 +358,20 @@ object AppModel {
             smart = it
             savingSmart = false
             refreshGroups()
+        }
+    }
+
+    // MARK: FakeIP
+
+    fun refreshFakeIp() = perform({ it.fakeIp() }) { fakeIp = it }
+
+    /** 保存并立即生效。与智能选路一样，已连接时会重启内核，连接短暂中断。 */
+    fun saveFakeIp(enabled: Boolean, exclude: List<String>) {
+        if (savingFakeIp) return
+        savingFakeIp = true
+        perform({ it.setFakeIp(enabled, exclude) }) {
+            fakeIp = it
+            savingFakeIp = false
         }
     }
 

@@ -1,4 +1,5 @@
 {
+ "fakeip.hint": "用临时地址代替本地 DNS 查询，打开代理网站更快；个别应用可能不兼容。开关时连接会短暂中断",
  "smart.on_hint": "已启用。开关时连接会短暂中断",
  "smart.off_hint": "已关闭，不会测速，也不改动运行配置。开关时连接会短暂中断",
  "subs.subtitle": "兼容 Clash / Clash Meta 订阅；链接加密保存在本机",

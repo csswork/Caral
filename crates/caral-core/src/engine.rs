@@ -82,6 +82,10 @@ pub struct Settings {
     pub bypass_defaults: bool,
     /// hosts 方案里的域名：加入系统代理排除，并在内核里直连（否则走代理时在远端解析，hosts 不起作用）
     pub hosts_direct: bool,
+    /// 虚拟网卡模式下使用 FakeIP（默认关闭，返回真实 IP）；其他接管方式下不起作用
+    pub fake_ip: bool,
+    /// 使用 FakeIP 时仍返回真实 IP 的域名（含子域名）
+    pub fake_ip_exclude: Vec<String>,
     /// 系统代理守卫：被其他软件改掉时自动恢复
     pub proxy_guard: bool,
     pub proxy_guard_secs: u32,
@@ -108,6 +112,8 @@ impl Default for Settings {
             proxy_bypass: Vec::new(),
             bypass_defaults: true,
             hosts_direct: true,
+            fake_ip: false,
+            fake_ip_exclude: Vec::new(),
             proxy_guard: false,
             proxy_guard_secs: 30,
             smart: SmartSettings::default(),
@@ -316,6 +322,10 @@ pub struct Engine {
 mod hosts_ui;
 pub use hosts_ui::{BypassInfo, HostsState, check_bypass};
 use hosts_ui::{GUARD_LOCK, GuardState};
+
+#[path = "engine_fakeip.rs"]
+mod fakeip;
+pub use fakeip::{FakeIp, check_fake_ip_domain};
 
 #[path = "engine_home.rs"]
 mod home;
@@ -748,6 +758,8 @@ impl Engine {
             tun: s.take == Take::Tun || tun_fd.is_some(),
             tun_fd,
             ipv6: false,
+            fake_ip: s.fake_ip,
+            fake_ip_exclude: s.fake_ip_exclude.clone(),
             prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
             speed_route: Self::speed_route(s, &profile),
             multi_route: Self::multi_route(s, &profile),

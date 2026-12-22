@@ -87,6 +87,9 @@ final class AppModel {
     var hostsState: HostsStateInfo?
     var hostsSaving = false
     var proxyBypass: ProxyBypassInfo?
+    /// 虚拟网卡模式下的 FakeIP 设置
+    var fakeIp: FakeIpInfo?
+    var savingFakeIp = false
     var groups: [ProxyGroup] = []
     var selectedGroup: String?
     var profiles: [ProfileInfo] = []
@@ -243,6 +246,7 @@ final class AppModel {
                     model.testing = false
                     model.testingNodes = []
                     model.savingSmart = false
+                    model.savingFakeIp = false
                     model.loadingRules = false
                     model.savingCustomRules = false
                     model.probing = false
@@ -821,6 +825,22 @@ final class AppModel {
 
     func setProxyGuard(_ on: Bool, secs: UInt32) {
         perform({ try $0.setProxyGuard(on: on, secs: secs) }) { self.proxyBypass = $0 }
+    }
+
+    // MARK: - FakeIP
+
+    func refreshFakeIp() {
+        perform({ $0.fakeIp() }) { self.fakeIp = $0 }
+    }
+
+    /// 保存并立即生效（虚拟网卡运行中会热重载内核配置）。
+    func saveFakeIp(enabled: Bool, exclude: [String]) {
+        guard !savingFakeIp else { return }
+        savingFakeIp = true
+        perform({ try $0.setFakeIp(enabled: enabled, exclude: exclude) }) {
+            self.fakeIp = $0
+            self.savingFakeIp = false
+        }
     }
 
     // MARK: - 首页

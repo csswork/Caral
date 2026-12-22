@@ -58,6 +58,10 @@ pub struct RuntimeOptions {
     /// 不再自己创建网卡、改路由（这两件事需要 root）。
     pub tun_fd: Option<i32>,
     pub ipv6: bool,
+    /// 虚拟网卡模式下是否使用 FakeIP；关闭时返回真实 IP。其他接管方式不接管系统 DNS，不受影响
+    pub fake_ip: bool,
+    /// 使用 FakeIP 时仍返回真实 IP 的域名（含子域名），已规范化
+    pub fake_ip_exclude: Vec<String>,
     /// 插在订阅规则之前的规则（用户自定义规则，已渲染为 mihomo 规则行）
     pub prepend_rules: Vec<String>,
     /// 智能选路的下载测速通道；None 时生成的配置与没有这个功能时完全一致
@@ -259,6 +263,7 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     }
     if opts.tun {
         ensure_tun_dns(&mut out);
+        crate::fakeip::apply(&mut out, opts.fake_ip, &opts.fake_ip_exclude);
     }
     (out, report)
 }
@@ -387,15 +392,7 @@ fn ensure_tun_dns(out: &mut Mapping) {
     dns.insert("fake-ip-range".into(), "198.18.0.1/16".into());
     dns.insert(
         "fake-ip-filter".into(),
-        seq(&[
-            "*.lan",
-            "*.local",
-            "+.msftconnecttest.com",
-            "+.msftncsi.com",
-            "time.*.com",
-            "+.ntp.org",
-            "+.stun.*.*",
-        ]),
+        seq(crate::fakeip::DEFAULT_FILTER),
     );
     dns.insert(
         "default-nameserver".into(),
@@ -603,6 +600,8 @@ mod tests {
             tun: false,
             tun_fd: None,
             ipv6: false,
+            fake_ip: false,
+            fake_ip_exclude: vec![],
             prepend_rules: vec![],
             speed_route: None,
             multi_route: None,
@@ -742,7 +741,9 @@ rules: ['MATCH,G']
         assert_eq!(cfg["tun"]["auto-route"], true);
         assert!(cfg["tun"].get("file-descriptor").is_none());
         assert_eq!(cfg["dns"]["enable"], true);
-        assert_eq!(cfg["dns"]["enhanced-mode"], "fake-ip");
+        assert_eq!(cfg["dns"]["enhanced-mode"], "redir-host");
+        let (on, _) = build_runtime_config(&p, &RuntimeOptions { tun: true, fake_ip: true, ..opts() });
+        assert_eq!(on["dns"]["enhanced-mode"], "fake-ip");
     }
 
     #[test]

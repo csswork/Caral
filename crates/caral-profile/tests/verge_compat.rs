@@ -62,6 +62,8 @@ fn opts(work: &Path) -> RuntimeOptions {
         tun: false,
         tun_fd: None,
         ipv6: false,
+        fake_ip: false,
+        fake_ip_exclude: vec![],
         prepend_rules: vec![],
         speed_route: None,
         multi_route: None,

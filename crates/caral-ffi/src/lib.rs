@@ -855,6 +855,18 @@ fn bypass_out(b: core::BypassInfo) -> ProxyBypassInfo {
     }
 }
 
+/// 虚拟网卡模式下的 FakeIP 设置。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FakeIpInfo {
+    pub enabled: bool,
+    /// 仍返回真实 IP 的域名（含子域名）
+    pub exclude: Vec<String>,
+}
+
+fn fake_ip_out(f: core::FakeIp) -> FakeIpInfo {
+    FakeIpInfo { enabled: f.enabled, exclude: f.exclude }
+}
+
 fn hosts_state_out(s: core::HostsState) -> HostsStateInfo {
     HostsStateInfo {
         profiles: s
@@ -925,6 +937,12 @@ pub fn hosts_render(rows: Vec<HostsRowInfo>) -> String {
 #[uniffi::export]
 pub fn check_bypass_entry(entry: String) -> R<String> {
     Ok(core::check_bypass(&entry)?)
+}
+
+/// 校验一个使用真实 IP 的域名，返回规范化后的写法（纯计算）。
+#[uniffi::export]
+pub fn check_fake_ip_domain(entry: String) -> R<String> {
+    Ok(core::check_fake_ip_domain(&entry)?)
 }
 
 #[derive(uniffi::Object)]
@@ -1308,6 +1326,17 @@ impl CaralEngine {
 
     pub fn set_proxy_guard(&self, on: bool, secs: u32) -> R<ProxyBypassInfo> {
         Ok(bypass_out(self.engine.set_proxy_guard(on, secs)?))
+    }
+
+    // ---------- FakeIP（仅虚拟网卡模式） ----------
+
+    pub fn fake_ip(&self) -> FakeIpInfo {
+        fake_ip_out(self.engine.fake_ip())
+    }
+
+    /// 保存并立即生效（虚拟网卡运行中会重载内核配置）。
+    pub fn set_fake_ip(&self, enabled: bool, exclude: Vec<String>) -> R<FakeIpInfo> {
+        Ok(fake_ip_out(self.engine.set_fake_ip(enabled, exclude)?))
     }
 
     // ---------- 局域网同步 ----------

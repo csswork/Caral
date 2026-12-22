@@ -49,6 +49,7 @@ struct SettingsView: View {
                     }
                     .fixedSize(horizontal: false, vertical: true) // 三张卡片等高
                     HelperStatusRow()
+                    if s.takeOver == .tun { FakeIpCard() }
                 }
 
                 ProxyBypassSection()

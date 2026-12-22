@@ -1,4 +1,5 @@
 {
+ "fakeip.hint": "Answers DNS with temporary addresses so proxied sites open faster; a few apps may not like it. Switching briefly interrupts connections",
  "smart.on_hint": "On. Toggling briefly interrupts the connection",
  "smart.off_hint": "Off. No speed tests, no changes to the running config. Toggling briefly interrupts the connection",
  "subs.subtitle": "Works with Clash / Clash Meta links. Links are encrypted on this device.",

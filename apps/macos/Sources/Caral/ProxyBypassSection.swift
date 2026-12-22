@@ -142,7 +142,7 @@ struct ProxyBypassSection: View {
 }
 
 /// 可删除的小标签
-private struct Chip: View {
+struct Chip: View {
     let text: String
     let onRemove: () -> Void
     @State private var hovering = false

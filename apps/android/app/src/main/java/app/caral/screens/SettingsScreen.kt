@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -51,6 +52,7 @@ import app.caral.ui.DarkColors
 import app.caral.ui.FontSize
 import app.caral.ui.Fmt
 import app.caral.ui.Icon
+import app.caral.ui.IconAction
 import app.caral.ui.IconBadge
 import app.caral.ui.IconName
 import app.caral.ui.IconSize
@@ -74,6 +76,7 @@ import app.caral.ui.Theme
 import app.caral.ui.ToggleRow
 import app.caral.ui.Type
 import uniffi.caral_ffi.LanDeviceInfo
+import uniffi.caral_ffi.checkFakeIpDomain
 
 @Composable
 fun SettingsScreen() {
@@ -81,6 +84,7 @@ fun SettingsScreen() {
         PageHeader(L("settings.title"), L("settings.subtitle"))
         AppearanceSection()
         LanguageSection()
+        FakeIpSection()
         LanSyncSection()
         AiSection()
         BatterySection()
@@ -142,6 +146,55 @@ private fun LanguageSection() {
     )
     // 读一下当前语言，切换后本区块也刷新
     @Suppress("UNUSED_VARIABLE") val code = Localizer.code
+}
+
+/** FakeIP：安卓始终通过 VPN（虚拟网卡）接管流量，所以一直显示；打开后才显示排除域名。 */
+@Composable
+private fun FakeIpSection() {
+    val c = Theme.colors
+    val m = AppModel
+    LaunchedEffect(Unit) { m.refreshFakeIp() }
+    val f = m.fakeIp ?: return
+    var text by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf<List<String>>(emptyList()) }
+    // 一次可以粘贴多个；合法的加入，不合法的留在输入框里并列出来
+    val add = {
+        if (!m.savingFakeIp) {
+            val (ok, bad) = text.split(Regex("[,;，；\\s]+")).filter { it.isNotEmpty() }
+                .map { it to runCatching { checkFakeIpDomain(it) }.getOrNull() }.partition { it.second != null }
+            invalid = bad.map { it.first }
+            text = invalid.joinToString(" ")
+            val new = ok.mapNotNull { it.second }.distinct() - f.exclude.toSet()
+            if (new.isNotEmpty()) m.saveFakeIp(f.enabled, f.exclude + new)
+        }
+    }
+    SectionLabel(L("take.tun"))
+    Card(padding = 0.dp) {
+        ToggleRow(IconName.BOLT, L("fakeip.title"), L("fakeip.hint"), f.enabled, enabled = !m.savingFakeIp) { m.saveFakeIp(it, f.exclude) }
+        if (f.enabled) {
+            RowDivider()
+            Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                Column {
+                    Text(L("fakeip.exclude"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
+                    Text(L("fakeip.exclude_hint"), fontSize = FontSize.footnote, color = c.text3)
+                }
+                f.exclude.forEach { d ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(c.inset).padding(start = Space.l),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(d, fontSize = FontSize.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconAction(IconName.CLOSE, enabled = !m.savingFakeIp) { m.saveFakeIp(f.enabled, f.exclude - d) }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    InputField(text, { text = it }, L("fakeip.add_placeholder"), Modifier.weight(1f), onDone = add)
+                    SecondaryButton(L("common.add"), enabled = text.isNotBlank() && !m.savingFakeIp, onClick = add)
+                }
+                if (invalid.isNotEmpty()) Text(L("bypass.invalid", invalid.joinToString("、")), fontSize = FontSize.footnote, color = c.red)
+            }
+        }
+    }
 }
 
 /** 局域网同步：与 macOS 版同一套流程（配对码一次有效、端到端加密直连）。 */
