@@ -130,7 +130,10 @@ pub struct CoreStatus {
     pub take_over: TakeOver,
     pub uptime_secs: u64,
     pub mixed_port: u16,
+    /// 主订阅：提供规则和分组
     pub profile_id: Option<String>,
+    /// 正在使用的全部订阅，主订阅在最前
+    pub active_profiles: Vec<String>,
     pub core_version: String,
 }
 
@@ -982,6 +985,7 @@ impl CaralEngine {
             uptime_secs: s.uptime_secs,
             mixed_port: s.mixed_port,
             profile_id: s.profile_id,
+            active_profiles: s.active_profiles,
             core_version: s.core_version,
         }
     }
@@ -1488,6 +1492,11 @@ impl CaralEngine {
 
     pub fn use_profile(&self, id: String) -> R<()> {
         Ok(self.engine.use_profile(&id)?)
+    }
+
+    /// 设置一起使用的订阅，第一个是主订阅，其余只贡献节点。已连接时立即生效。
+    pub fn set_active_profiles(&self, ids: Vec<String>) -> R<()> {
+        Ok(self.engine.set_active_profiles(&ids)?)
     }
 
     pub fn add_subscription(&self, url: String, name: Option<String>) -> R<ProfileInfo> {

@@ -154,7 +154,8 @@ public sealed partial class HomePage : CaralPage
         if (Model.CurrentProfile is { } p)
         {
             ProfileButton.Visibility = Visibility.Visible;
-            ProfileText.Text = p.TotalBytes > 0
+            var more = Model.ActiveProfiles.Count - 1;
+            ProfileText.Text = more > 0 ? $"{p.Name} +{more}" : p.TotalBytes > 0
                 ? L.T("home.sub_left", p.Name, Fmt.Bytes(p.TotalBytes - Math.Min(p.UsedBytes, p.TotalBytes)))
                 : p.Name;
         }

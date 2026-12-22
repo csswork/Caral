@@ -45,8 +45,10 @@ struct HomeView: View {
         return L("home.subtitle_running", Fmt.uptime(s.uptimeSecs))
     }
 
-    /// 订阅名 + 剩余流量
+    /// 订阅名 + 剩余流量；几个订阅一起使用时为主订阅名 + 其余数量
     private func subscriptionText(_ p: ProfileInfo) -> String {
+        let more = model.activeProfiles.count - 1
+        if more > 0 { return "\(p.name) +\(more)" }
         guard p.totalBytes > 0 else { return p.name }
         return L("home.sub_left", p.name, Fmt.bytes(p.totalBytes - min(p.usedBytes, p.totalBytes)))
     }

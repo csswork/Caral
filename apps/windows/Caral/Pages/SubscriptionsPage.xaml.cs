@@ -28,7 +28,9 @@ public sealed partial class SubscriptionsPage : CaralPage
     protected override void Refresh()
     {
         var canUpdate = Model.UpdatingId is null;
-        ProfileList.ItemsSource = Model.ProfileRows.Select(r => new ProfileCardItem(r, canUpdate, AvatarBrush(r.Name))).ToList();
+        ProfileList.ItemsSource = Model.ProfileRows.Select(r => new ProfileCardItem(r, canUpdate, AvatarBrush(r.Name), Model.ActiveProfiles.Count)).ToList();
+        MergedHint.Visibility = Ui.Show(Model.ActiveProfiles.Count > 1);
+        MergedHint.Text = L.T("subs.merged_hint", Model.CurrentProfile?.Name ?? "");
 
         AddingRing.IsActive = Model.Busy;
         AddingRing.Visibility = Ui.Show(Model.Busy);
@@ -106,6 +108,21 @@ public sealed partial class SubscriptionsPage : CaralPage
         if (IdOf(sender) is { } id) _ = Model.UseProfile(id);
     }
 
+    private void UseTogether_Click(object sender, RoutedEventArgs e)
+    {
+        if (IdOf(sender) is { } id) _ = Model.AddActiveProfile(id);
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        if (IdOf(sender) is { } id) _ = Model.RemoveActiveProfile(id);
+    }
+
+    private void MakeMain_Click(object sender, RoutedEventArgs e)
+    {
+        if (IdOf(sender) is { } id) _ = Model.MakeMainProfile(id);
+    }
+
     private void Update_Click(object sender, RoutedEventArgs e)
     {
         if (IdOf(sender) is { } id && Model.UpdatingId is null) _ = Model.UpdateSubscription(id);
@@ -129,7 +146,7 @@ public sealed partial class SubscriptionsPage : CaralPage
 /// <summary>订阅卡片要显示的内容（只读属性的类，供 x:Bind 使用）。</summary>
 public sealed partial class ProfileCardItem
 {
-    public ProfileCardItem(ProfileRow row, bool canUpdate, Brush avatar)
+    public ProfileCardItem(ProfileRow row, bool canUpdate, Brush avatar, int activeCount)
     {
         var p = row.Info;
         Id = p.Id;
@@ -137,6 +154,12 @@ public sealed partial class ProfileCardItem
         Initial = InitialOf(p.Name);
         AvatarBrush = avatar;
         InUse = row.InUse;
+        Merged = row.Role == ProfileRole.Merged;
+        Together = Merged || row.Role == ProfileRole.Main;
+        CanJoin = !InUse && activeCount > 0;
+        BadgeText = L.T(row.Role switch { ProfileRole.Main => "subs.main", ProfileRole.Merged => "subs.merged", _ => "subs.in_use" });
+        // 已有几个订阅一起使用时，「使用」会替换掉它们，按钮上写明
+        UseText = L.T(activeCount > 1 ? "subs.use_only" : "subs.use");
         Updating = row.Updating;
         CanUpdate = canUpdate;
         Remote = p.Remote;
@@ -165,6 +188,11 @@ public sealed partial class ProfileCardItem
     public string Initial { get; }
     public Brush AvatarBrush { get; }
     public bool InUse { get; }
+    public bool Merged { get; }
+    public bool Together { get; }
+    public bool CanJoin { get; }
+    public string BadgeText { get; }
+    public string UseText { get; }
     public bool Updating { get; }
     public bool CanUpdate { get; }
     public bool Remote { get; }
@@ -186,6 +214,9 @@ public sealed partial class ProfileCardItem
 
     public Visibility InUseVisibility => Ui.Show(InUse);
     public Visibility UseVisibility => Ui.Show(!InUse);
+    public Visibility JoinVisibility => Ui.Show(CanJoin);
+    public Visibility TogetherVisibility => Ui.Show(Together);
+    public Visibility MergedVisibility => Ui.Show(Merged);
     public Visibility RemoteVisibility => Ui.Show(Remote);
     public Visibility UsageVisibility => Ui.Show(HasUsage);
     public Visibility UpdatingVisibility => Ui.Show(Updating);

@@ -340,7 +340,7 @@ impl Engine {
     /// 把当前设置交给自动选路线程。
     pub(super) fn sync_auto(g: &Inner, running: bool) {
         let s = &g.settings;
-        let profile = g.store.current_id().and_then(|id| Some((id.to_owned(), g.store.load(id).ok()?)));
+        let profile = g.store.current_id().and_then(|id| Some((id.to_owned(), Self::active_profile(g).ok()?)));
         let mut c = lock(&g.auto.cfg);
         let c = Arc::make_mut(&mut c);
         c.epoch += 1;
@@ -409,7 +409,7 @@ impl Engine {
         let s = &g.settings;
         let Some(id) = g.store.current_id().filter(|_| s.smart.enabled && s.smart.auto_best && s.smart.remember) else { return };
         let pinned = s.smart_groups.get(id).and_then(|p| p.get(group)).is_some_and(|p| p.pinned);
-        let is_node = g.store.load(id).is_ok_and(|p| p.seq("proxies").iter().any(|v| v["name"].as_str() == Some(node)));
+        let is_node = Self::active_profile(g).is_ok_and(|p| p.seq("proxies").iter().any(|v| v["name"].as_str() == Some(node)));
         if !pinned && is_node {
             lock(&g.auto.memory).remember(id, group, node, smart::unix_now());
         }
@@ -457,7 +457,7 @@ impl Engine {
         let (auto, groups) = {
             let g = self.lock();
             let policies = g.store.current_id().and_then(|id| g.settings.smart_groups.get(id).cloned()).unwrap_or_default();
-            let profile = g.store.current_id().and_then(|id| g.store.load(id).ok());
+            let profile = Self::active_profile(&g).ok();
             let overlay = lock(&g.auto.overlay);
             let groups = profile.map(|p| {
                 let names = p.seq("proxy-groups").iter().filter(|v| v["type"].as_str() == Some("select")).filter_map(|v| v["name"].as_str());

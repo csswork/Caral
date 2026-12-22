@@ -1102,10 +1102,25 @@ final class AppModel {
         }
     }
 
-    func useProfile(_ id: String) {
-        perform({ e in try e.useProfile(id: id); return e.status() }) { s in
+    /// 正在使用的订阅，主订阅在最前。
+    var activeProfiles: [String] { status?.activeProfiles ?? [] }
+
+    /// 切换为只使用这一个订阅。
+    func useProfile(_ id: String) { setActiveProfiles([id]) }
+
+    /// 与正在使用的订阅一起使用：它的节点并入主订阅的分组。
+    func addActiveProfile(_ id: String) { setActiveProfiles(activeProfiles + [id]) }
+
+    func removeActiveProfile(_ id: String) { setActiveProfiles(activeProfiles.filter { $0 != id }) }
+
+    /// 改由这个订阅提供规则和分组，其余的继续一起使用。
+    func makeMainProfile(_ id: String) { setActiveProfiles([id] + activeProfiles.filter { $0 != id }) }
+
+    private func setActiveProfiles(_ ids: [String]) {
+        let mainChanged = ids.first != status?.profileId
+        perform({ e in try e.setActiveProfiles(ids: ids); return e.status() }) { s in
             self.status = s
-            self.selectedGroup = nil
+            if mainChanged { self.selectedGroup = nil }
             self.refreshGroups()
             self.loadSmart()
         }

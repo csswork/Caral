@@ -434,8 +434,22 @@ object AppModel {
         }
     }
 
-    fun useProfile(id: String) {
-        perform({ it.useProfile(id); it.status() to it.profiles() }) { (s, p) ->
+    /** 正在使用的订阅，主订阅在最前。 */
+    val activeProfiles: List<String> get() = status?.activeProfiles.orEmpty()
+
+    /** 切换为只使用这一个订阅。 */
+    fun useProfile(id: String) = setActiveProfiles(listOf(id))
+
+    /** 与正在使用的订阅一起使用：它的节点并入主订阅的分组。 */
+    fun addActiveProfile(id: String) = setActiveProfiles(activeProfiles + id)
+
+    fun removeActiveProfile(id: String) = setActiveProfiles(activeProfiles - id)
+
+    /** 改由这个订阅提供规则和分组，其余的继续一起使用。 */
+    fun makeMainProfile(id: String) = setActiveProfiles(listOf(id) + (activeProfiles - id))
+
+    private fun setActiveProfiles(ids: List<String>) {
+        perform({ it.setActiveProfiles(ids); it.status() to it.profiles() }) { (s, p) ->
             status = s; profiles = p; refreshGroups(); loadSmart()
         }
     }

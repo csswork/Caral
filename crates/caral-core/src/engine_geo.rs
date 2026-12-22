@@ -44,7 +44,7 @@ impl Engine {
 
     /// 内核会记住隐藏分组上次的选择（如查询中途退出），连接与重载后指回主分组。
     pub(super) fn reset_geo_group(g: &Inner, ctl: &Controller) {
-        if let Some(r) = g.store.current_id().and_then(|id| g.store.load(id).ok()).and_then(|p| Self::geo_route(&p)) {
+        if let Some(r) = Self::active_profile(g).ok().and_then(|p| Self::geo_route(&p)) {
             let _ = ctl.select(&r.group, &r.main);
         }
     }
@@ -57,7 +57,7 @@ impl Engine {
             return;
         }
         let Some(profile) = g.store.current_id().map(str::to_owned) else { return };
-        let Some(route) = g.store.load(&profile).ok().and_then(|p| Self::geo_route(&p)) else { return };
+        let Some(route) = Self::active_profile(g).ok().and_then(|p| Self::geo_route(&p)) else { return };
         let ctl = r.core.controller().clone();
         let Ok(all) = ctl.proxies() else { return };
         let all = &all["proxies"];

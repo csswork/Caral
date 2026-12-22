@@ -90,6 +90,9 @@
                 </Grid>
             </Border>
 
+            <!-- 几个订阅一起使用时，说明规则来自哪个 -->
+            <TextBlock x:Name="MergedHint" Style="{StaticResource CaralFootnote}" TextWrapping="Wrap" TextTrimming="None" Visibility="Collapsed" />
+
             <!-- 订阅卡片 -->
             <ItemsRepeater x:Name="ProfileList">
                 <ItemsRepeater.Layout>
@@ -108,7 +111,10 @@
                             <!-- 右键：与 Mac 版的 contextMenu 相同 -->
                             <Border.ContextFlyout>
                                 <MenuFlyout>
-                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.use}" Tag="{x:Bind Id}" Visibility="{x:Bind UseVisibility}" Click="Use_Click" />
+                                    <MenuFlyoutItem Text="{x:Bind UseText}" Tag="{x:Bind Id}" Visibility="{x:Bind UseVisibility}" Click="Use_Click" />
+                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.use_together}" Tag="{x:Bind Id}" Visibility="{x:Bind JoinVisibility}" Click="UseTogether_Click" />
+                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.make_main}" Tag="{x:Bind Id}" Visibility="{x:Bind MergedVisibility}" Click="MakeMain_Click" />
+                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.use_only}" Tag="{x:Bind Id}" Visibility="{x:Bind TogetherVisibility}" Click="Use_Click" />
                                     <MenuFlyoutItem Text="{caral:Tr Key=subs.update_now}" Tag="{x:Bind Id}" Visibility="{x:Bind RemoteVisibility}" IsEnabled="{x:Bind CanUpdate}" Click="Update_Click" />
                                     <MenuFlyoutItem Text="{caral:Tr Key=subs.rename}" Tag="{x:Bind Id}" Click="Rename_Click" />
                                     <MenuFlyoutSeparator />
@@ -156,7 +162,7 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <Ellipse Width="6" Height="6" Fill="{ThemeResource CaralAccent}" VerticalAlignment="Center" />
                                                     <TextBlock
-                                                        Text="{caral:Tr Key=subs.in_use}"
+                                                        Text="{x:Bind BadgeText}"
                                                         FontSize="12"
                                                         FontWeight="Medium"
                                                         Foreground="{ThemeResource CaralAccentText}"
@@ -197,15 +203,30 @@
                                             </Grid>
                                         </Button>
                                         <Button
+                                            Style="{StaticResource CaralSecondaryButton}"
+                                            Tag="{x:Bind Id}"
+                                            Visibility="{x:Bind JoinVisibility}"
+                                            Content="{caral:Tr Key=subs.use_together}"
+                                            ToolTipService.ToolTip="{caral:Tr Key=subs.use_together_hint}"
+                                            Click="UseTogether_Click" />
+                                        <Button
+                                            Style="{StaticResource CaralSecondaryButton}"
+                                            Tag="{x:Bind Id}"
+                                            Visibility="{x:Bind TogetherVisibility}"
+                                            Content="{caral:Tr Key=subs.stop}"
+                                            Click="Stop_Click" />
+                                        <Button
                                             Style="{StaticResource CaralPrimaryButton}"
                                             Tag="{x:Bind Id}"
                                             Visibility="{x:Bind UseVisibility}"
-                                            Content="{caral:Tr Key=subs.use}"
+                                            Content="{x:Bind UseText}"
                                             Click="Use_Click" />
                                         <Button Style="{StaticResource CaralIconButtonLarge}" ToolTipService.ToolTip="{caral:Tr Key=common.more}">
                                             <c:CaralIcon Icon="more" Size="16" />
                                             <Button.Flyout>
                                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.make_main}" Tag="{x:Bind Id}" Visibility="{x:Bind MergedVisibility}" Click="MakeMain_Click" />
+                                                    <MenuFlyoutItem Text="{caral:Tr Key=subs.use_only}" Tag="{x:Bind Id}" Visibility="{x:Bind TogetherVisibility}" Click="Use_Click" />
                                                     <MenuFlyoutItem Text="{caral:Tr Key=subs.update_now}" Tag="{x:Bind Id}" Visibility="{x:Bind RemoteVisibility}" IsEnabled="{x:Bind CanUpdate}" Click="Update_Click" />
                                                     <MenuFlyoutItem Text="{caral:Tr Key=subs.rename}" Tag="{x:Bind Id}" Click="Rename_Click" />
                                                     <MenuFlyoutSeparator />

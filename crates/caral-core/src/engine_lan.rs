@@ -816,6 +816,7 @@ impl Engine {
         }
         items.insert("rules:order".into(), Value::Array(order));
 
+        let active = g.store.active_ids();
         let mut current_sub = None;
         let mut subs = HashMap::new();
         let mut local_total = 0;
@@ -832,7 +833,8 @@ impl Engine {
                 local_total += body.len();
                 (local_sub_key(&body), json!({ "name": m.name, "body": body }))
             };
-            if g.store.current_id() == Some(m.id.as_str()) {
+            // 几个订阅一起使用时，选中的节点可能来自对方没有启用的订阅，这时不同步节点选择
+            if active.len() == 1 && active[0] == m.id {
                 current_sub = Some(key.clone());
             }
             items.insert(format!("sub:{key}"), value);
@@ -922,9 +924,9 @@ impl Engine {
                 }
             }
         }
-        let current = self.lock().store.current_id().map(str::to_owned);
+        let active = self.lock().store.active_ids();
         for (key, (id, _)) in &local.subs {
-            if st.is_deleted(&format!("sub:{key}")) && current.as_deref() != Some(id.as_str()) && self.remove_subscription(id).is_ok() {
+            if st.is_deleted(&format!("sub:{key}")) && !active.contains(id) && self.remove_subscription(id).is_ok() {
                 changed = true;
             }
         }

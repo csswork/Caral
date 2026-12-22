@@ -28,7 +28,11 @@ pub struct ProfileMeta {
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Index {
     profiles: Vec<ProfileMeta>,
+    /// 主订阅：提供规则、分组和 DNS
     current: Option<String>,
+    /// 与主订阅一起使用、只贡献节点的订阅
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extras: Vec<String>,
 }
 
 /// 新增或更新订阅时的附加信息。
@@ -89,10 +93,31 @@ impl Store {
         self.index.profiles.iter().find(|p| p.id == id)
     }
 
-    pub fn set_current(&mut self, id: &str) -> Result<()> {
-        self.get(id).ok_or(CoreError::UnknownProfile)?;
-        self.index.current = Some(id.to_owned());
+    /// 正在使用的订阅，主订阅在最前。
+    pub fn active_ids(&self) -> Vec<String> {
+        self.index.current.iter().chain(&self.index.extras).cloned().collect()
+    }
+
+    /// 设置正在使用的订阅，第一个是主订阅；至少要有一个。
+    pub fn set_active(&mut self, ids: &[String]) -> Result<()> {
+        let mut list: Vec<String> = Vec::new();
+        for id in ids {
+            self.get(id).ok_or(CoreError::UnknownProfile)?;
+            if !list.contains(id) {
+                list.push(id.clone());
+            }
+        }
+        if list.is_empty() {
+            return Err(CoreError::NoProfile);
+        }
+        self.index.current = Some(list.remove(0));
+        self.index.extras = list;
         self.save()
+    }
+
+    #[cfg(test)]
+    pub fn set_current(&mut self, id: &str) -> Result<()> {
+        self.set_active(&[id.to_owned()])
     }
 
     /// 把旧名称（MyClash）钥匙串条目里的订阅链接搬到当前服务名下。
@@ -195,8 +220,13 @@ impl Store {
 
     pub fn remove(&mut self, id: &str) -> Result<()> {
         self.index.profiles.retain(|p| p.id != id);
+        self.index.extras.retain(|x| x != id);
         if self.index.current.as_deref() == Some(id) {
-            self.index.current = self.index.profiles.first().map(|p| p.id.clone());
+            self.index.current = if self.index.extras.is_empty() {
+                self.index.profiles.first().map(|p| p.id.clone())
+            } else {
+                Some(self.index.extras.remove(0))
+            };
         }
         let _ = std::fs::remove_file(self.paths.profile_body(id));
         self.secrets.delete(id)?;

@@ -46,8 +46,12 @@ public sealed record NodeRow(string Name, string Display, string Flag, string Ki
 
 public sealed record GroupRow(string Name, string Now, int Count, bool Selected);
 
-public sealed record ProfileRow(ProfileInfo Info, bool InUse, bool Updating, string Detail, string Usage, double UsageFraction)
+/// <summary>订阅的使用状态：未使用、单独使用、一起使用时的主订阅（提供规则和分组）、并入主订阅的（只提供节点）。</summary>
+public enum ProfileRole { Unused, Only, Main, Merged }
+
+public sealed record ProfileRow(ProfileInfo Info, ProfileRole Role, bool Updating, string Detail, string Usage, double UsageFraction)
 {
+    public bool InUse => Role != ProfileRole.Unused;
     public string Id => Info.Id;
     public string Name => Info.Name;
 }

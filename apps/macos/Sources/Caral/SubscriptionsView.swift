@@ -30,11 +30,17 @@ struct SubscriptionsView: View {
                 }
             }
 
-            VStack(spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.l) {
+                if model.activeProfiles.count > 1, let main = model.currentProfile {
+                    Text(L("subs.merged_hint", main.name))
+                        .font(.system(size: FontSize.footnote))
+                        .foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(model.profiles, id: \.id) { p in
                     ProfileCard(
                         profile: p,
-                        current: p.id == model.status?.profileId,
+                        role: role(p.id),
                         rename: { newName = p.name; renaming = p },
                         delete: { deleting = p }
                     )
@@ -59,15 +65,39 @@ struct SubscriptionsView: View {
             Text(L("subs.delete_hint"))
         }
     }
+
+    private func role(_ id: String) -> ProfileRole {
+        let active = model.activeProfiles
+        guard active.contains(id) else { return .unused }
+        if active.count == 1 { return .only }
+        return id == active.first ? .main : .merged
+    }
+}
+
+/// 订阅的使用状态：未使用、单独使用、一起使用时的主订阅（提供规则和分组）、并入主订阅的（只提供节点）。
+private enum ProfileRole {
+    case unused, only, main, merged
+
+    @MainActor var badge: String? {
+        switch self {
+        case .unused: nil
+        case .only: L("subs.in_use")
+        case .main: L("subs.main")
+        case .merged: L("subs.merged")
+        }
+    }
 }
 
 private struct ProfileCard: View {
     @Environment(AppModel.self) private var model
     let profile: ProfileInfo
-    let current: Bool
+    let role: ProfileRole
     let rename: () -> Void
     let delete: () -> Void
     @State private var hovering = false
+
+    private var current: Bool { role != .unused }
+    private var together: Bool { role == .main || role == .merged }
 
     var body: some View {
         let p = profile
@@ -78,7 +108,7 @@ private struct ProfileCard: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: Space.m) {
                         Text(p.name).font(.system(size: FontSize.callout, weight: .semibold)).lineLimit(1)
-                        if current { StatusPill(text: L("subs.in_use"), on: true) }
+                        if let badge = role.badge { StatusPill(text: badge, on: true) }
                     }
                     HStack(spacing: Space.l) {
                         meta(.server, L("subs.nodes", p.nodes))
@@ -101,9 +131,17 @@ private struct ProfileCard: View {
                     .accessibilityLabel(L("subs.update_now"))
                 }
                 if !current {
-                    Button(L("subs.use")) { model.useProfile(p.id) }.buttonStyle(PrimaryButtonStyle())
+                    if !model.activeProfiles.isEmpty {
+                        Button(L("subs.use_together")) { model.addActiveProfile(p.id) }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .help(L("subs.use_together_hint"))
+                    }
+                    Button(useTitle) { model.useProfile(p.id) }.buttonStyle(PrimaryButtonStyle())
+                } else if together {
+                    Button(L("subs.stop")) { model.removeActiveProfile(p.id) }.buttonStyle(SecondaryButtonStyle())
                 }
                 Menu {
+                    togetherActions
                     Button(L("subs.rename"), action: rename)
                     Divider()
                     Button(L("common.delete"), role: .destructive, action: delete)
@@ -138,12 +176,24 @@ private struct ProfileCard: View {
         .animation(.easeOut(duration: 0.15), value: hovering)
         .onHover { hovering = $0 }
         .contextMenu {
-            if !current { Button(L("subs.use")) { model.useProfile(p.id) } }
+            if !current {
+                Button(useTitle) { model.useProfile(p.id) }
+                if !model.activeProfiles.isEmpty { Button(L("subs.use_together")) { model.addActiveProfile(p.id) } }
+            }
+            togetherActions
             if p.remote { Button(L("subs.update_now")) { model.updateSubscription(p.id) } }
             Button(L("subs.rename"), action: rename)
             Divider()
             Button(L("common.delete"), role: .destructive, action: delete)
         }
+    }
+
+    /// 已有几个订阅一起使用时，「使用」会替换掉它们，按钮上写明
+    private var useTitle: String { L(model.activeProfiles.count > 1 ? "subs.use_only" : "subs.use") }
+
+    @ViewBuilder private var togetherActions: some View {
+        if role == .merged { Button(L("subs.make_main")) { model.makeMainProfile(profile.id) } }
+        if together { Button(L("subs.use_only")) { model.useProfile(profile.id) } }
     }
 
     private func meta(_ icon: IconName, _ text: String) -> some View {

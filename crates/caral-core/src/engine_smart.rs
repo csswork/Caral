@@ -230,7 +230,7 @@ fn parallel_sites(raw: &[String]) -> Result<Vec<String>> {
 }
 
 /// 「剩余流量」「到期时间」等订阅用来展示信息的假节点。
-fn is_info_entry(name: &str) -> bool {
+pub(super) fn is_info_entry(name: &str) -> bool {
     const WORDS: &[&str] = &["剩余", "到期", "过期时间", "官网", "套餐", "重置", "流量：", "流量:", "expire", "traffic:"];
     let lower = name.to_lowercase();
     WORDS.iter().any(|w| lower.contains(w))
@@ -387,7 +387,7 @@ impl Engine {
         if !g.settings.smart.enabled {
             return;
         }
-        if let Some(r) = g.store.current_id().and_then(|id| g.store.load(id).ok()).and_then(|p| Self::speed_route(&g.settings, &p)) {
+        if let Some(r) = Self::active_profile(g).ok().and_then(|p| Self::speed_route(&g.settings, &p)) {
             let _ = ctl.select(&r.group, &r.main);
         }
     }
@@ -465,7 +465,7 @@ impl Engine {
                 return Err(CoreError::SmartNeedsRule); // 测速通道靠规则生效
             }
             let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
-            let route = Self::speed_route(&s, &g.store.load(&id)?).ok_or(CoreError::SmartNoNodes)?;
+            let route = Self::speed_route(&s, &Self::active_profile(&g)?).ok_or(CoreError::SmartNoNodes)?;
             let regions = g.auto.regions(&id);
             (r.core.controller().clone(), route, s.mixed_port, s, id, regions)
         };

@@ -129,7 +129,10 @@ pub struct Status {
     pub take: Take,
     pub uptime_secs: u64,
     pub mixed_port: u16,
+    /// 主订阅
     pub profile_id: Option<String>,
+    /// 正在使用的全部订阅，主订阅在最前
+    pub active_profiles: Vec<String>,
     pub core_version: String,
 }
 
@@ -342,6 +345,9 @@ mod auto;
 mod geo;
 pub use auto::{GroupPolicy, SmartGroup, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment};
 
+#[path = "engine_merge.rs"]
+mod merge;
+
 #[path = "engine_lan.rs"]
 mod lan;
 pub use lan::{LanDevice, LanInfo};
@@ -533,6 +539,7 @@ impl Engine {
                 .map_or(0, |r| r.core.started().elapsed().as_secs()),
             mixed_port: s.mixed_port,
             profile_id: g.store.current_id().map(str::to_owned),
+            active_profiles: g.store.active_ids(),
             core_version: g
                 .running
                 .as_ref()
@@ -732,8 +739,7 @@ impl Engine {
     }
 
     fn runtime_config(g: &Inner, secret: &str, tun_fd: Option<i32>) -> Result<serde_yaml_ng::Mapping> {
-        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
-        let profile = g.store.load(&id)?;
+        let profile = Self::active_profile(g)?;
         let issues = validate(&profile);
         if !issues.is_empty() {
             let text: Vec<String> = issues.iter().take(3).map(ToString::to_string).collect();
@@ -866,10 +872,8 @@ impl Engine {
             if g.running.is_none() {
                 return Err(CoreError::NotRunning);
             }
-            let lines = g
-                .store
-                .current_id()
-                .and_then(|id| g.store.load(id).ok())
+            let lines = Self::active_profile(&g)
+                .ok()
                 .map(|p| custom::render(&g.settings.custom_rules, &p).lines)
                 .unwrap_or_default();
             (g.settings.mixed_port, lines)
@@ -1226,7 +1230,7 @@ impl Engine {
     pub fn groups(&self) -> Result<Vec<Group>> {
         let g = self.lock();
         let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
-        let profile = g.store.load(&id)?;
+        let profile = Self::active_profile(&g)?;
         let regions = g.auto.regions(&id);
         let order: Vec<String> = profile
             .seq("proxy-groups")
@@ -1326,8 +1330,7 @@ impl Engine {
     /// 规则列表：连接时读内核（含规则集展开前的引用），未连接时解析当前订阅。
     pub fn rules(&self) -> Result<Vec<Rule>> {
         let g = self.lock();
-        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
-        let profile = g.store.load(&id)?;
+        let profile = Self::active_profile(&g)?;
         // hosts 直连规则与自定义规则都由 Caral 生成，排在订阅规则之前，统一标为自定义
         let custom: Vec<String> = Self::hosts_rules(&g)
             .into_iter()
@@ -1360,7 +1363,7 @@ impl Engine {
     /// 自定义规则，以及「代理」在当前订阅下对应的分组、找不到的分组。
     pub fn custom_rules(&self) -> CustomRules {
         let g = self.lock();
-        let profile = g.store.current_id().and_then(|id| g.store.load(id).ok());
+        let profile = Self::active_profile(&g).ok();
         let rendered = profile.as_ref().map(|p| custom::render(&g.settings.custom_rules, p));
         CustomRules {
             rules: g.settings.custom_rules.clone(),
@@ -1414,8 +1417,7 @@ impl Engine {
             list.sort_by(|a, b| a.name.cmp(&b.name));
             return Ok(list);
         }
-        let id = g.store.current_id().ok_or(CoreError::NoProfile)?.to_owned();
-        let profile = g.store.load(&id)?;
+        let profile = Self::active_profile(&g)?;
         Ok(profile
             .doc
             .get("rule-providers")
@@ -1452,23 +1454,6 @@ impl Engine {
 
     pub fn profiles(&self) -> Vec<ProfileMeta> {
         self.lock().store.list().to_vec()
-    }
-
-    pub fn use_profile(&self, id: &str) -> Result<()> {
-        let mut g = self.lock();
-        let prev = g.store.current_id().map(str::to_owned);
-        g.store.set_current(id)?;
-        if prev.as_deref() != Some(id) {
-            // 不同订阅的分组名不通用：各订阅分别记住自己的选择
-            Self::switch_selections(&mut g.settings, prev.as_deref(), Some(id));
-            Self::save_settings(&g)?;
-        }
-        let reconnect = Self::reload_if_running(&mut g)?;
-        drop(g);
-        if reconnect {
-            self.connect()?;
-        }
-        Ok(())
     }
 
     fn fetch_opts(&self) -> FetchOptions {
@@ -1541,7 +1526,7 @@ impl Engine {
                 ..Default::default()
             },
         )?;
-        let reconnect = g.store.current_id() == Some(id) && Self::reload_if_running(&mut g)?;
+        let reconnect = g.store.active_ids().iter().any(|x| x == id) && Self::reload_if_running(&mut g)?;
         drop(g);
         if reconnect {
             self.connect()?;
@@ -1554,6 +1539,12 @@ impl Engine {
     }
 
     pub fn remove_subscription(&self, id: &str) -> Result<()> {
+        // 还有其他订阅在一起使用时，先把它移出，连接不用断开
+        let active = self.lock().store.active_ids();
+        let rest: Vec<String> = active.iter().filter(|x| *x != id).cloned().collect();
+        if rest.len() < active.len() && !rest.is_empty() {
+            self.set_active_profiles(&rest)?;
+        }
         let mut g = self.lock();
         let was_current = g.store.current_id() == Some(id);
         if was_current && g.running.is_some() {

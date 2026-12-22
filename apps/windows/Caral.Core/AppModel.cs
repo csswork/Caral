@@ -232,7 +232,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                 engine.SmartGeneration());
             });
             var was = Connected;
-            Status = s;
+            if (!SameStatus(Status, s)) Status = s;
             Traffic = t;
             var h = History.Skip(History.Count - HistorySeconds + 1).ToList();
             h.Add(new TrafficSample(t.Up, t.Down, DateTimeOffset.Now));
@@ -424,14 +424,29 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         if (p.ExpireAt is { } exp) parts.Add(L.T("subs.expires_in", Fmt.Date(exp), Math.Max(0, Fmt.DaysLeft(exp))));
         var usage = p.TotalBytes > 0 ? L.T("subs.used", Fmt.Bytes(p.UsedBytes), Fmt.Bytes(p.TotalBytes)) : "";
         var fraction = p.TotalBytes > 0 ? Math.Clamp((double)p.UsedBytes / p.TotalBytes, 0, 1) : 0;
-        return new ProfileRow(p, p.Id == Status?.ProfileId, p.Id == UpdatingId, string.Join(" · ", parts), usage, fraction);
+        return new ProfileRow(p, RoleOf(p.Id), p.Id == UpdatingId, string.Join(" · ", parts), usage, fraction);
     }).ToList();
 
     partial void OnProfilesChanged(IReadOnlyList<ProfileInfo> value) => OnPropertyChanged(nameof(ProfileRows));
     partial void OnUpdatingIdChanged(string? value) => OnPropertyChanged(nameof(ProfileRows));
     partial void OnStatusChanged(CoreStatus? oldValue, CoreStatus? newValue)
     {
-        if (oldValue?.ProfileId != newValue?.ProfileId) OnPropertyChanged(nameof(ProfileRows));
+        if (!(oldValue?.ActiveProfiles ?? []).SequenceEqual(newValue?.ActiveProfiles ?? [])) OnPropertyChanged(nameof(ProfileRows));
+    }
+
+    /// <summary>record 的相等比较对列表只看引用，每次读取都是新列表；按内容比较，没变时不通知界面。</summary>
+    private static bool SameStatus(CoreStatus? a, CoreStatus b) =>
+        a is not null && a.ActiveProfiles.SequenceEqual(b.ActiveProfiles) && a == b with { ActiveProfiles = a.ActiveProfiles };
+
+    /// <summary>正在使用的订阅，主订阅在最前。</summary>
+    public IReadOnlyList<string> ActiveProfiles => Status?.ActiveProfiles ?? [];
+
+    private ProfileRole RoleOf(string id)
+    {
+        var active = ActiveProfiles;
+        if (!active.Contains(id)) return ProfileRole.Unused;
+        if (active.Count == 1) return ProfileRole.Only;
+        return active[0] == id ? ProfileRole.Main : ProfileRole.Merged;
     }
 
     public Task AddSubscription(string url, string? name = null)
@@ -463,7 +478,18 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         });
     }
 
-    public Task UseProfile(string id) => Perform(e => { e.UseProfile(id); return (e.Status(), e.Profiles()); }, r =>
+    /// <summary>切换为只使用这一个订阅。</summary>
+    public Task UseProfile(string id) => SetActiveProfiles([id]);
+
+    /// <summary>与正在使用的订阅一起使用：它的节点并入主订阅的分组。</summary>
+    public Task AddActiveProfile(string id) => SetActiveProfiles([.. ActiveProfiles, id]);
+
+    public Task RemoveActiveProfile(string id) => SetActiveProfiles([.. ActiveProfiles.Where(x => x != id)]);
+
+    /// <summary>改由这个订阅提供规则和分组，其余的继续一起使用。</summary>
+    public Task MakeMainProfile(string id) => SetActiveProfiles([id, .. ActiveProfiles.Where(x => x != id)]);
+
+    private Task SetActiveProfiles(string[] ids) => Perform(e => { e.SetActiveProfiles(ids); return (e.Status(), e.Profiles()); }, r =>
     {
         (Status, Profiles) = r;
         _ = RefreshGroups();

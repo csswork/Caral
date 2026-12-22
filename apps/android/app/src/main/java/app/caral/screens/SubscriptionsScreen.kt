@@ -59,8 +59,13 @@ fun SubscriptionsScreen() {
         PageHeader(L("subs.title"), L("subs.subtitle"))
         AddSubscriptionRow()
         Spacer(Modifier.height(Space.l))
-        // 当前使用的排在最前
-        val list = m.profiles.sortedByDescending { it.id == m.status?.profileId }
+        val active = m.activeProfiles
+        if (active.size > 1) {
+            Text(L("subs.merged_hint", m.currentProfile?.name.orEmpty()), fontSize = FontSize.footnote, color = Theme.colors.text2)
+            Spacer(Modifier.height(Space.m))
+        }
+        // 正在使用的排在最前，主订阅第一
+        val list = m.profiles.sortedBy { p -> active.indexOf(p.id).let { if (it < 0) active.size else it } }
         list.forEach { p ->
             ProfileCard(p)
             Spacer(Modifier.height(Space.m))
@@ -90,7 +95,12 @@ fun AddSubscriptionRow(onAdded: () -> Unit = {}) {
 private fun ProfileCard(p: ProfileInfo) {
     val c = Theme.colors
     val m = AppModel
-    val inUse = p.id == m.status?.profileId
+    val active = m.activeProfiles
+    val inUse = p.id in active
+    val together = inUse && active.size > 1
+    val main = p.id == active.firstOrNull()
+    // 已有几个订阅一起使用时，「使用」会替换掉它们，按钮上写明
+    val useTitle = L(if (active.size > 1) "subs.use_only" else "subs.use")
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -103,7 +113,7 @@ private fun ProfileCard(p: ProfileInfo) {
                     Text(p.name, fontSize = FontSize.callout, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (inUse) {
                         Spacer(Modifier.width(Space.s))
-                        Tag(L("subs.in_use"), tint = c.accentText, background = c.accentSoft, dot = true)
+                        Tag(L(if (!together) "subs.in_use" else if (main) "subs.main" else "subs.merged"), tint = c.accentText, background = c.accentSoft, dot = true)
                     }
                 }
                 Spacer(Modifier.height(Space.xs))
@@ -118,7 +128,12 @@ private fun ProfileCard(p: ProfileInfo) {
             Box {
                 IconAction(IconName.MORE) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
-                    if (!inUse) DropdownMenuItem({ Text(L("subs.use")) }, onClick = { menu = false; m.useProfile(p.id) })
+                    if (!inUse) DropdownMenuItem({ Text(useTitle) }, onClick = { menu = false; m.useProfile(p.id) })
+                    if (together && !main) DropdownMenuItem({ Text(L("subs.make_main")) }, onClick = { menu = false; m.makeMainProfile(p.id) })
+                    if (together) {
+                        DropdownMenuItem({ Text(L("subs.use_only")) }, onClick = { menu = false; m.useProfile(p.id) })
+                        DropdownMenuItem({ Text(L("subs.stop")) }, onClick = { menu = false; m.removeActiveProfile(p.id) })
+                    }
                     DropdownMenuItem({ Text(L("subs.rename")) }, onClick = { menu = false; renaming = true })
                     DropdownMenuItem({ Text(L("common.delete"), color = c.red) }, onClick = { menu = false; deleting = true })
                 }
@@ -126,7 +141,10 @@ private fun ProfileCard(p: ProfileInfo) {
         }
         if (!inUse) {
             Spacer(Modifier.height(Space.m))
-            PrimaryButton(L("subs.use"), Modifier.fillMaxWidth()) { m.useProfile(p.id) }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                if (active.isNotEmpty()) SecondaryButton(L("subs.use_together"), Modifier.weight(1f)) { m.addActiveProfile(p.id) }
+                PrimaryButton(useTitle, Modifier.weight(1f)) { m.useProfile(p.id) }
+            }
         }
         if (p.totalBytes > 0u || p.expireAt != null) {
             Spacer(Modifier.height(Space.l))
