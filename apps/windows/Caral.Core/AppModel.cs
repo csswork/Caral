@@ -121,7 +121,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public TakeOver TakeOver => Status?.TakeOver ?? Settings?.TakeOver ?? TakeOver.SystemProxy;
     public bool HasProfiles => Profiles.Count > 0;
     public ProfileInfo? CurrentProfile => Profiles.FirstOrDefault(p => p.Id == Status?.ProfileId);
-    public IEnumerable<ProxyGroup> SelectableGroups => Groups.Where(g => g.Selectable);
+    /// <summary>「线路」页能选节点的分组；按用途分的组（Netflix 等）在「分流」页设置。</summary>
+    public IEnumerable<ProxyGroup> SelectableGroups => Groups.Where(g => g.Selectable && !g.Purpose);
     public ProxyGroup? MainGroup => SelectableGroups.FirstOrDefault();
     public ProxyGroup? CurrentGroup => SelectableGroups.FirstOrDefault(g => g.Name == SelectedGroup) ?? MainGroup;
     public ProxyNode? CurrentNode => MainGroup is { } g ? g.Nodes.FirstOrDefault(n => n.Name == g.Now) : null;
@@ -278,8 +279,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private void ApplyGroups(ProxyGroup[] g)
     {
         Groups = g;
-        if (SelectedGroup is null || !g.Any(x => x.Name == SelectedGroup && x.Selectable))
-            SelectedGroup = g.FirstOrDefault(x => x.Selectable)?.Name;
+        if (SelectedGroup is null || !g.Any(x => x.Name == SelectedGroup && x.Selectable && !x.Purpose))
+            SelectedGroup = g.FirstOrDefault(x => x.Selectable && !x.Purpose)?.Name;
         OnPropertyChanged(nameof(NodeRows));
         OnPropertyChanged(nameof(GroupRows));
     }

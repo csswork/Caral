@@ -1,8 +1,8 @@
 import CaralCore
 import SwiftUI
 
-/// 规则页：规则集（rule-providers）+ 按顺序排列的规则。连接时显示内核中实际生效的规则，未连接时显示订阅里的规则。
-struct RulesView: View {
+/// 完整规则表（分流页「高级」里）：规则集（rule-providers）+ 按顺序排列的规则。连接时显示内核中实际生效的规则，未连接时显示订阅里的规则。
+struct RulesTableView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var policy = Policy.all
@@ -15,27 +15,6 @@ struct RulesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
-            PageHeader(title: L("rules.title"), subtitle: subtitle) {
-                Button { model.refreshRules() } label: {
-                    if model.loadingRules {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Icon(.refresh, size: IconSize.m)
-                    }
-                }
-                .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
-                .disabled(model.loadingRules)
-                .help(L("rules.reload"))
-                .accessibilityLabel(L("rules.reload"))
-            }
-            .padding(.bottom, Space.s)
-
-            RuleTester()
-
-            FallbackSection()
-
-            CustomRulesSection()
-
             if !model.ruleProviders.isEmpty { providers }
 
             HStack(spacing: Space.l) {
@@ -57,12 +36,6 @@ struct RulesView: View {
 
             rulesTable
         }
-        .task(id: "\(model.connected)-\(model.status?.profileId ?? "")") { model.refreshRules() }
-    }
-
-    private var subtitle: String {
-        let base = L("rules.subtitle", model.rules.count)
-        return model.connected ? base : base + " · " + L("rules.from_profile")
     }
 
     // MARK: - 规则集
@@ -138,7 +111,7 @@ struct RulesView: View {
 /// 策略的归类与配色：直连薄荷、拒绝玫瑰、其余（代理分组）紫色。
 enum RuleStyle {
     /// 内置策略精确判断；分组按名称关键词判断（订阅常把直连做成「🎯 Direct」「全球直连」这样的分组）。
-    static func policy(of proxy: String) -> RulesView.Policy {
+    static func policy(of proxy: String) -> RulesTableView.Policy {
         switch proxy.uppercased() {
         case "DIRECT": return .direct
         case "REJECT", "REJECT-DROP", "REJECT-TINYGIF", "PASS": return .reject
@@ -167,7 +140,7 @@ private enum RuleCol {
 
 private struct RuleHeader: View {
     let count: Int
-    @Binding var sort: TableSort<RulesView.SortKey>
+    @Binding var sort: TableSort<RulesTableView.SortKey>
 
     var body: some View {
         HStack(spacing: Space.l) {

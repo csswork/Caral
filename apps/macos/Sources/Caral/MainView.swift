@@ -29,7 +29,12 @@ struct MainView: View {
         }
         .foregroundStyle(Theme.text)
         .background(TitlebarBehavior())
-        .overlay(alignment: .bottom) { MessageBanner() }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                MessageBanner()
+                RoutingBulkBar()
+            }
+        }
         .sheet(isPresented: $model.showHelperSheet) { HelperSheet() }
         .frame(minWidth: ui(900), minHeight: ui(620))
         .id("\(i18n.code)-\(UIScale.shared.factor)") // 切换语言或界面大小时整体刷新
@@ -41,7 +46,7 @@ struct MainView: View {
         case .home: HomeView()
         case .nodes: NodesView()
         case .subscriptions: SubscriptionsView()
-        case .rules: RulesView()
+        case .rules: RoutingView()
         case .connections: ConnectionsView()
         case .hosts: HostsView()
         case .settings: SettingsView()
@@ -64,7 +69,7 @@ private struct Sidebar: View {
 
             NavItem(tab: .home, title: L("nav.home"), icon: .power)
             NavItem(tab: .nodes, title: L("nav.nodes"), icon: .globe)
-            NavItem(tab: .rules, title: L("nav.rules"), icon: .filter)
+            NavItem(tab: .rules, title: L("nav.rules"), icon: .split)
             NavItem(tab: .connections, title: L("nav.connections"), icon: .activity)
             NavItem(tab: .subscriptions, title: L("nav.subscriptions"), icon: .layers)
             NavItem(tab: .hosts, title: L("nav.hosts"), icon: .server)
@@ -194,7 +199,7 @@ private struct NavItem: View {
 }
 
 /// 底部提示条：错误或操作结果，几秒后自动消失。
-private struct MessageBanner: View {
+struct MessageBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -202,6 +207,9 @@ private struct MessageBanner: View {
             HStack(spacing: Space.l) {
                 Icon(.info, size: IconSize.l).foregroundStyle(Theme.accentText)
                 Text(m).font(.system(size: FontSize.body)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                if model.routingUndo?.message == m {
+                    Button(L("routing.undo")) { model.undoRouting() }.buttonStyle(LinkButtonStyle())
+                }
                 Button { model.message = nil } label: { Icon(.close, size: IconSize.s, weight: IconWeight.bold) }
                     .buttonStyle(IconButtonStyle(size: ControlHeight.small))
                     .accessibilityLabel(L("common.close"))

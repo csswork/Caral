@@ -1,0 +1,102 @@
+<local:CaralPage
+    x:Class="Caral.Pages.RoutingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Caral.Pages"
+    xmlns:caral="using:Caral"
+    xmlns:c="using:Caral.Controls">
+
+    <!-- 与 macOS 版 RoutingView 相同的结构：主线路、已设置、新发现、其余流量；手写规则等在「高级」（RulesPage）。列表的行由代码生成 -->
+    <Grid>
+        <ScrollViewer Style="{StaticResource CaralPageScroll}">
+            <StackPanel Padding="32,8,32,96" Spacing="20">
+
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{caral:Tr Key=routing.title}" Style="{StaticResource CaralPageTitle}" />
+                        <TextBlock Text="{caral:Tr Key=routing.subtitle}" Style="{StaticResource CaralPageSubtitle}" />
+                    </StackPanel>
+                    <Button x:Name="AddButton" Grid.Column="1" Style="{StaticResource CaralPrimaryButton}" Content="{caral:Tr Key=routing.add}" VerticalAlignment="Center" Click="Add_Click" />
+                </Grid>
+
+                <TextBlock x:Name="ModeNote" Text="{caral:Tr Key=routing.mode_note}" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralAmber}" Visibility="Collapsed" />
+
+                <!-- 主线路 -->
+                <Border Style="{StaticResource CaralCard}" Padding="16">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <c:IconTile Icon="route" Foreground="{ThemeResource CaralAccentText}" Background="{ThemeResource CaralAccentSoft}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{caral:Tr Key=routing.main}" Style="{StaticResource CaralFootnote}" />
+                            <TextBlock x:Name="MainNode" Style="{StaticResource CaralTitle3}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Style="{StaticResource CaralLinkButton}" Content="{caral:Tr Key=routing.change}" VerticalAlignment="Center" Click="Change_Click" />
+                    </Grid>
+                </Border>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="280" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="SearchBox" Style="{StaticResource CaralTextBox}" PlaceholderText="{caral:Tr Key=routing.search}" TextChanged="Search_TextChanged" />
+                    <c:Segmented x:Name="FilterSegments" Grid.Column="1" Compact="True" SelectionChanged="Filter_Changed" />
+                </Grid>
+
+                <StackPanel x:Name="ConfiguredSection" Spacing="10">
+                    <TextBlock x:Name="ConfiguredTitle" Style="{StaticResource CaralSectionLabel}" />
+                    <Border Style="{StaticResource CaralListCard}">
+                        <StackPanel x:Name="ConfiguredRows" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="DiscoveredSection" Spacing="10">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DiscoveredTitle" Style="{StaticResource CaralSectionLabel}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{caral:Tr Key=routing.discovered_hint}" Style="{StaticResource CaralFootnote}" VerticalAlignment="Center" />
+                        <Button x:Name="KeepButton" Grid.Column="2" Style="{StaticResource CaralLinkButton}" Content="{caral:Tr Key=routing.keep_all}" Click="Keep_Click" />
+                    </Grid>
+                    <Border Style="{StaticResource CaralListCard}">
+                        <StackPanel x:Name="DiscoveredRows" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{caral:Tr Key=routing.rest}" Style="{StaticResource CaralSectionLabel}" />
+                    <Border Style="{StaticResource CaralListCard}">
+                        <StackPanel x:Name="RestRows" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{caral:Tr Key=routing.advanced}" Style="{StaticResource CaralSectionLabel}" />
+                    <Border Style="{StaticResource CaralListCard}">
+                        <StackPanel x:Name="AdvancedRows" />
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 选中多个应用时的批量操作条 -->
+        <Border x:Name="BulkBar" Style="{StaticResource CaralCard}" Padding="16,8,8,8" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock x:Name="BulkText" Style="{StaticResource CaralRowTitle}" VerticalAlignment="Center" />
+                <Button x:Name="BulkButton" Style="{StaticResource CaralPrimaryButton}" Content="{caral:Tr Key=routing.set_route}" />
+                <Button Style="{StaticResource CaralSecondaryButton}" Content="{caral:Tr Key=common.cancel}" Click="BulkCancel_Click" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</local:CaralPage>

@@ -17,7 +17,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="4">
-                    <TextBlock Text="{caral:Tr Key=rules.title}" Style="{StaticResource CaralPageTitle}" />
+                    <Button Style="{StaticResource CaralLinkButton}" Content="{caral:Tr Key=routing.back}" Click="Back_Click" />
+                    <TextBlock Text="{caral:Tr Key=routing.advanced}" Style="{StaticResource CaralPageTitle}" />
                     <TextBlock x:Name="Subtitle" Style="{StaticResource CaralPageSubtitle}" />
                 </StackPanel>
                 <Button
@@ -135,6 +136,17 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+            </StackPanel>
+
+            <!-- 一次粘贴多条手写规则；看不懂的行留在输入框里 -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="{caral:Tr Key=routing.manual}" Style="{StaticResource CaralSectionLabel}" />
+                <TextBlock Text="{caral:Tr Key=routing.paste_hint}" Style="{StaticResource CaralFootnote}" TextWrapping="Wrap" />
+                <TextBox x:Name="PasteBox" AcceptsReturn="True" Height="96" FontFamily="Cascadia Mono, Consolas" TextChanged="Paste_TextChanged" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="PasteButton" Style="{StaticResource CaralSecondaryButton}" IsEnabled="False" Click="Paste_Click" />
+                    <TextBlock x:Name="PasteBad" Style="{StaticResource CaralFootnote}" Foreground="{ThemeResource CaralRed}" VerticalAlignment="Center" />
+                </StackPanel>
             </StackPanel>
 
             <!-- 自定义规则：独立于订阅保存，优先级最高 -->

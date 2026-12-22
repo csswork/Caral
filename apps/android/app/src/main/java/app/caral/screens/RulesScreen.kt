@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.caral.AppModel
-import app.caral.Tab
 import app.caral.ui.Card
 import app.caral.ui.EmptyState
 import app.caral.ui.FontSize
@@ -44,10 +44,10 @@ import app.caral.ui.IconWeight
 import app.caral.ui.InputField
 import app.caral.ui.L
 import app.caral.ui.LinkButton
-import app.caral.ui.PageHeader
 import app.caral.ui.PrimaryButton
 import app.caral.ui.Radius
 import app.caral.ui.RowDivider
+import app.caral.ui.SecondaryButton
 import app.caral.ui.SectionLabel
 import app.caral.ui.Segmented
 import app.caral.ui.Space
@@ -58,9 +58,11 @@ import uniffi.caral_ffi.CustomRuleItem
 import uniffi.caral_ffi.CustomRuleKind
 import uniffi.caral_ffi.ProxyMode
 import uniffi.caral_ffi.RuleTarget
+import uniffi.caral_ffi.parseCustomRules
 
+/** 分流页的「高级」：规则测试、手写规则与完整规则表。 */
 @Composable
-fun RulesScreen() {
+fun RulesScreen(back: () -> Unit) {
     val m = AppModel
     LaunchedEffect(m.status?.profileId, m.connected) { m.refreshRules() }
     var query by rememberSaveable { mutableStateOf("") }
@@ -72,11 +74,7 @@ fun RulesScreen() {
 
     LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Space.xl), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = Space.xl, bottom = Space.huge)) {
         item {
-            PageHeader(
-                L("rules.title"),
-                L("rules.subtitle", m.rules.size) + if (!m.connected) " · " + L("rules.from_profile") else "",
-            ) {
-                IconAction(IconName.ACTIVITY) { m.tab = Tab.CONNECTIONS }
+            SubPageHeader(L("routing.advanced"), back) {
                 IconAction(IconName.REFRESH, loading = m.loadingRules) { m.refreshRules() }
             }
         }
@@ -86,12 +84,8 @@ fun RulesScreen() {
                 LinkButton(L("custom.add")) { editing = -1 }
             }
             CustomRulesCard(onEdit = { editing = it })
-        }
-        item {
-            SectionLabel(L("batch.title", m.fallbackDomains.size)) {
-                if (m.fallbackDomains.isNotEmpty()) IconAction(IconName.TRASH) { m.clearFallbackDomains() }
-            }
-            FallbackCard { ruleFor = it }
+            Spacer(Modifier.height(Space.l))
+            PasteRules()
         }
         item {
             SectionLabel(L("rules.col_payload", m.rules.size))
@@ -335,41 +329,20 @@ fun AddRuleDialog(host: String, onDismiss: () -> Unit, onPick: (RuleTarget) -> U
     )
 }
 
-/** 兜底域名：没有命中具体规则、走了兜底策略的域名。 */
+/** 一次粘贴多条手写规则；看不懂的行留在输入框里。 */
 @Composable
-private fun FallbackCard(onAddRule: (String) -> Unit) {
+private fun PasteRules() {
     val c = Theme.colors
     val m = AppModel
-    Card(padding = 0.dp) {
-        Text(L("batch.hint_off"), fontSize = FontSize.caption, color = c.text2, modifier = Modifier.padding(start = Space.xl, end = Space.xl, top = Space.l))
-        Row(Modifier.padding(start = Space.xl, end = Space.xl, top = Space.xs, bottom = Space.m), verticalAlignment = Alignment.Top) {
-            Icon(IconName.LOCK, IconSize.xs, c.text3)
-            Spacer(Modifier.width(Space.xs))
-            Text(L("batch.storage"), fontSize = FontSize.caption, color = c.text3)
+    var text by rememberSaveable { mutableStateOf("") }
+    val parsed = remember(text) { parseCustomRules(text) }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text(L("routing.paste_hint"), fontSize = FontSize.caption, color = c.text3)
+        InputField(text, { text = it }, "example.com, 直连", Modifier.fillMaxWidth().heightIn(min = 90.dp), singleLine = false, textStyle = Type.mono)
+        SecondaryButton(L("routing.paste_save", parsed.rules.size), Modifier.fillMaxWidth(), enabled = parsed.rules.isNotEmpty()) {
+            m.appendCustomRules(parsed.rules)
+            text = parsed.invalid.joinToString("\n")
         }
-        RowDivider()
-        if (m.fallbackDomains.isEmpty()) {
-            Text(if (m.connected) L("batch.empty") else L("batch.empty_idle"), fontSize = FontSize.footnote, color = c.text2, modifier = Modifier.padding(Space.xl))
-        }
-        m.fallbackDomains.take(50).forEach { d ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onAddRule(d.domain) }.padding(horizontal = Space.xl, vertical = Space.m),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(d.domain, fontSize = FontSize.footnote, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("×${d.count}", fontSize = FontSize.caption, color = c.text3, style = Type.mono)
-                Spacer(Modifier.width(Space.m))
-                val exit = d.exit.uppercase()
-                Text(
-                    when {
-                        exit == "DIRECT" -> L("custom.target_direct")
-                        exit.startsWith("REJECT") -> L("custom.target_reject")
-                        exit.isEmpty() -> "—"
-                        else -> L("custom.target_proxy")
-                    },
-                    fontSize = FontSize.caption, fontWeight = FontWeight.Medium, color = routeColor(exit),
-                )
-            }
-        }
+        if (parsed.invalid.isNotEmpty()) Text(L("routing.paste_bad", parsed.invalid.size), fontSize = FontSize.caption, color = c.red)
     }
 }

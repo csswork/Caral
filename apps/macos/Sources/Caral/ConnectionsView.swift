@@ -293,9 +293,14 @@ private struct ConnRow: View {
     @ViewBuilder private var menuItems: some View {
         if !conn.host.isEmpty {
             Menu(L("conns.add_rule")) {
-                Button(L("custom.target_proxy")) { model.addRule(for: conn, target: .proxy) }
-                Button(L("custom.target_direct")) { model.addRule(for: conn, target: .direct) }
-                Button(L("custom.target_reject")) { model.addRule(for: conn, target: .reject) }
+                if model.isDomain(conn.host) {
+                    // 直接生效，不离开当前页面；底部可以撤销
+                    RouteMenuItems(route: nil) { model.setDomainRoute(conn.host, app: "", route: $0) }
+                } else {
+                    Button(L("custom.target_proxy")) { model.addRule(for: conn, target: .proxy) }
+                    Button(L("custom.target_direct")) { model.addRule(for: conn, target: .direct) }
+                    Button(L("custom.target_reject")) { model.addRule(for: conn, target: .reject) }
+                }
             }
             Button(L("conns.test_host")) {
                 model.pendingProbeTarget = conn.port.isEmpty ? conn.host : "\(conn.host):\(conn.port)"

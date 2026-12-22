@@ -115,6 +115,17 @@ public sealed partial class MainWindow : Window
     {
         MessageBar.Message = text ?? "";
         MessageBar.IsOpen = !string.IsNullOrEmpty(text);
+        // 分流修改后的提示带「撤销」
+        if (text is not null && Model.RoutingUndo?.Message == text)
+        {
+            var undo = new Button { Content = L.T("routing.undo") };
+            undo.Click += (_, _) => _ = Model.UndoRouting();
+            MessageBar.ActionButton = undo;
+        }
+        else
+        {
+            MessageBar.ActionButton = null;
+        }
     }
 
     private void MessageBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
@@ -127,7 +138,7 @@ public sealed partial class MainWindow : Window
     [
         (Tab.Home, "nav.home", "power"),
         (Tab.Nodes, "nav.nodes", "globe"),
-        (Tab.Rules, "nav.rules", "filter"),
+        (Tab.Rules, "nav.rules", "split"),
         (Tab.Connections, "nav.connections", "activity"),
         (Tab.Subscriptions, "nav.subscriptions", "layers"),
         (Tab.Settings, "nav.settings", "sliders"),
@@ -216,7 +227,7 @@ public sealed partial class MainWindow : Window
             Tab.Home => typeof(HomePage),
             Tab.Nodes => typeof(NodesPage),
             Tab.Subscriptions => typeof(SubscriptionsPage),
-            Tab.Rules => typeof(RulesPage),
+            Tab.Rules => typeof(RoutingPage),
             Tab.Connections => typeof(ConnectionsPage),
             _ => typeof(SettingsPage),
         };

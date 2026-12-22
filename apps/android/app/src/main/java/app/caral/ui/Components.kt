@@ -343,7 +343,7 @@ fun DelayText(ms: UInt?, testing: Boolean) {
 
 /** 底部提示条（错误或结果），点击关闭。 */
 @Composable
-fun MessageBanner(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun MessageBanner(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, action: Pair<String, () -> Unit>? = null) {
     val c = Theme.colors
     Row(
         modifier.clip(RoundedCornerShape(Radius.card)).background(c.inverse).clickable(onClick = onDismiss)
@@ -352,6 +352,12 @@ fun MessageBanner(text: String, onDismiss: () -> Unit, modifier: Modifier = Modi
     ) {
         Text(text, fontSize = FontSize.footnote, color = c.onInverse, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(Space.m))
+        if (action != null) {
+            Text(
+                action.first, fontSize = FontSize.footnote, fontWeight = FontWeight.Bold, color = c.onInverse,
+                modifier = Modifier.clip(RoundedCornerShape(Radius.tag)).clickable(onClick = action.second).padding(horizontal = Space.m, vertical = Space.s),
+            )
+        }
         Icon(IconName.CLOSE, IconSize.s, c.onInverse.copy(alpha = 0.7f), IconWeight.bold)
     }
 }

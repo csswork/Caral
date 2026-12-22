@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import app.caral.screens.ConnectionsScreen
 import app.caral.screens.HomeScreen
 import app.caral.screens.NodesScreen
-import app.caral.screens.RulesScreen
+import app.caral.screens.RoutingScreen
 import app.caral.screens.SettingsScreen
 import app.caral.screens.SubscriptionsScreen
 import app.caral.screens.WelcomeScreen
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
 private val bottomTabs = listOf(
     Tab.HOME to (IconName.POWER to "nav.home"),
     Tab.NODES to (IconName.GLOBE to "nav.nodes"),
-    Tab.RULES to (IconName.FILTER to "nav.rules"),
+    Tab.RULES to (IconName.SPLIT to "nav.rules"),
     Tab.SUBSCRIPTIONS to (IconName.LAYERS to "nav.subscriptions"),
     Tab.SETTINGS to (IconName.SLIDERS to "nav.settings"),
 )
@@ -131,7 +131,7 @@ private fun Root() {
                         Tab.HOME -> HomeScreen(connect)
                         Tab.NODES -> NodesScreen()
                         Tab.SUBSCRIPTIONS -> SubscriptionsScreen()
-                        Tab.RULES -> RulesScreen()
+                        Tab.RULES -> RoutingScreen()
                         Tab.CONNECTIONS -> ConnectionsScreen()
                         Tab.SETTINGS -> SettingsScreen()
                     }
@@ -145,7 +145,7 @@ private fun Root() {
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp, start = Space.xl, end = Space.xl),
         ) {
-            m.message?.let { MessageBanner(it, onDismiss = { m.message = null }) }
+            m.message?.let { MessageBanner(it, onDismiss = { m.message = null }, action = if (m.routingUndo?.first == it) L("routing.undo") to { m.undoRouting() } else null) }
         }
     }
 }

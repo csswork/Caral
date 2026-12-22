@@ -166,6 +166,7 @@ public sealed partial class RulesPage : CaralPage
     {
         _connected = Model.Connected;
         RefreshHeader();
+        RefreshPaste();
         RefreshProbe();
         RefreshCustom();
         RefreshProviders();
@@ -241,6 +242,25 @@ public sealed partial class RulesPage : CaralPage
     }
 
     private void Reload_Click(object sender, RoutedEventArgs e) => _ = Model.RefreshRules();
+
+    private void Back_Click(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(RoutingPage));
+
+    private void Paste_TextChanged(object sender, TextChangedEventArgs e) => RefreshPaste();
+
+    private void RefreshPaste()
+    {
+        var p = CaralFfi.ParseCustomRules(PasteBox.Text.Replace('\r', '\n'));
+        PasteButton.Content = L.T("routing.paste_save", p.Rules.Length);
+        PasteButton.IsEnabled = p.Rules.Length > 0;
+        PasteBad.Text = p.Invalid.Length > 0 ? L.T("routing.paste_bad", p.Invalid.Length) : "";
+    }
+
+    private void Paste_Click(object sender, RoutedEventArgs e)
+    {
+        var p = CaralFfi.ParseCustomRules(PasteBox.Text.Replace('\r', '\n'));
+        _ = Model.AppendCustomRules(p.Rules);
+        PasteBox.Text = string.Join('\n', p.Invalid);
+    }
 
     // ---------- 测试规则 ----------
 

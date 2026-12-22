@@ -1,5 +1,6 @@
 package app.caral
 
+import app.caral.screens.routeLabel
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -38,7 +39,11 @@ import uniffi.caral_ffi.ProxyMode
 import uniffi.caral_ffi.ProxyNode
 import uniffi.caral_ffi.RuleItem
 import uniffi.caral_ffi.RuleTarget
+import uniffi.caral_ffi.AppRoute
+import uniffi.caral_ffi.CatalogAppInfo
 import uniffi.caral_ffi.FakeIpInfo
+import uniffi.caral_ffi.RoutingInfo
+import uniffi.caral_ffi.SeenDomainInfo
 import uniffi.caral_ffi.SmartGroupInfo
 import uniffi.caral_ffi.SmartSettingsInfo
 import uniffi.caral_ffi.SmartStatusInfo
@@ -120,6 +125,11 @@ object AppModel {
     var savingSmart by mutableStateOf(false)
     var fakeIp by mutableStateOf<FakeIpInfo?>(null)
     var savingFakeIp by mutableStateOf(false)
+    var routing by mutableStateOf<RoutingInfo?>(null)
+    var routingDomains by mutableStateOf<List<SeenDomainInfo>>(emptyList())
+    var savingRouting by mutableStateOf(false)
+    /** 最近一次分流修改：提示文字与修改前的快照，供撤销 */
+    var routingUndo by mutableStateOf<Pair<String, String>?>(null)
     /** 节点列表只显示这个地区（* = 全部） */
     var listRegion by mutableStateOf("*")
     var findingFastest by mutableStateOf(false)
@@ -157,7 +167,8 @@ object AppModel {
     val connected get() = status?.connected == true
     val mode get() = status?.mode ?: ProxyMode.RULE
     val currentProfile get() = profiles.firstOrNull { it.id == status?.profileId }
-    val selectableGroups get() = groups.filter { it.selectable }
+    /** 「线路」页能选节点的分组；按用途分的组（Netflix 等）在「分流」页设置 */
+    val selectableGroups get() = groups.filter { it.selectable && !it.purpose }
     val mainGroup get() = selectableGroups.firstOrNull()
     val currentGroup get() = selectableGroups.firstOrNull { it.name == selectedGroup } ?: mainGroup
     val currentNode: ProxyNode? get() = mainGroup?.let { g -> g.nodes.firstOrNull { it.name == g.now } }
@@ -194,7 +205,7 @@ object AppModel {
                 done(r)
             } catch (e: Exception) {
                 busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
-                updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false
+                updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false; savingRouting = false
                 if ((e as? CaralException.Failed)?.code == "cancelled") return@launch
                 message = describe(e)
             }
@@ -259,8 +270,8 @@ object AppModel {
     private fun applyGroups(g: List<ProxyGroup>) {
         groups = g
         nodeRegions = g.flatMap { it.nodes }.filter { it.region.isNotEmpty() }.associate { it.name to it.region }
-        if (selectedGroup == null || g.none { it.name == selectedGroup && it.selectable }) {
-            selectedGroup = g.firstOrNull { it.selectable }?.name
+        if (selectedGroup == null || g.none { it.name == selectedGroup && it.selectable && !it.purpose }) {
+            selectedGroup = g.firstOrNull { it.selectable && !it.purpose }?.name
         }
     }
 
@@ -359,6 +370,80 @@ object AppModel {
             savingSmart = false
             refreshGroups()
         }
+    }
+
+    // MARK: 分流
+
+    /** 定期刷新，失败时保留原来的内容，不打扰用户。 */
+    fun refreshRouting() {
+        if (profiles.isEmpty() || savingRouting) return
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { engine.routing(Localizer.code) }.getOrNull() } ?: return@launch
+            if (!savingRouting) routing = r
+        }
+    }
+
+    fun refreshRoutingDomains(id: String) {
+        routingDomains = emptyList()
+        perform({ it.routingDomains(id) }) { routingDomains = it }
+    }
+
+    suspend fun searchCatalog(query: String): List<CatalogAppInfo> = withContext(Dispatchers.IO) { engine.routingCatalog(query, Localizer.code) }
+
+    /** 修改分流设置：立即生效，提示里可以撤销。规则有变化时会重启内核，连接短暂中断；只换去向时不会。 */
+    private fun <T> changeRouting(text: String, work: (CaralEngine) -> T, done: (T) -> Unit = {}) {
+        if (savingRouting) return
+        savingRouting = true
+        val lang = Localizer.code
+        perform({ e ->
+            val snapshot = e.routingSnapshot()
+            val r = work(e)
+            Triple(r, snapshot, e.routing(lang))
+        }) { (r, snapshot, info) ->
+            savingRouting = false
+            routing = info
+            routingUndo = text to snapshot
+            message = text
+            refreshRules()
+            done(r)
+        }
+    }
+
+    fun setAppRoute(ids: List<String>, name: String, route: AppRoute?, text: String? = null, done: () -> Unit = {}) =
+        changeRouting(text ?: L("routing.changed", name, route?.let(::routeLabel) ?: L("routing.not_set")), { it.setAppRoute(ids, route) }) { done() }
+
+    fun setDomainRoute(domain: String, app: String, route: AppRoute?) {
+        val d = domain.removePrefix("www.")
+        val target = route?.let(::routeLabel) ?: L(if (app.isEmpty()) "route.follow_other" else "route.follow_app")
+        changeRouting(L("routing.changed", d, target), { it.setDomainRoute(d, app, route) }) { if (app.isNotEmpty()) refreshRoutingDomains(app) }
+    }
+
+    fun setOtherRoute(route: AppRoute?) =
+        changeRouting(L("routing.changed", L("routing.other"), route?.let(::routeLabel) ?: L("route.restore_sub")), { it.setOtherRoute(route) })
+
+    fun addCustomApp(name: String, entries: List<String>, done: (String) -> Unit) =
+        changeRouting(L("routing.added", name), { it.addCustomApp(name, entries) }, done)
+
+    fun dismissApps(ids: List<String>) = changeRouting(L("routing.kept", ids.size), { it.dismissApps(ids) })
+
+    fun undoRouting() {
+        val (_, snapshot) = routingUndo ?: return
+        if (savingRouting) return
+        routingUndo = null
+        savingRouting = true
+        val lang = Localizer.code
+        perform({ it.restoreRouting(snapshot); it.routing(lang) }) {
+            savingRouting = false
+            routing = it
+            message = L("routing.undone")
+            refreshRules()
+        }
+    }
+
+    /** 把粘贴的规则接在现有手写规则后面，已有的跳过。 */
+    fun appendCustomRules(new: List<CustomRuleItem>) {
+        val add = new.filter { r -> customRules.rules.none { it.kind == r.kind && it.value == r.value } }
+        if (add.isEmpty()) message = L("batch.exists") else saveCustomRules(customRules.rules + add)
     }
 
     // MARK: FakeIP

@@ -1043,6 +1043,30 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2060,6 +2084,127 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_add_custom_app(ulong @ptr,RustBuffer @name,RustBuffer @entries,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_dismiss_apps(ulong @ptr,RustBuffer @ids,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_restore_routing(ulong @ptr,RustBuffer @snapshot,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_routing(ulong @ptr,RustBuffer @lang,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_routing_catalog(ulong @ptr,RustBuffer @query,RustBuffer @lang,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_routing_domains(ulong @ptr,RustBuffer @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_routing_snapshot(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_app_route(ulong @ptr,RustBuffer @ids,RustBuffer @route,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_app_whole(ulong @ptr,RustBuffer @id,sbyte @on,RustBuffer @route,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_domain_route(ulong @ptr,RustBuffer @domain,RustBuffer @app,RustBuffer @route,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_other_route(ulong @ptr,RustBuffer @route,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ulong uniffi_caral_ffi_fn_clone_secretbackend(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2171,6 +2316,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_caral_ffi_fn_func_platform_features(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_func_parse_custom_rules(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2798,6 +2954,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_func_platform_features(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_func_parse_custom_rules(
     );
 
     #if NET8_0_OR_GREATER
@@ -3765,6 +3932,127 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_add_custom_app(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_dismiss_apps(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_restore_routing(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_routing(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_routing_catalog(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_routing_domains(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_routing_snapshot(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_app_route(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_app_whole(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_domain_route(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_other_route(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_secretbackend_set(
     );
 
@@ -3860,6 +4148,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_func_platform_features();
             if (checksum != 27267) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_func_platform_features` checksum `27267`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_func_parse_custom_rules();
+            if (checksum != 51221) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_func_parse_custom_rules` checksum `51221`, library returned `{checksum}`");
             }
         }
         {
@@ -4382,6 +4676,72 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_verge_importable();
             if (checksum != 24618) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_verge_importable` checksum `24618`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_add_custom_app();
+            if (checksum != 46390) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_add_custom_app` checksum `46390`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_dismiss_apps();
+            if (checksum != 37401) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_dismiss_apps` checksum `37401`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_restore_routing();
+            if (checksum != 25552) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_restore_routing` checksum `25552`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_routing();
+            if (checksum != 49742) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_routing` checksum `49742`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_routing_catalog();
+            if (checksum != 6024) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_routing_catalog` checksum `6024`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_routing_domains();
+            if (checksum != 12347) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_routing_domains` checksum `12347`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_routing_snapshot();
+            if (checksum != 19480) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_routing_snapshot` checksum `19480`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_app_route();
+            if (checksum != 41778) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_app_route` checksum `41778`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_app_whole();
+            if (checksum != 58303) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_app_whole` checksum `58303`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_domain_route();
+            if (checksum != 10075) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_domain_route` checksum `10075`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_other_route();
+            if (checksum != 61444) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_other_route` checksum `61444`, library returned `{checksum}`");
             }
         }
         {
@@ -5007,6 +5367,44 @@ public interface ICaralEngine {
     /// <exception cref="CaralException"></exception>
     void UseProfile(string @id);
     uint VergeImportable();
+    /// <summary>
+    /// 用域名或网段自己建一个应用，返回它的 ID。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    string AddCustomApp(string @name, string[] @entries);
+    /// <exception cref="CaralException"></exception>
+    void DismissApps(string[] @ids);
+    /// <exception cref="CaralException"></exception>
+    void RestoreRouting(string @snapshot);
+    /// <exception cref="CaralException"></exception>
+    RoutingInfo Routing(string @lang);
+    /// <summary>
+    /// 可以添加的应用与类别。
+    /// </summary>
+    CatalogAppInfo[] RoutingCatalog(string @query, string @lang);
+    /// <summary>
+    /// 一个应用最近访问的域名，单独指定过的在前。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    SeenDomainInfo[] RoutingDomains(string @id);
+    /// <summary>
+    /// 当前分流设置的快照，供撤销用。
+    /// </summary>
+    string RoutingSnapshot();
+    /// <summary>
+    /// 设置去向；nil 恢复原样（订阅的应用回到订阅的设置，其他的移除）。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SetAppRoute(string[] @ids, AppRoute? @route);
+    /// <exception cref="CaralException"></exception>
+    void SetAppWhole(string @id, bool @on, AppRoute @route);
+    /// <summary>
+    /// 单独指定一个域名的去向；nil 恢复跟随。`app` 为从哪个应用里指定的。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SetDomainRoute(string @domain, string @app, AppRoute? @route);
+    /// <exception cref="CaralException"></exception>
+    void SetOtherRoute(AppRoute? @route);
 }
 public class CaralEngine : ICaralEngine, IDisposable {
     protected ulong pointer;
@@ -6018,6 +6416,127 @@ public class CaralEngine : ICaralEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// 用域名或网段自己建一个应用，返回它的 ID。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public string AddCustomApp(string @name, string[] @entries) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_add_custom_app(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterSequenceString.INSTANCE.Lower(@entries), ref _status)
+)));
+    }
+    
+    
+    /// <exception cref="CaralException"></exception>
+    public void DismissApps(string[] @ids) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_dismiss_apps(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@ids), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="CaralException"></exception>
+    public void RestoreRouting(string @snapshot) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_restore_routing(thisPtr, FfiConverterString.INSTANCE.Lower(@snapshot), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="CaralException"></exception>
+    public RoutingInfo Routing(string @lang) {
+        return CallWithPointer(thisPtr => FfiConverterTypeRoutingInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_routing(thisPtr, FfiConverterString.INSTANCE.Lower(@lang), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 可以添加的应用与类别。
+    /// </summary>
+    public CatalogAppInfo[] RoutingCatalog(string @query, string @lang) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeCatalogAppInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_routing_catalog(thisPtr, FfiConverterString.INSTANCE.Lower(@query), FfiConverterString.INSTANCE.Lower(@lang), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 一个应用最近访问的域名，单独指定过的在前。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public SeenDomainInfo[] RoutingDomains(string @id) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_routing_domains(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 当前分流设置的快照，供撤销用。
+    /// </summary>
+    public string RoutingSnapshot() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_routing_snapshot(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 设置去向；nil 恢复原样（订阅的应用回到订阅的设置，其他的移除）。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SetAppRoute(string[] @ids, AppRoute? @route) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_app_route(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@ids), FfiConverterOptionalTypeAppRoute.INSTANCE.Lower(@route), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="CaralException"></exception>
+    public void SetAppWhole(string @id, bool @on, AppRoute @route) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_app_whole(thisPtr, FfiConverterString.INSTANCE.Lower(@id), FfiConverterBoolean.INSTANCE.Lower(@on), FfiConverterTypeAppRoute.INSTANCE.Lower(@route), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 单独指定一个域名的去向；nil 恢复跟随。`app` 为从哪个应用里指定的。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SetDomainRoute(string @domain, string @app, AppRoute? @route) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_domain_route(thisPtr, FfiConverterString.INSTANCE.Lower(@domain), FfiConverterString.INSTANCE.Lower(@app), FfiConverterOptionalTypeAppRoute.INSTANCE.Lower(@route), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="CaralException"></exception>
+    public void SetOtherRoute(AppRoute? @route) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_other_route(thisPtr, FfiConverterOptionalTypeAppRoute.INSTANCE.Lower(@route), ref _status)
+));
+    }
+    
+    
+    
 
     
     /// <summary>
@@ -6658,6 +7177,48 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             FfiConverterTypeProxyMode.INSTANCE.Write(value.Mode, stream);
             FfiConverterTypeTakeOver.INSTANCE.Write(value.TakeOver, stream);
             FfiConverterBoolean.INSTANCE.Write(value.AutoConnect, stream);
+    }
+}
+
+
+
+public record CatalogAppInfo (
+    string Id, 
+    string Name, 
+    bool Category, 
+    uint Size, 
+    bool Configured
+) {
+}
+
+class FfiConverterTypeCatalogAppInfo: FfiConverterRustBuffer<CatalogAppInfo> {
+    public static FfiConverterTypeCatalogAppInfo INSTANCE = new FfiConverterTypeCatalogAppInfo();
+
+    public override CatalogAppInfo Read(BigEndianStream stream) {
+        return new CatalogAppInfo(
+            Id: FfiConverterString.INSTANCE.Read(stream),
+            Name: FfiConverterString.INSTANCE.Read(stream),
+            Category: FfiConverterBoolean.INSTANCE.Read(stream),
+            Size: FfiConverterUInt32.INSTANCE.Read(stream),
+            Configured: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(CatalogAppInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Category)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Size)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Configured);
+    }
+
+    public override void Write(CatalogAppInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Id, stream);
+            FfiConverterString.INSTANCE.Write(value.Name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Category, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Size, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Configured, stream);
     }
 }
 
@@ -7499,6 +8060,42 @@ class FfiConverterTypeLanSyncInfo: FfiConverterRustBuffer<LanSyncInfo> {
 
 
 
+/// <param name="Invalid">
+/// 看不懂的行
+/// </param>
+public record ParsedRules (
+    CustomRuleItem[] Rules, 
+    /// <summary>
+    /// 看不懂的行
+    /// </summary>
+    string[] Invalid
+) {
+}
+
+class FfiConverterTypeParsedRules: FfiConverterRustBuffer<ParsedRules> {
+    public static FfiConverterTypeParsedRules INSTANCE = new FfiConverterTypeParsedRules();
+
+    public override ParsedRules Read(BigEndianStream stream) {
+        return new ParsedRules(
+            Rules: FfiConverterSequenceTypeCustomRuleItem.INSTANCE.Read(stream),
+            Invalid: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ParsedRules value) {
+        return 0
+            + FfiConverterSequenceTypeCustomRuleItem.INSTANCE.AllocationSize(value.Rules)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Invalid);
+    }
+
+    public override void Write(ParsedRules value, BigEndianStream stream) {
+            FfiConverterSequenceTypeCustomRuleItem.INSTANCE.Write(value.Rules, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.Invalid, stream);
+    }
+}
+
+
+
 /// <summary>
 /// 当前平台支持哪些功能，界面按它决定显示哪些入口。
 /// </summary>
@@ -7729,12 +8326,19 @@ class FfiConverterTypeProxyBypassInfo: FfiConverterRustBuffer<ProxyBypassInfo> {
 
 
 
+/// <param name="Purpose">
+/// 订阅里按用途分的组：在「分流」页设置，不在「线路」页展示
+/// </param>
 public record ProxyGroup (
     string Name, 
     string Kind, 
     bool Selectable, 
     string Now, 
-    ProxyNode[] Nodes
+    ProxyNode[] Nodes, 
+    /// <summary>
+    /// 订阅里按用途分的组：在「分流」页设置，不在「线路」页展示
+    /// </summary>
+    bool Purpose
 ) {
 }
 
@@ -7747,7 +8351,8 @@ class FfiConverterTypeProxyGroup: FfiConverterRustBuffer<ProxyGroup> {
             Kind: FfiConverterString.INSTANCE.Read(stream),
             Selectable: FfiConverterBoolean.INSTANCE.Read(stream),
             Now: FfiConverterString.INSTANCE.Read(stream),
-            Nodes: FfiConverterSequenceTypeProxyNode.INSTANCE.Read(stream)
+            Nodes: FfiConverterSequenceTypeProxyNode.INSTANCE.Read(stream),
+            Purpose: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -7757,7 +8362,8 @@ class FfiConverterTypeProxyGroup: FfiConverterRustBuffer<ProxyGroup> {
             + FfiConverterString.INSTANCE.AllocationSize(value.Kind)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Selectable)
             + FfiConverterString.INSTANCE.AllocationSize(value.Now)
-            + FfiConverterSequenceTypeProxyNode.INSTANCE.AllocationSize(value.Nodes);
+            + FfiConverterSequenceTypeProxyNode.INSTANCE.AllocationSize(value.Nodes)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Purpose);
     }
 
     public override void Write(ProxyGroup value, BigEndianStream stream) {
@@ -7766,6 +8372,7 @@ class FfiConverterTypeProxyGroup: FfiConverterRustBuffer<ProxyGroup> {
             FfiConverterBoolean.INSTANCE.Write(value.Selectable, stream);
             FfiConverterString.INSTANCE.Write(value.Now, stream);
             FfiConverterSequenceTypeProxyNode.INSTANCE.Write(value.Nodes, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Purpose, stream);
     }
 }
 
@@ -7816,6 +8423,277 @@ class FfiConverterTypeProxyNode: FfiConverterRustBuffer<ProxyNode> {
             FfiConverterString.INSTANCE.Write(value.Kind, stream);
             FfiConverterOptionalUInt32.INSTANCE.Write(value.DelayMs, stream);
             FfiConverterString.INSTANCE.Write(value.Region, stream);
+    }
+}
+
+
+
+/// <param name="Region">
+/// 国家代码，识别不出为 `other`
+/// </param>
+public record RouteNode (
+    string Name, 
+    /// <summary>
+    /// 国家代码，识别不出为 `other`
+    /// </summary>
+    string Region
+) {
+}
+
+class FfiConverterTypeRouteNode: FfiConverterRustBuffer<RouteNode> {
+    public static FfiConverterTypeRouteNode INSTANCE = new FfiConverterTypeRouteNode();
+
+    public override RouteNode Read(BigEndianStream stream) {
+        return new RouteNode(
+            Name: FfiConverterString.INSTANCE.Read(stream),
+            Region: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RouteNode value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Region);
+    }
+
+    public override void Write(RouteNode value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Name, stream);
+            FfiConverterString.INSTANCE.Write(value.Region, stream);
+    }
+}
+
+
+
+public record RouteRegion (
+    string Code, 
+    uint Nodes
+) {
+}
+
+class FfiConverterTypeRouteRegion: FfiConverterRustBuffer<RouteRegion> {
+    public static FfiConverterTypeRouteRegion INSTANCE = new FfiConverterTypeRouteRegion();
+
+    public override RouteRegion Read(BigEndianStream stream) {
+        return new RouteRegion(
+            Code: FfiConverterString.INSTANCE.Read(stream),
+            Nodes: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RouteRegion value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Code)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Nodes);
+    }
+
+    public override void Write(RouteRegion value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Code, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Nodes, stream);
+    }
+}
+
+
+
+/// <summary>
+/// 一个应用或类别。
+/// </summary>
+/// <param name="Size">
+/// 包含的域名条数；0 = 不清楚
+/// </param>
+/// <param name="Configured">
+/// 用户设置过
+/// </param>
+/// <param name="DefaultRoute">
+/// 用户改过的订阅应用：订阅原来的去向
+/// </param>
+/// <param name="Today">
+/// 今天的连接次数
+/// </param>
+/// <param name="Exceptions">
+/// 单独指定过的域名个数
+/// </param>
+/// <param name="Program">
+/// 可以按整个程序识别时的程序名
+/// </param>
+public record RoutingAppInfo (
+    string Id, 
+    string Name, 
+    bool Category, 
+    /// <summary>
+    /// 包含的域名条数；0 = 不清楚
+    /// </summary>
+    uint Size, 
+    bool FromSubscription, 
+    /// <summary>
+    /// 用户设置过
+    /// </summary>
+    bool Configured, 
+    AppRoute Route, 
+    /// <summary>
+    /// 用户改过的订阅应用：订阅原来的去向
+    /// </summary>
+    AppRoute? DefaultRoute, 
+    /// <summary>
+    /// 今天的连接次数
+    /// </summary>
+    uint Today, 
+    long? LastSeen, 
+    /// <summary>
+    /// 单独指定过的域名个数
+    /// </summary>
+    uint Exceptions, 
+    bool Whole, 
+    /// <summary>
+    /// 可以按整个程序识别时的程序名
+    /// </summary>
+    string? Program
+) {
+}
+
+class FfiConverterTypeRoutingAppInfo: FfiConverterRustBuffer<RoutingAppInfo> {
+    public static FfiConverterTypeRoutingAppInfo INSTANCE = new FfiConverterTypeRoutingAppInfo();
+
+    public override RoutingAppInfo Read(BigEndianStream stream) {
+        return new RoutingAppInfo(
+            Id: FfiConverterString.INSTANCE.Read(stream),
+            Name: FfiConverterString.INSTANCE.Read(stream),
+            Category: FfiConverterBoolean.INSTANCE.Read(stream),
+            Size: FfiConverterUInt32.INSTANCE.Read(stream),
+            FromSubscription: FfiConverterBoolean.INSTANCE.Read(stream),
+            Configured: FfiConverterBoolean.INSTANCE.Read(stream),
+            Route: FfiConverterTypeAppRoute.INSTANCE.Read(stream),
+            DefaultRoute: FfiConverterOptionalTypeAppRoute.INSTANCE.Read(stream),
+            Today: FfiConverterUInt32.INSTANCE.Read(stream),
+            LastSeen: FfiConverterOptionalInt64.INSTANCE.Read(stream),
+            Exceptions: FfiConverterUInt32.INSTANCE.Read(stream),
+            Whole: FfiConverterBoolean.INSTANCE.Read(stream),
+            Program: FfiConverterOptionalString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RoutingAppInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Category)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Size)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.FromSubscription)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Configured)
+            + FfiConverterTypeAppRoute.INSTANCE.AllocationSize(value.Route)
+            + FfiConverterOptionalTypeAppRoute.INSTANCE.AllocationSize(value.DefaultRoute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Today)
+            + FfiConverterOptionalInt64.INSTANCE.AllocationSize(value.LastSeen)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Exceptions)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Whole)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.Program);
+    }
+
+    public override void Write(RoutingAppInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Id, stream);
+            FfiConverterString.INSTANCE.Write(value.Name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Category, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Size, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.FromSubscription, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Configured, stream);
+            FfiConverterTypeAppRoute.INSTANCE.Write(value.Route, stream);
+            FfiConverterOptionalTypeAppRoute.INSTANCE.Write(value.DefaultRoute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Today, stream);
+            FfiConverterOptionalInt64.INSTANCE.Write(value.LastSeen, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Exceptions, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Whole, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.Program, stream);
+    }
+}
+
+
+
+/// <param name="Apps">
+/// 订阅自带的与用户添加的
+/// </param>
+/// <param name="Discovered">
+/// 最近在用、还没单独设置的，常用的在前
+/// </param>
+/// <param name="Unknown">
+/// 认不出属于哪个应用的域名，按来源程序归拢
+/// </param>
+/// <param name="Domains">
+/// 单独指定过、但不属于上面任何应用的域名
+/// </param>
+/// <param name="Other">
+/// 其他所有流量
+/// </param>
+public record RoutingInfo (
+    /// <summary>
+    /// 订阅自带的与用户添加的
+    /// </summary>
+    RoutingAppInfo[] Apps, 
+    /// <summary>
+    /// 最近在用、还没单独设置的，常用的在前
+    /// </summary>
+    RoutingAppInfo[] Discovered, 
+    /// <summary>
+    /// 认不出属于哪个应用的域名，按来源程序归拢
+    /// </summary>
+    UnknownSourceInfo[] Unknown, 
+    uint UnknownToday, 
+    /// <summary>
+    /// 单独指定过、但不属于上面任何应用的域名
+    /// </summary>
+    SeenDomainInfo[] Domains, 
+    /// <summary>
+    /// 其他所有流量
+    /// </summary>
+    AppRoute Other, 
+    bool OtherChanged, 
+    string MainGroup, 
+    RouteRegion[] Regions, 
+    RouteNode[] Nodes
+) {
+}
+
+class FfiConverterTypeRoutingInfo: FfiConverterRustBuffer<RoutingInfo> {
+    public static FfiConverterTypeRoutingInfo INSTANCE = new FfiConverterTypeRoutingInfo();
+
+    public override RoutingInfo Read(BigEndianStream stream) {
+        return new RoutingInfo(
+            Apps: FfiConverterSequenceTypeRoutingAppInfo.INSTANCE.Read(stream),
+            Discovered: FfiConverterSequenceTypeRoutingAppInfo.INSTANCE.Read(stream),
+            Unknown: FfiConverterSequenceTypeUnknownSourceInfo.INSTANCE.Read(stream),
+            UnknownToday: FfiConverterUInt32.INSTANCE.Read(stream),
+            Domains: FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.Read(stream),
+            Other: FfiConverterTypeAppRoute.INSTANCE.Read(stream),
+            OtherChanged: FfiConverterBoolean.INSTANCE.Read(stream),
+            MainGroup: FfiConverterString.INSTANCE.Read(stream),
+            Regions: FfiConverterSequenceTypeRouteRegion.INSTANCE.Read(stream),
+            Nodes: FfiConverterSequenceTypeRouteNode.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RoutingInfo value) {
+        return 0
+            + FfiConverterSequenceTypeRoutingAppInfo.INSTANCE.AllocationSize(value.Apps)
+            + FfiConverterSequenceTypeRoutingAppInfo.INSTANCE.AllocationSize(value.Discovered)
+            + FfiConverterSequenceTypeUnknownSourceInfo.INSTANCE.AllocationSize(value.Unknown)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.UnknownToday)
+            + FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.AllocationSize(value.Domains)
+            + FfiConverterTypeAppRoute.INSTANCE.AllocationSize(value.Other)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.OtherChanged)
+            + FfiConverterString.INSTANCE.AllocationSize(value.MainGroup)
+            + FfiConverterSequenceTypeRouteRegion.INSTANCE.AllocationSize(value.Regions)
+            + FfiConverterSequenceTypeRouteNode.INSTANCE.AllocationSize(value.Nodes);
+    }
+
+    public override void Write(RoutingInfo value, BigEndianStream stream) {
+            FfiConverterSequenceTypeRoutingAppInfo.INSTANCE.Write(value.Apps, stream);
+            FfiConverterSequenceTypeRoutingAppInfo.INSTANCE.Write(value.Discovered, stream);
+            FfiConverterSequenceTypeUnknownSourceInfo.INSTANCE.Write(value.Unknown, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.UnknownToday, stream);
+            FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.Write(value.Domains, stream);
+            FfiConverterTypeAppRoute.INSTANCE.Write(value.Other, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.OtherChanged, stream);
+            FfiConverterString.INSTANCE.Write(value.MainGroup, stream);
+            FfiConverterSequenceTypeRouteRegion.INSTANCE.Write(value.Regions, stream);
+            FfiConverterSequenceTypeRouteNode.INSTANCE.Write(value.Nodes, stream);
     }
 }
 
@@ -7920,6 +8798,46 @@ class FfiConverterTypeRuleProviderInfo: FfiConverterRustBuffer<RuleProviderInfo>
             FfiConverterString.INSTANCE.Write(value.Vehicle, stream);
             FfiConverterOptionalUInt32.INSTANCE.Write(value.Count, stream);
             FfiConverterOptionalInt64.INSTANCE.Write(value.UpdatedAt, stream);
+    }
+}
+
+
+
+/// <param name="Route">
+/// 单独指定的去向；nil = 跟随
+/// </param>
+public record SeenDomainInfo (
+    string Domain, 
+    uint Count, 
+    /// <summary>
+    /// 单独指定的去向；nil = 跟随
+    /// </summary>
+    AppRoute? Route
+) {
+}
+
+class FfiConverterTypeSeenDomainInfo: FfiConverterRustBuffer<SeenDomainInfo> {
+    public static FfiConverterTypeSeenDomainInfo INSTANCE = new FfiConverterTypeSeenDomainInfo();
+
+    public override SeenDomainInfo Read(BigEndianStream stream) {
+        return new SeenDomainInfo(
+            Domain: FfiConverterString.INSTANCE.Read(stream),
+            Count: FfiConverterUInt32.INSTANCE.Read(stream),
+            Route: FfiConverterOptionalTypeAppRoute.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SeenDomainInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Domain)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Count)
+            + FfiConverterOptionalTypeAppRoute.INSTANCE.AllocationSize(value.Route);
+    }
+
+    public override void Write(SeenDomainInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Domain, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Count, stream);
+            FfiConverterOptionalTypeAppRoute.INSTANCE.Write(value.Route, stream);
     }
 }
 
@@ -8472,6 +9390,42 @@ class FfiConverterTypeTunParams: FfiConverterRustBuffer<TunParams> {
 
 
 
+/// <param name="Program">
+/// 程序名；空 = 不清楚
+/// </param>
+public record UnknownSourceInfo (
+    /// <summary>
+    /// 程序名；空 = 不清楚
+    /// </summary>
+    string Program, 
+    SeenDomainInfo[] Domains
+) {
+}
+
+class FfiConverterTypeUnknownSourceInfo: FfiConverterRustBuffer<UnknownSourceInfo> {
+    public static FfiConverterTypeUnknownSourceInfo INSTANCE = new FfiConverterTypeUnknownSourceInfo();
+
+    public override UnknownSourceInfo Read(BigEndianStream stream) {
+        return new UnknownSourceInfo(
+            Program: FfiConverterString.INSTANCE.Read(stream),
+            Domains: FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(UnknownSourceInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Program)
+            + FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.AllocationSize(value.Domains);
+    }
+
+    public override void Write(UnknownSourceInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Program, stream);
+            FfiConverterSequenceTypeSeenDomainInfo.INSTANCE.Write(value.Domains, stream);
+    }
+}
+
+
+
 
 
 public enum AiRoute: int {
@@ -8548,6 +9502,137 @@ class FfiConverterTypeAiSuggestion: FfiConverterRustBuffer<AiSuggestion> {
             case AiSuggestion.Reject: stream.WriteInt(3); break;
             case AiSuggestion.Keep: stream.WriteInt(4); break;
             default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeAiSuggestion.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// 去向。
+/// </summary>
+public record AppRoute {
+    
+    /// <summary>
+    /// 跟随主线路
+    /// </summary>
+    public record Main: AppRoute {}
+    
+    
+    /// <summary>
+    /// 某个地区里自动选最快的（国家代码）
+    /// </summary>
+    public record Region (
+        string Code
+    ) : AppRoute {}
+    
+    /// <summary>
+    /// 固定一个节点
+    /// </summary>
+    public record Node (
+        string Name
+    ) : AppRoute {}
+    
+    public record Direct: AppRoute {}
+    
+    
+    public record Reject: AppRoute {}
+    
+    
+    /// <summary>
+    /// 订阅里的其他分组；只来自订阅的默认设置，不能主动选择
+    /// </summary>
+    public record Group (
+        string Name
+    ) : AppRoute {}
+    
+
+    
+}
+
+class FfiConverterTypeAppRoute : FfiConverterRustBuffer<AppRoute>{
+    public static FfiConverterRustBuffer<AppRoute> INSTANCE = new FfiConverterTypeAppRoute();
+
+    public override AppRoute Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new AppRoute.Main(
+                );
+            case 2:
+                return new AppRoute.Region(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new AppRoute.Node(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 4:
+                return new AppRoute.Direct(
+                );
+            case 5:
+                return new AppRoute.Reject(
+                );
+            case 6:
+                return new AppRoute.Group(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeAppRoute.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(AppRoute value) {
+        switch (value) {
+            case AppRoute.Main variant_value:
+                return 4;
+            case AppRoute.Region variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Code);
+            case AppRoute.Node variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Name);
+            case AppRoute.Direct variant_value:
+                return 4;
+            case AppRoute.Reject variant_value:
+                return 4;
+            case AppRoute.Group variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Name);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeAppRoute.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(AppRoute value, BigEndianStream stream) {
+        switch (value) {
+            case AppRoute.Main variant_value:
+                stream.WriteInt(1);
+                break;
+            case AppRoute.Region variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.Code, stream);
+                break;
+            case AppRoute.Node variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.Name, stream);
+                break;
+            case AppRoute.Direct variant_value:
+                stream.WriteInt(4);
+                break;
+            case AppRoute.Reject variant_value:
+                stream.WriteInt(5);
+                break;
+            case AppRoute.Group variant_value:
+                stream.WriteInt(6);
+                FfiConverterString.INSTANCE.Write(variant_value.Name, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeAppRoute.Write()", value));
         }
     }
 }
@@ -9216,6 +10301,37 @@ class FfiConverterOptionalTypeAiVerdictInfo: FfiConverterRustBuffer<AiVerdictInf
 
 
 
+class FfiConverterOptionalTypeAppRoute: FfiConverterRustBuffer<AppRoute?> {
+    public static FfiConverterOptionalTypeAppRoute INSTANCE = new FfiConverterOptionalTypeAppRoute();
+
+    public override AppRoute? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeAppRoute.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(AppRoute? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeAppRoute.INSTANCE.AllocationSize((AppRoute)value);
+        }
+    }
+
+    public override void Write(AppRoute? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeAppRoute.INSTANCE.Write((AppRoute)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypeCustomRuleKind: FfiConverterRustBuffer<CustomRuleKind?> {
     public static FfiConverterOptionalTypeCustomRuleKind INSTANCE = new FfiConverterOptionalTypeCustomRuleKind();
 
@@ -9378,6 +10494,52 @@ class FfiConverterSequenceTypeAiQueryInfo: FfiConverterRustBuffer<AiQueryInfo[]>
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterTypeAiQueryInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeCatalogAppInfo: FfiConverterRustBuffer<CatalogAppInfo[]> {
+    public static FfiConverterSequenceTypeCatalogAppInfo INSTANCE = new FfiConverterSequenceTypeCatalogAppInfo();
+
+    public override CatalogAppInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new CatalogAppInfo[length];
+        var readFn = FfiConverterTypeCatalogAppInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(CatalogAppInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeCatalogAppInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(CatalogAppInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeCatalogAppInfo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -9937,6 +11099,144 @@ class FfiConverterSequenceTypeProxyNode: FfiConverterRustBuffer<ProxyNode[]> {
 
 
 
+class FfiConverterSequenceTypeRouteNode: FfiConverterRustBuffer<RouteNode[]> {
+    public static FfiConverterSequenceTypeRouteNode INSTANCE = new FfiConverterSequenceTypeRouteNode();
+
+    public override RouteNode[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new RouteNode[length];
+        var readFn = FfiConverterTypeRouteNode.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(RouteNode[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeRouteNode.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(RouteNode[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeRouteNode.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeRouteRegion: FfiConverterRustBuffer<RouteRegion[]> {
+    public static FfiConverterSequenceTypeRouteRegion INSTANCE = new FfiConverterSequenceTypeRouteRegion();
+
+    public override RouteRegion[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new RouteRegion[length];
+        var readFn = FfiConverterTypeRouteRegion.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(RouteRegion[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeRouteRegion.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(RouteRegion[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeRouteRegion.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeRoutingAppInfo: FfiConverterRustBuffer<RoutingAppInfo[]> {
+    public static FfiConverterSequenceTypeRoutingAppInfo INSTANCE = new FfiConverterSequenceTypeRoutingAppInfo();
+
+    public override RoutingAppInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new RoutingAppInfo[length];
+        var readFn = FfiConverterTypeRoutingAppInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(RoutingAppInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeRoutingAppInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(RoutingAppInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeRoutingAppInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeRuleItem: FfiConverterRustBuffer<RuleItem[]> {
     public static FfiConverterSequenceTypeRuleItem INSTANCE = new FfiConverterSequenceTypeRuleItem();
 
@@ -10022,6 +11322,52 @@ class FfiConverterSequenceTypeRuleProviderInfo: FfiConverterRustBuffer<RuleProvi
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterTypeRuleProviderInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSeenDomainInfo: FfiConverterRustBuffer<SeenDomainInfo[]> {
+    public static FfiConverterSequenceTypeSeenDomainInfo INSTANCE = new FfiConverterSequenceTypeSeenDomainInfo();
+
+    public override SeenDomainInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new SeenDomainInfo[length];
+        var readFn = FfiConverterTypeSeenDomainInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(SeenDomainInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSeenDomainInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(SeenDomainInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeSeenDomainInfo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -10255,6 +11601,52 @@ class FfiConverterSequenceTypeTimelineSegmentInfo: FfiConverterRustBuffer<Timeli
         value.ForEach(item => writerFn(item, stream));
     }
 }
+
+
+
+
+class FfiConverterSequenceTypeUnknownSourceInfo: FfiConverterRustBuffer<UnknownSourceInfo[]> {
+    public static FfiConverterSequenceTypeUnknownSourceInfo INSTANCE = new FfiConverterSequenceTypeUnknownSourceInfo();
+
+    public override UnknownSourceInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new UnknownSourceInfo[length];
+        var readFn = FfiConverterTypeUnknownSourceInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(UnknownSourceInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeUnknownSourceInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(UnknownSourceInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeUnknownSourceInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
 #pragma warning restore 8625
 public static class CaralFfi {
     /// <summary>
@@ -10307,6 +11699,17 @@ public static class CaralFfi {
         return FfiConverterTypePlatformFeatures.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_func_platform_features( ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// 解析粘贴的手写规则，每行一条：`内容, 去向` 或 `类型,内容,去向`（纯计算）。
+    /// </summary>
+    public static ParsedRules ParseCustomRules(string @text) {
+        return FfiConverterTypeParsedRules.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_func_parse_custom_rules(FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
 

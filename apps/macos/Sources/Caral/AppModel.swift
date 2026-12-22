@@ -90,6 +90,16 @@ final class AppModel {
     /// 虚拟网卡模式下的 FakeIP 设置
     var fakeIp: FakeIpInfo?
     var savingFakeIp = false
+    /// 分流页的数据
+    var routing: RoutingInfo?
+    var routingDomains: [SeenDomainInfo] = []
+    var routingSelection: Set<String> = []
+    var routingAdvanced: Set<AdvancedSection> = []
+    var savingRouting = false
+    /// 最近一次分流修改：提示文字与修改前的快照，供撤销
+    var routingUndo: (message: String, snapshot: String)?
+
+    enum AdvancedSection: Hashable { case tester, manual, full }
     var groups: [ProxyGroup] = []
     var selectedGroup: String?
     var profiles: [ProfileInfo] = []
@@ -210,7 +220,8 @@ final class AppModel {
     var mode: ProxyMode { status?.mode ?? settings?.mode ?? .rule }
     var takeOver: TakeOver { status?.takeOver ?? settings?.takeOver ?? .systemProxy }
     var currentProfile: ProfileInfo? { profiles.first { $0.id == status?.profileId } }
-    var selectableGroups: [ProxyGroup] { groups.filter(\.selectable) }
+    /// 「线路」页能选节点的分组；按用途分的组（Netflix 等）在「分流」页设置
+    var selectableGroups: [ProxyGroup] { groups.filter { $0.selectable && !$0.purpose } }
     var mainGroup: ProxyGroup? { selectableGroups.first }
     var currentGroup: ProxyGroup? { selectableGroups.first { $0.name == selectedGroup } ?? mainGroup }
 
@@ -247,6 +258,7 @@ final class AppModel {
                     model.testingNodes = []
                     model.savingSmart = false
                     model.savingFakeIp = false
+                    model.savingRouting = false
                     model.loadingRules = false
                     model.savingCustomRules = false
                     model.probing = false
@@ -333,8 +345,8 @@ final class AppModel {
         var regions: [String: String] = [:]
         for n in g.flatMap(\.nodes) where !n.region.isEmpty { regions[n.name] = n.region }
         nodeRegions = regions
-        if selectedGroup == nil || !g.contains(where: { $0.name == selectedGroup && $0.selectable }) {
-            selectedGroup = g.first(where: \.selectable)?.name
+        if selectedGroup == nil || !g.contains(where: { $0.name == selectedGroup && $0.selectable && !$0.purpose }) {
+            selectedGroup = g.first { $0.selectable && !$0.purpose }?.name
         }
     }
 
@@ -827,6 +839,108 @@ final class AppModel {
         perform({ try $0.setProxyGuard(on: on, secs: secs) }) { self.proxyBypass = $0 }
     }
 
+    // MARK: - 分流
+
+    func refreshRouting() {
+        guard !profiles.isEmpty, !savingRouting, let engine else { return }
+        let lang = Localizer.shared.code
+        Task.detached {
+            // 定期刷新，失败时保留原来的内容，不打扰用户
+            guard let r = try? engine.routing(lang: lang) else { return }
+            await MainActor.run { if AppModel.shared.routing != r { AppModel.shared.routing = r } }
+        }
+    }
+
+    func refreshRoutingDomains(_ id: String) {
+        routingDomains = []
+        perform({ try $0.routingDomains(id: id) }) { self.routingDomains = $0 }
+    }
+
+    func searchCatalog(_ query: String) async -> [CatalogAppInfo] {
+        guard let engine else { return [] }
+        let lang = Localizer.shared.code
+        return await Task.detached { engine.routingCatalog(query: query, lang: lang) }.value
+    }
+
+    /// 修改分流设置：立即生效，提示里可以撤销。
+    private func changeRouting<T>(_ message: String, _ work: @escaping (CaralEngine) throws -> T, done: @escaping @MainActor (T) -> Void = { _ in }) {
+        guard !savingRouting else { return }
+        savingRouting = true
+        let lang = Localizer.shared.code
+        perform({ e in
+            let snapshot = e.routingSnapshot()
+            let r = try work(e)
+            return (r, snapshot, try e.routing(lang: lang))
+        }) { r, snapshot, routing in
+            self.savingRouting = false
+            self.routing = routing
+            self.routingUndo = (message, snapshot)
+            self.message = message
+            self.refreshRules()
+            done(r)
+        }
+    }
+
+    func setAppRoute(_ ids: [String], name: String, route: AppRoute?, message: String? = nil, done: @escaping @MainActor () -> Void = {}) {
+        let text = message ?? L("routing.changed", name, route.map(RouteText.label) ?? L("routing.not_set"))
+        changeRouting(text, { try $0.setAppRoute(ids: ids, route: route) }) { _ in done() }
+    }
+
+    /// 恢复订阅的设置，或移除用户添加的；没有可恢复的为 nil。
+    func resetAction(_ a: RoutingAppInfo) -> (String, () -> Void)? {
+        guard a.configured else { return nil }
+        let title = a.fromSubscription ? L("route.restore_sub") : L("route.remove")
+        return (title, { self.setAppRoute([a.id], name: a.name, route: nil, message: L("routing.changed", a.name, title)) })
+    }
+
+    func setAppWhole(_ a: RoutingAppInfo, on: Bool) {
+        changeRouting(L("routing.changed", a.name, on ? L("routing.whole") : L("routing.not_set")), { try $0.setAppWhole(id: a.id, on: on, route: a.route) })
+    }
+
+    func setDomainRoute(_ domain: String, app: String, route: AppRoute?) {
+        let d = domain.hasPrefix("www.") ? String(domain.dropFirst(4)) : domain
+        changeRouting(L("routing.changed", d, route.map(RouteText.label) ?? L(app.isEmpty ? "route.follow_other" : "route.follow_app")), {
+            try $0.setDomainRoute(domain: d, app: app, route: route)
+        }) { _ in if !app.isEmpty { self.refreshRoutingDomains(app) } }
+    }
+
+    func setOtherRoute(_ route: AppRoute?) {
+        changeRouting(L("routing.changed", L("routing.other"), route.map(RouteText.label) ?? L("route.restore_sub")), { try $0.setOtherRoute(route: route) })
+    }
+
+    func addCustomApp(_ name: String, entries: [String], done: @escaping @MainActor (String) -> Void) {
+        changeRouting(L("routing.added", name), { try $0.addCustomApp(name: name, entries: entries) }, done: done)
+    }
+
+    func dismissApps(_ ids: [String]) {
+        changeRouting(L("routing.kept", ids.count), { try $0.dismissApps(ids: ids) })
+    }
+
+    func undoRouting() {
+        guard let u = routingUndo, !savingRouting else { return }
+        routingUndo = nil
+        savingRouting = true
+        let lang = Localizer.shared.code
+        perform({ e in
+            try e.restoreRouting(snapshot: u.snapshot)
+            return try e.routing(lang: lang)
+        }) {
+            self.savingRouting = false
+            self.routing = $0
+            self.message = L("routing.undone")
+            self.refreshRules()
+        }
+    }
+
+    func isDomain(_ host: String) -> Bool { host.contains(where: \.isLetter) && !host.contains(":") && host.contains(".") }
+
+    /// 把粘贴的规则接在现有手写规则后面，已有的跳过。
+    func appendCustomRules(_ rules: [CustomRuleItem]) {
+        let new = rules.filter { r in !customRules.rules.contains { $0.kind == r.kind && $0.value == r.value } }
+        guard !new.isEmpty else { message = L("batch.exists"); return }
+        saveCustomRules(customRules.rules + new)
+    }
+
     // MARK: - FakeIP
 
     func refreshFakeIp() {
@@ -937,7 +1051,9 @@ final class AppModel {
 
     /// 还需要处理的域名：已被启用的自定义规则覆盖的不再列出。
     var pendingFallbackDomains: [FallbackDomainInfo] {
-        fallbackDomains.filter { !coveredByCustomRule($0.domain) }
+        // 能认出属于哪个应用的在分流页按应用设置，这里只剩未识别的
+        let unknown = routing.map { Set($0.unknown.flatMap { $0.domains.map(\.domain) }) }
+        return fallbackDomains.filter { !coveredByCustomRule($0.domain) && unknown?.contains($0.domain) != false }
     }
 
     private func coveredByCustomRule(_ domain: String) -> Bool {
