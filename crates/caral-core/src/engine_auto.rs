@@ -279,6 +279,11 @@ impl Shared {
         }
     }
 
+    /// 分组改由用户在「分流」里设置：不再保留自动选中的节点。
+    pub(super) fn release(&self, group: &str) {
+        lock(&self.overlay).remove(group);
+    }
+
     /// 线程执行一次切换。配置已经变化时放弃。
     fn commit(&self, ctl: &Controller, cfg: &Cfg, s: &Switch) -> bool {
         let now = lock(&self.cfg);
@@ -360,6 +365,11 @@ impl Engine {
         c.route = Self::speed_route(s, &p);
         c.policies = s.smart_groups.get(&id).cloned().unwrap_or_default();
         c.selections = s.selections.clone();
+        // 用户在「分流」里设置过去向的分组：不择优，只在固定的节点出故障时临时切换
+        for (group, member) in Self::routed_groups(g, &p) {
+            c.policies.insert(group.clone(), GroupPolicy { pinned: true, region: String::new() });
+            c.selections.insert(group, member);
+        }
         c.servers = servers(&p);
         c.profile = id;
         g.auto.touch();
@@ -367,6 +377,7 @@ impl Engine {
 
     /// 内核启动或重载后：隐藏的测速分组指回主分组，恢复自动选中的节点。
     pub(super) fn after_core_ready(g: &Inner, ctl: &Controller) {
+        Self::apply_routing(g, ctl);
         Self::reset_speed_group(g, ctl);
         Self::reset_geo_group(g, ctl);
         let id = g.store.current_id().unwrap_or_default();
@@ -551,7 +562,7 @@ struct Topo {
 impl Topo {
     fn read(all: &Value) -> Self {
         let mut t = Self::default();
-        for (name, v) in all.as_object().into_iter().flatten().filter(|(n, v)| v["all"].is_array() && !is_internal_group(n) && *n != "GLOBAL") {
+        for (name, v) in all.as_object().into_iter().flatten().filter(|(n, v)| v["all"].is_array() && *n != "GLOBAL") {
             let mut at = name.as_str();
             let mut seen = HashSet::new();
             while seen.insert(at) {
@@ -565,7 +576,10 @@ impl Topo {
                 }
                 at = next;
             }
-            if t.leaf.get(name) == Some(name) {
+            // 隐藏分组只用来找到它跟随的分组（失败日志里写的是它的名字），自己不参与自动选路
+            if is_internal_group(t.leaf.get(name).map_or("", String::as_str)) {
+                t.leaf.remove(name);
+            } else if t.leaf.get(name) == Some(name) {
                 t.now.insert(name.clone(), v["now"].as_str().unwrap_or_default().to_owned());
                 let nodes = v["all"].as_array().into_iter().flatten().filter_map(Value::as_str);
                 t.members.insert(name.clone(), nodes.filter(|n| smart::is_real_node(all, n)).map(str::to_owned).collect());

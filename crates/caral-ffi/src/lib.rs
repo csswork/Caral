@@ -1,6 +1,8 @@
 //! 给原生界面（SwiftUI，之后 WinUI）用的 FFI 层。只做类型转换，逻辑都在 caral-core。
 //! 所有方法同步阻塞，界面需在后台线程调用。
 
+mod routing;
+
 use std::sync::Arc;
 
 use caral_core as core;
@@ -182,6 +184,8 @@ pub struct ProxyGroup {
     pub selectable: bool,
     pub now: String,
     pub nodes: Vec<ProxyNode>,
+    /// 订阅里按用途分的组：在「分流」页设置，不在「线路」页展示
+    pub purpose: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -702,6 +706,7 @@ fn groups_out(gs: Vec<core::Group>) -> Vec<ProxyGroup> {
                     region: n.region,
                 })
                 .collect(),
+            purpose: g.purpose,
         })
         .collect()
 }

@@ -68,6 +68,8 @@ pub struct RuntimeOptions {
     pub speed_route: Option<SpeedRoute>,
     /// 智能选路的多节点并行；None 表示没有启用
     pub multi_route: Option<MultiRoute>,
+    /// 按应用分流；None 表示没有设置
+    pub routing: Option<crate::routing::RoutingPlan>,
     /// 查询节点出口地区的通道，做法同测速通道：隐藏分组 + 一条只匹配查询域名的规则
     pub geo_route: Option<SpeedRoute>,
 }
@@ -244,6 +246,9 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     // 先于自定义规则插入，所以排在它们之后：用户自己写的规则优先
     if let Some(r) = &opts.multi_route {
         add_multi_route(&mut out, r);
+    }
+    if let Some(r) = &opts.routing {
+        crate::routing::apply(&mut out, r);
     }
     if !opts.prepend_rules.is_empty() {
         let mut rules: Vec<Value> = opts.prepend_rules.iter().map(|r| Value::from(r.as_str())).collect();
@@ -605,6 +610,7 @@ mod tests {
             prepend_rules: vec![],
             speed_route: None,
             multi_route: None,
+            routing: None,
             geo_route: None,
         }
     }

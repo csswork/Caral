@@ -101,6 +101,28 @@ pub struct FallbackDomain {
     pub last_seen: i64,
     /// 最近一次走的最终出口（节点名或 DIRECT / REJECT），用于推断当前大致走向
     pub exit: String,
+    /// 最近一次发起连接的程序
+    #[serde(default)]
+    pub process: String,
+    /// `today` 属于哪一天，见 [`local_day`]
+    #[serde(default)]
+    pub day: i32,
+    #[serde(default)]
+    pub today: u32,
+}
+
+impl FallbackDomain {
+    /// 今天出现的次数。
+    pub fn used_today(&self) -> u32 {
+        if self.day == local_day() { self.today } else { 0 }
+    }
+}
+
+/// 今天各分组的连接次数，持久化保存。只有分组名和次数，不含域名。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    day: i32,
+    counts: HashMap<String, u32>,
 }
 
 #[derive(Default)]
@@ -118,6 +140,7 @@ pub struct ConnStore {
     /// 兜底域名（持久化），按域名累计
     fallback: HashMap<String, FallbackDomain>,
     fallback_dirty: bool,
+    usage: Usage,
     dial_fails: VecDeque<DialFail>,
     /// 活动连接 → （首次看到, 最近一次有数据）
     activity: HashMap<String, (Instant, Instant)>,
@@ -286,6 +309,16 @@ impl ConnStore {
 
     /// 一条新连接：命中兜底规则的域名累计一次；之后命中了具体规则的域名（如订阅更新后新增了规则）移出兜底列表。
     fn note_route(&mut self, c: &Conn) {
+        let day = local_day();
+        if c.rule != "MATCH"
+            && let Some(group) = c.chain.first().filter(|g| !matches!(g.as_str(), "DIRECT" | "REJECT" | "REJECT-DROP"))
+        {
+            if self.usage.day != day {
+                self.usage = Usage { day, counts: HashMap::new() };
+            }
+            *self.usage.counts.entry(group.clone()).or_default() += 1;
+            self.fallback_dirty = true;
+        }
         if !c.host.chars().any(|ch| ch.is_ascii_alphabetic()) || c.host.contains(':') {
             return; // IP 不参与
         }
@@ -303,8 +336,18 @@ impl ConnStore {
             count: 0,
             last_seen: c.start,
             exit: exit.clone(),
+            process: String::new(),
+            day,
+            today: 0,
         });
         e.count = e.count.saturating_add(1);
+        if e.day != day {
+            (e.day, e.today) = (day, 0);
+        }
+        e.today += 1;
+        if !c.process.is_empty() {
+            e.process = c.process.clone();
+        }
         if c.start >= e.last_seen {
             e.last_seen = c.start;
             e.port = c.port.clone();
@@ -355,6 +398,19 @@ impl ConnStore {
         Some(self.fallback.values().cloned().collect())
     }
 
+    pub fn load_usage(&mut self, u: Usage) {
+        self.usage = u;
+    }
+
+    pub fn usage(&self) -> &Usage {
+        &self.usage
+    }
+
+    /// 今天各分组的连接次数。
+    pub fn usage_today(&self) -> HashMap<String, u32> {
+        if self.usage.day == local_day() { self.usage.counts.clone() } else { HashMap::new() }
+    }
+
     /// 清空兜底域名（保存的文件由调用方删除，所以不标记为需要写盘）。
     pub fn clear_fallback(&mut self) {
         self.fallback.clear();
@@ -401,6 +457,21 @@ impl ConnStore {
         self.closed.clear();
         self.failed.clear();
     }
+}
+
+/// 本地日期，只用来判断是不是同一天。
+fn local_day() -> i32 {
+    // SAFETY：传入的都是本函数栈上的有效地址
+    let tm = unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        let now = unix_now() as libc::time_t;
+        #[cfg(windows)]
+        libc::localtime_s(&mut tm, &now);
+        #[cfg(not(windows))]
+        libc::localtime_r(&now, &mut tm);
+        tm
+    };
+    tm.tm_year * 1000 + tm.tm_yday
 }
 
 fn unix_now() -> i64 {
@@ -661,7 +732,7 @@ mod tests {
         assert!(restored.take_fallback_if_dirty().is_some());
 
         // 过期的在载入时清理
-        let old = FallbackDomain { domain: "old.com".into(), port: "443".into(), count: 3, last_seen: unix_now() - FALLBACK_TTL_SECS - 1, exit: "DIRECT".into() };
+        let old = FallbackDomain { domain: "old.com".into(), port: "443".into(), count: 3, last_seen: unix_now() - FALLBACK_TTL_SECS - 1, exit: "DIRECT".into(), process: String::new(), day: 0, today: 0 };
         restored.load_fallback(vec![old]);
         assert!(restored.fallback_domains(10).is_empty());
     }
@@ -671,7 +742,7 @@ mod tests {
         let mut s = ConnStore::default();
         let now = unix_now();
         let list = (0..MAX_FALLBACK + 50)
-            .map(|i| FallbackDomain { domain: format!("d{i}.com"), port: "443".into(), count: 1, last_seen: now - i as i64, exit: String::new() })
+            .map(|i| FallbackDomain { domain: format!("d{i}.com"), port: "443".into(), count: 1, last_seen: now - i as i64, exit: String::new(), process: String::new(), day: 0, today: 0 })
             .collect();
         s.load_fallback(list);
         s.apply_log("[TCP] 127.0.0.1:1 --> new.com:443 match Match using DIRECT");

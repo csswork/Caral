@@ -10,7 +10,8 @@ mod fakeip;
 #[cfg(feature = "fetch")]
 pub mod fetch;
 mod parse;
-mod rule;
+pub mod routing;
+pub mod rule;
 pub mod sanitize;
 mod uri;
 pub mod userinfo;

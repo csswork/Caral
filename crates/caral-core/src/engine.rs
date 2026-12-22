@@ -86,6 +86,8 @@ pub struct Settings {
     pub fake_ip: bool,
     /// 使用 FakeIP 时仍返回真实 IP 的域名（含子域名）
     pub fake_ip_exclude: Vec<String>,
+    /// 按应用分流的设置
+    pub routing: Routing,
     /// 系统代理守卫：被其他软件改掉时自动恢复
     pub proxy_guard: bool,
     pub proxy_guard_secs: u32,
@@ -114,6 +116,7 @@ impl Default for Settings {
             hosts_direct: true,
             fake_ip: false,
             fake_ip_exclude: Vec::new(),
+            routing: Routing::default(),
             proxy_guard: false,
             proxy_guard_secs: 30,
             smart: SmartSettings::default(),
@@ -229,6 +232,8 @@ pub struct Group {
     pub selectable: bool,
     pub now: String,
     pub nodes: Vec<Node>,
+    /// 订阅里按用途分的组（「🎥 Netflix」）：在「分流」页设置，不在「线路」页展示
+    pub purpose: bool,
 }
 
 #[derive(Default)]
@@ -300,6 +305,8 @@ struct Inner {
     no_system_writes: bool,
     /// 自动选路与后台线程共用的状态
     auto: Arc<auto::Shared>,
+    /// 域名分类库的索引，首次用到时载入
+    geo: Mutex<Option<Arc<crate::geosite::GeoIndex>>>,
 }
 
 pub struct Engine {
@@ -345,6 +352,10 @@ mod auto;
 mod geo;
 pub use auto::{GroupPolicy, SmartGroup, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment};
 
+#[path = "engine_routing.rs"]
+mod routing;
+pub use routing::{CatalogItem, Route, Routing, RoutingApp, RoutingView, SeenDomain, UnknownSource, parse_rule_lines};
+
 #[path = "engine_merge.rs"]
 mod merge;
 
@@ -356,6 +367,8 @@ pub use lan::{LanDevice, LanInfo};
 const AI_CACHE: &str = "ai-cache.json";
 /// 兜底域名（走了默认策略的域名）的保存文件（数据目录下）
 const FALLBACK_FILE: &str = "fallback.json";
+/// 今天各分组的连接次数（数据目录下）
+const USAGE_FILE: &str = "usage.json";
 /// 连接期间每隔多少秒检查一次兜底域名是否需要写盘
 const FALLBACK_SAVE_SECS: u32 = 30;
 /// 钥匙串里 AI API Key 的账户名
@@ -485,6 +498,9 @@ impl Engine {
         {
             conns.load_fallback(list);
         }
+        if let Some(u) = std::fs::read(fallback_path.with_file_name(USAGE_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+            conns.load_usage(u);
+        }
 
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -503,6 +519,7 @@ impl Engine {
                 hosts,
                 no_system_writes: false,
                 auto,
+                geo: Mutex::default(),
             }),
             traffic: Arc::default(),
             conns: Arc::new(Mutex::new(conns)),
@@ -769,6 +786,7 @@ impl Engine {
             prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
             speed_route: Self::speed_route(s, &profile),
             multi_route: Self::multi_route(s, &profile),
+            routing: Self::routing_plan(g, &profile),
             geo_route: Self::geo_route(&profile),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
@@ -1237,20 +1255,23 @@ impl Engine {
             .iter()
             .filter_map(|v| v["name"].as_str().map(str::to_owned))
             .collect();
-        match &g.running {
+        let purposes = Self::purpose_groups(&profile);
+        let mut groups: Vec<Group> = match &g.running {
             Some(r) => {
                 let all = r.core.controller().proxies()?;
                 let mut names = order.clone();
                 if g.settings.mode == ProxyMode::Global {
                     names.insert(0, "GLOBAL".into());
                 }
-                Ok(names
+                names
                     .iter()
                     .filter_map(|n| group_from_api(&all["proxies"], n, &regions))
-                    .collect())
+                    .collect()
             }
-            None => Ok(groups_from_profile(&profile, &g.settings.selections, &regions)),
-        }
+            None => groups_from_profile(&profile, &g.settings.selections, &regions),
+        };
+        groups.iter_mut().for_each(|g| g.purpose = purposes.contains(&g.name));
+        Ok(groups)
     }
 
     /// 用户在列表里点选节点。自动优选开着时，表示要固定用这个节点：该分组不再自动择优。
@@ -1709,6 +1730,9 @@ fn save_fallback(store: &Mutex<ConnStore>, path: &std::path::Path) {
         && let Ok(bytes) = serde_json::to_vec(&list)
     {
         let _ = write_private(path, &bytes);
+        if let Ok(b) = serde_json::to_vec(s.usage()) {
+            let _ = write_private(&path.with_file_name(USAGE_FILE), &b);
+        }
     }
 }
 
@@ -1880,6 +1904,7 @@ fn group_from_api(all: &Value, name: &str, regions: &Regions) -> Option<Group> {
                 region: smart::member_region(all, m, regions),
             })
             .collect(),
+        purpose: false,
     })
 }
 
@@ -1928,6 +1953,7 @@ fn groups_from_profile(p: &Profile, selections: &HashMap<String, String>, region
                 kind,
                 name,
                 nodes,
+                purpose: false,
             })
         })
         .collect()

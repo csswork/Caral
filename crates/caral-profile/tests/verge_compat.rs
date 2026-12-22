@@ -67,6 +67,7 @@ fn opts(work: &Path) -> RuntimeOptions {
         prepend_rules: vec![],
         speed_route: None,
         multi_route: None,
+        routing: None,
         geo_route: None,
     }
 }
