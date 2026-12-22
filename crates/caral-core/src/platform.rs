@@ -22,14 +22,15 @@ impl PlatformFeatures {
     pub const fn current() -> Self {
         let macos = cfg!(target_os = "macos");
         let android = cfg!(target_os = "android");
+        let ios = cfg!(target_os = "ios");
         let windows = cfg!(windows);
         Self {
             system_proxy: macos || windows,
             helper: macos,
             tun_fd: android,
             system_hosts: macos,
-            verge_import: !android,
-            switchhosts_import: !android,
+            verge_import: !android && !ios,
+            switchhosts_import: !android && !ios,
             lan_sync: true,
         }
     }

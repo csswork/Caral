@@ -23,3 +23,7 @@
 /apps/windows/**/bin
 /apps/windows/**/obj
 /apps/windows/Caral.Core/Ffi
+# iOS：由 scripts/build-ios.sh 生成的绑定、资源与核心库
+/apps/ios/Generated
+/apps/ios/CaralFFI.xcframework
+xcuserdata

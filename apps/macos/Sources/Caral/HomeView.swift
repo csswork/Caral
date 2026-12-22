@@ -83,7 +83,8 @@ private struct ControlCard: View {
             if model.mainGroup != nil {
                 HStack(spacing: Space.s) {
                     if model.mainGroup?.now != nil { DelayBadge(ms: model.currentNode?.delayMs) }
-                    if let g = model.mainGroup { Tag(text: g.name) }
+                    // 只有一个线路分组时，它的名字（多为「手动选择」）没有信息量
+                    if model.selectableGroups.count > 1, let g = model.mainGroup { Tag(text: g.name) }
                     SmartTag(policy: model.smartGroup(model.mainGroup))
                 }
             }

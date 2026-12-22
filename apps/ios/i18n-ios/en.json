@@ -1,0 +1,20 @@
+{
+ "ios.demo_title": "Prototype",
+ "ios.demo_hint": "Connection, traffic and node latency are simulated and never change this device's network. Subscriptions, rules and settings are real.",
+ "ios.about": "About",
+ "ios.version": "Version {0}",
+ "ios.start_failed": "Could not start",
+ "ios.delay_demo": "Latency is simulated",
+ "ios.rules_shown": "Showing the first {0} rules. Search to find more.",
+ "subs.subtitle": "Works with Clash / Clash Meta. Links are kept in the system Keychain",
+ "welcome.p1_title": "Links stay on this device",
+ "welcome.p1_detail": "Kept in the system Keychain and never written to logs",
+ "welcome.p2_title": "One switch for all traffic",
+ "welcome.p2_detail": "Covers every app through the system VPN",
+ "welcome.p3_title": "Syncs with your Mac",
+ "welcome.p3_detail": "Turn on LAN sync to share subscriptions and rules",
+ "home.site_hint_direct": "Actual time without the proxy. Touch and hold to delete.",
+ "lan.enable_hint": "Sync rules, subscriptions and settings directly with other Carals on the same network, without a server",
+ "error.secret": "Keychain error: {0}",
+ "welcome.lan_hint": "Already using Caral on your Mac? Pair under Settings → LAN sync to bring your subscriptions over."
+}

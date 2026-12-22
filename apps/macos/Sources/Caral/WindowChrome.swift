@@ -12,6 +12,7 @@ struct TitlebarBehavior: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             TitlebarStrip.install(in: window)
+            WindowPlacement.attach(to: window)
         }
     }
 }
@@ -35,6 +36,82 @@ enum MainWindow {
             f.origin.y = min(max(f.minY, screen.minY), screen.maxY - f.height)
         }
         w.setFrame(f, display: true, animate: true)
+    }
+}
+
+/// 记住主窗口的位置和大小，下次打开时放回原处。
+/// 系统也会存，但 SwiftUI 打开窗口时会再按默认位置摆一次，多个显示器时回不到原来的屏幕，所以自己保存和恢复。
+@MainActor
+private final class WindowPlacement {
+    private static let key = "main.frame"
+    /// SwiftUI 存的位置，第一次运行带有本功能的版本时用它
+    private static let legacyKey = "NSWindow Frame main"
+    private static var current: WindowPlacement?
+
+    private weak var window: NSWindow?
+    private let target: NSRect?
+    /// 窗口刚打开的这段时间里，不是用户拖动造成的移动都是 SwiftUI 在摆放，要放回去
+    private let settled = Date().addingTimeInterval(1)
+    private var restoring = false
+    private var observers: [NSObjectProtocol] = []
+
+    static func attach(to window: NSWindow) {
+        guard current?.window !== window else { return }
+        current = WindowPlacement(window)
+    }
+
+    private init(_ window: NSWindow) {
+        self.window = window
+        target = Self.saved().flatMap(Self.fit)
+        restore()
+        DispatchQueue.main.async { [weak self] in self?.restore() }
+        observers = [NSWindow.didMoveNotification, NSWindow.didResizeNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.changed() }
+            }
+        }
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private func restore() {
+        guard let window, let target, window.frame != target, !window.styleMask.contains(.fullScreen) else { return }
+        restoring = true
+        window.setFrame(target, display: true)
+        restoring = false
+    }
+
+    private func changed() {
+        guard !restoring, let window, !window.styleMask.contains(.fullScreen), !window.isMiniaturized else { return }
+        if Date() < settled, NSEvent.pressedMouseButtons == 0 {
+            restore()
+            return
+        }
+        UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.key)
+    }
+
+    private static func saved() -> NSRect? {
+        let d = UserDefaults.standard
+        if let s = d.string(forKey: key) {
+            let r = NSRectFromString(s)
+            return r.width > 0 && r.height > 0 ? r : nil
+        }
+        // 格式：窗口 x y 宽 高，后面是所在屏幕
+        let n = (d.string(forKey: legacyKey) ?? "").split(separator: " ").compactMap { Double($0) }
+        return n.count >= 4 && n[2] > 0 && n[3] > 0 ? NSRect(x: n[0], y: n[1], width: n[2], height: n[3]) : nil
+    }
+
+    /// 原来的屏幕还在就原样放回；屏幕已断开、标题栏露不出来时，保留大小并放到主屏幕中间。
+    private static func fit(_ f: NSRect) -> NSRect? {
+        let titlebar = NSRect(x: f.minX, y: f.maxY - 28, width: f.width, height: 28)
+        let reachable = NSScreen.screens.contains { s in
+            let r = s.visibleFrame.intersection(titlebar)
+            return r.width >= 120 && r.height >= 14
+        }
+        if reachable { return f }
+        guard let v = NSScreen.main?.visibleFrame else { return nil }
+        let size = NSSize(width: min(f.width, v.width), height: min(f.height, v.height))
+        return NSRect(x: v.midX - size.width / 2, y: v.midY - size.height / 2, width: size.width, height: size.height)
     }
 }
 

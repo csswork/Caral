@@ -207,6 +207,8 @@ public sealed partial class HomePage : CaralPage
             NodeDelayBadge.Text = Fmt.Delay(ms);
             NodeDelayBadge.Foreground = Ui.QualityBrush(q);
             NodeDelayBadge.Background = Ui.QualitySoft(q);
+            // 只有一个线路分组时，它的名字（多为「手动选择」）没有信息量
+            NodeGroupBadge.Visibility = Ui.Show(Model.SelectableGroups.Skip(1).Any());
             NodeGroupBadge.Text = group.Name;
             NodesPage.SetSmartTag(NodeSmartBadge, Model, group);
         }

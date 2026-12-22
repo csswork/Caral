@@ -103,8 +103,8 @@ impl Default for Settings {
             mixed_port: 7890,
             allow_lan: false,
             mode: ProxyMode::Rule,
-            // 安卓不能改系统代理，只能用 VpnService 接管
-            take: if cfg!(target_os = "android") { Take::Tun } else { Take::SystemProxy },
+            // 安卓、iOS 不能改系统代理，只能用系统 VPN 接管
+            take: if cfg!(any(target_os = "android", target_os = "ios")) { Take::Tun } else { Take::SystemProxy },
             auto_connect: false,
             test_url: DEFAULT_TEST_URL.into(),
             selections: HashMap::new(),
@@ -393,10 +393,10 @@ const HELPER_MARK: &str = "helper.on";
 impl Engine {
     /// `root`：数据目录（None 用系统默认位置）；`resources`：随 App 分发的 mihomo 与 geo 数据所在目录。
     ///
-    /// 安卓上没有可用的系统凭据库接口，也没有可靠的默认数据目录，必须改用 [`Engine::with_backend`]，
+    /// 安卓、iOS 上没有可用的系统凭据库接口，也没有可靠的默认数据目录，必须改用 [`Engine::with_backend`]，
     /// 否则订阅链接与 API Key 只存在内存里，重启后丢失。
     pub fn new(root: Option<PathBuf>, resources: Option<PathBuf>) -> Result<Self> {
-        if cfg!(target_os = "android") {
+        if cfg!(any(target_os = "android", target_os = "ios")) {
             return Err(CoreError::Unsupported);
         }
         Self::with_secrets(root, resources, secrets::system)

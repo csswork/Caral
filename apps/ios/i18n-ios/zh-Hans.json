@@ -1,0 +1,20 @@
+{
+ "ios.demo_title": "原型演示",
+ "ios.demo_hint": "连接、流量和节点测速是模拟数据，不会改变这台设备的网络。订阅、规则和设置都是真的。",
+ "ios.about": "关于",
+ "ios.version": "版本 {0}",
+ "ios.start_failed": "无法启动",
+ "ios.delay_demo": "延迟为模拟数据",
+ "ios.rules_shown": "只显示前 {0} 条，可以搜索",
+ "subs.subtitle": "兼容 Clash / Clash Meta 订阅；链接保存在系统钥匙串",
+ "welcome.p1_title": "链接只存在本机",
+ "welcome.p1_detail": "保存在系统钥匙串，日志里不会出现",
+ "welcome.p2_title": "一个开关接管全部流量",
+ "welcome.p2_detail": "通过系统 VPN 接管所有应用",
+ "welcome.p3_title": "与 Mac 同步",
+ "welcome.p3_detail": "打开局域网同步，订阅和规则一次配好",
+ "home.site_hint_direct": "直接访问的实际耗时。长按可删除。",
+ "lan.enable_hint": "与同一网络中的其他 Caral 直接同步规则、订阅和设置，不经过任何服务器",
+ "error.secret": "钥匙串读写失败：{0}",
+ "welcome.lan_hint": "已经在 Mac 上用 Caral？在「设置 → 局域网同步」里配对，订阅会自动同步过来。"
+}

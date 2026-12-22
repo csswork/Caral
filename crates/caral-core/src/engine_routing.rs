@@ -526,8 +526,8 @@ impl Engine {
 
         let program_of = |code: Option<&str>| {
             let k = catalog::known(code?)?;
-            // 安卓上内核认不出是哪个程序发起的连接
-            k.programs().next().filter(|_| !cfg!(target_os = "android")).map(str::to_owned)
+            // 安卓、iOS 上内核认不出是哪个程序发起的连接
+            k.programs().next().filter(|_| !cfg!(any(target_os = "android", target_os = "ios"))).map(str::to_owned)
         };
         let size_of = |code: Option<&str>| code.and_then(|c| geo.as_ref()?.get(c)).map_or(0, |c| c.size);
         let mut apps: Vec<RoutingApp> = Vec::new();

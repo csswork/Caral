@@ -91,6 +91,8 @@ public sealed record LanDeviceRow(LanDeviceInfo Info, string Detail, bool Busy)
 }
 
 /// <summary>界面偏好（不属于核心设置的部分），存在数据目录的 ui.json。</summary>
+public sealed record WindowPlacement(int X, int Y, int Width, int Height, bool Maximized);
+
 public sealed class Prefs
 {
     public string Language { get; set; } = Localizer.System;
@@ -98,6 +100,9 @@ public sealed class Prefs
     public List<TestSite>? Sites { get; set; }
     /// <summary>关闭主窗口时缩到通知区域而不是退出。</summary>
     public bool CloseToTray { get; set; } = true;
+
+    /// <summary>主窗口上次的位置和大小（物理像素）。</summary>
+    public WindowPlacement? Window { get; set; }
 
     [JsonIgnore] public string? Path { get; private set; }
 

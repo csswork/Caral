@@ -33,12 +33,20 @@ public sealed partial class MainWindow : Window
         var margin = (int)(24 * scale);
         var w = Math.Min((int)(1120 * scale), work.Width - margin);
         var h = Math.Min((int)(780 * scale), work.Height - margin);
-        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
+        var initial = new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h);
+        AppWindow.MoveAndResize(LastPlacement() ?? initial);
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.PreferredMinimumWidth = 760;
             p.PreferredMinimumHeight = 560;
+            if (Model.Prefs.Window?.Maximized == true) p.Maximize();
         }
+        _saveTimer.Tick += (_, _) =>
+        {
+            _saveTimer.Stop();
+            Model.Prefs.Save();
+        };
+        AppWindow.Changed += OnPlacementChanged;
 
         AppWindow.Closing += OnClosing;
         Model.PropertyChanged += OnModelChanged;
@@ -50,11 +58,39 @@ public sealed partial class MainWindow : Window
         ShowMessage(Model.Message);
     }
 
+    /// <summary>移动、缩放停下来之后再写文件。</summary>
+    private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    /// <summary>上次的位置和大小；那台显示器已断开、标题栏露不出来时为 null，用默认位置。</summary>
+    private static RectInt32? LastPlacement()
+    {
+        if (Model.Prefs.Window is not { Width: > 0, Height: > 0 } last) return null;
+        var rect = new RectInt32(last.X, last.Y, last.Width, last.Height);
+        var work = DisplayArea.GetFromRect(rect, DisplayAreaFallback.None)?.WorkArea;
+        if (work is not { } area) return null;
+        var visible = Math.Min(rect.X + rect.Width, area.X + area.Width) - Math.Max(rect.X, area.X);
+        return visible >= 120 && rect.Y >= area.Y - 16 && rect.Y < area.Y + area.Height - 32 ? rect : null;
+    }
+
+    private void OnPlacementChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange) return;
+        if (!sender.IsVisible || sender.Presenter is not OverlappedPresenter p || p.State == OverlappedPresenterState.Minimized) return;
+        var maximized = p.State == OverlappedPresenterState.Maximized;
+        // 最大化时保留之前的普通大小，取消最大化后能回去
+        Model.Prefs.Window = maximized && Model.Prefs.Window is { } last
+            ? last with { Maximized = true }
+            : new WindowPlacement(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height, maximized);
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
     /// <summary>关闭按钮：默认缩到通知区域继续运行；托盘「退出」才真正结束。</summary>
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (App.Instance?.Quitting == true || !Model.Prefs.CloseToTray) return;
         args.Cancel = true;
+        Model.Prefs.Save();
         sender.Hide();
     }
 

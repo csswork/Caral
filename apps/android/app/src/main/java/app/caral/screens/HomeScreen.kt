@@ -138,7 +138,8 @@ private fun ConnectCard(onConnect: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     val delay = node?.delayMs
                     Tag(Fmt.delay(delay), tint = c.delayColor(delay))
-                    m.mainGroup?.let { Tag(it.name) }
+                    // 只有一个线路分组时，它的名字（多为「手动选择」）没有信息量
+                    if (m.selectableGroups.size > 1) m.mainGroup?.let { Tag(it.name) }
                     SmartTag(m.smartGroup(m.mainGroup))
                 }
             }

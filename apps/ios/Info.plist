@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
+    <key>NSBonjourServices</key><array><string>_caral._tcp</string></array>
+    <key>NSLocalNetworkUsageDescription</key><string>Caral 用局域网同步在同一网络中的设备之间直接、加密地同步规则和设置。</string>
+</dict>
+</plist>
