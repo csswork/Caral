@@ -296,7 +296,7 @@ private struct Welcome: View {
     var body: some View {
         VStack(spacing: Space.xxl) {
             VStack(spacing: Space.l) {
-                Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
+                Image(uiImage: UIImage(named: "logo.png") ?? UIImage()).resizable().scaledToFit().frame(width: 84, height: 84)
                 Text(L("welcome.title")).font(.title2.bold()).foregroundStyle(Theme.text)
                 Text(L("welcome.subtitle")).font(.subheadline).foregroundStyle(Theme.text2)
             }

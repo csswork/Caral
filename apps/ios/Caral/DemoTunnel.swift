@@ -42,7 +42,8 @@ final class DemoTunnel {
     /// 同一个节点每次结果相近；少数节点固定超时（0）。
     func delay(of node: String) async throws -> UInt32 {
         try await Task.sleep(for: .milliseconds(Int.random(in: 150 ... 900)))
-        let h = node.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value }
+        // FNV-1a：名字只差一个数字时，延迟也能拉开差距
+        let h = node.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } >> 8
         return h % 17 == 0 ? 0 : 45 + h % 330 + UInt32.random(in: 0 ... 12)
     }
 }
