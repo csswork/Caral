@@ -1,6 +1,6 @@
 [package]
 name = "caral-ffi"
-version = "1.0.0"
+version = "1.1.0"
 edition.workspace = true
 license.workspace = true
 
@@ -12,6 +12,6 @@ crate-type = ["staticlib", "cdylib", "lib"]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 [dependencies]
-caral-core = { version = "1.0.0", path = "../caral-core" }
+caral-core = { version = "1.1.0", path = "../caral-core" }
 thiserror = "2.0.21"
 uniffi = { version = "=0.32.2", features = ["cli"] }

@@ -251,7 +251,7 @@ public sealed class EngineTests : IDisposable
         Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
         static ProxyNode N(string name, string region) => new(name, "Vless", null, region);
         var g = new ProxyGroup("G", "Selector", true, "a",
-            [N("x", "other"), N("y", "other"), N("z", "other"), N("a", "JP"), N("b", "HK"), N("c", "HK"), N("自动", "")]);
+            [N("x", "other"), N("y", "other"), N("z", "other"), N("a", "JP"), N("b", "HK"), N("c", "HK"), N("自动", "")], Purpose: false);
         Assert.Equal([("HK", 2), ("JP", 1), ("other", 3)], AppModel.RegionsOf(g));
         Assert.Equal("香港", AppModel.RegionName("HK"));
         Assert.Equal("其他", AppModel.RegionName("other"));

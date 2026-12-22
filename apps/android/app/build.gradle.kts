@@ -9,8 +9,8 @@ android {
         applicationId = "app.caral"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.1.0"
         // M0 只打 arm64（真机与 Apple 芯片上的模拟器）
         ndk { abiFilters += listOf("arm64-v8a") }
     }
