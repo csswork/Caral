@@ -242,7 +242,7 @@ private fun AppRow(a: RoutingAppInfo, selection: androidx.compose.runtime.Mutabl
         Spacer(Modifier.width(Space.m))
         Column(Modifier.weight(1f)) {
             Text(a.name, fontSize = FontSize.body, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (a.today > 0u) L("routing.today", a.today) + " · " + summary(a) else summary(a), fontSize = FontSize.caption, color = c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            StatusText(a.route, if (a.today > 0u) L("routing.today", a.today) + " · " + summary(a) else summary(a))
         }
         Spacer(Modifier.width(Space.m))
         if (selected == null) RouteButton(a.route, "") { pick(pickFor(a)) }
@@ -256,6 +256,20 @@ private fun pickFor(a: RoutingAppInfo): RoutePick {
         title to { m.setAppRoute(listOf(a.id), a.name, null, L("routing.changed", a.name, title)) }
     }
     return RoutePick(a.name, a.route, follow = reset) { m.setAppRoute(listOf(a.id), a.name, it) }
+}
+
+/** 选了国家时：现在自动用的是哪个节点，或这个国家的节点都连不上（第二项为 true）。 */
+private fun regionStatus(route: AppRoute): Pair<String, Boolean>? {
+    val x = (route as? AppRoute.Region)?.let { r -> AppModel.routing?.regions?.firstOrNull { it.code == r.code } } ?: return null
+    if (x.down) return L("route.region_down") to true
+    return x.current?.let { L("route.region_now", NodeFlag.displayName(it)) to false }
+}
+
+@Composable
+private fun StatusText(route: AppRoute, fallback: String) {
+    val c = Theme.colors
+    val s = regionStatus(route)
+    Text(s?.first ?: fallback, fontSize = FontSize.caption, color = if (s == null) c.text3 else if (s.second) c.red else c.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 private fun summary(a: RoutingAppInfo): String {
@@ -300,7 +314,7 @@ private fun Rest(r: RoutingInfo, open: Boolean, toggle: () -> Unit, pick: (Route
         Row(Modifier.padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(L("routing.other"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
-                Text(L("routing.other_hint"), fontSize = FontSize.caption, color = c.text3)
+                StatusText(r.other, L("routing.other_hint"))
             }
             Spacer(Modifier.width(Space.m))
             RouteButton(r.other, "") {
@@ -461,7 +475,7 @@ private fun DetailPage(id: String, back: () -> Unit, pick: (RoutePick) -> Unit) 
                     Spacer(Modifier.width(Space.l))
                     Column(Modifier.weight(1f)) {
                         Text(L("routing.route_title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
-                        Text(summary(a), fontSize = FontSize.caption, color = c.text3)
+                        StatusText(a.route, summary(a))
                     }
                     Spacer(Modifier.width(Space.m))
                     RouteButton(a.route, "") { pick(pickFor(a)) }

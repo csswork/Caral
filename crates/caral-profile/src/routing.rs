@@ -10,7 +10,7 @@ use serde_yaml_ng::{Mapping, Value};
 pub struct RoutingPlan {
     /// 主分组
     pub main: String,
-    /// 地区自动选择：（隐藏分组名, 节点）
+    /// 地区自动选择：（隐藏分组名, 节点）。选哪个节点由后台的自动选路决定，坏了能比内核自带的测速分组更快换掉
     pub regions: Vec<(String, Vec<String>)>,
     /// 应用的隐藏分组：（分组名, 默认成员）
     pub groups: Vec<(String, String)>,
@@ -21,7 +21,6 @@ pub struct RoutingPlan {
     pub rules: Vec<String>,
     /// 兜底规则改为指向这个分组
     pub fallback: Option<String>,
-    pub test_url: String,
 }
 
 fn list(items: impl IntoIterator<Item = String>) -> Value {
@@ -54,12 +53,8 @@ pub(crate) fn apply(out: &mut Mapping, plan: &RoutingPlan) {
     for (name, nodes) in &plan.regions {
         let mut g = Mapping::new();
         g.insert("name".into(), name.as_str().into());
-        g.insert("type".into(), "url-test".into());
+        g.insert("type".into(), "select".into());
         g.insert("hidden".into(), true.into());
-        g.insert("url".into(), plan.test_url.as_str().into());
-        g.insert("interval".into(), 300.into());
-        g.insert("tolerance".into(), 50.into());
-        g.insert("lazy".into(), true.into()); // 没有应用使用时不测速
         g.insert("proxies".into(), list(nodes.iter().cloned()));
         groups.push(Value::Mapping(g));
     }
@@ -107,7 +102,6 @@ mod tests {
             nodes: vec!["a".into(), "b".into()],
             rules: vec!["GEOSITE,GITHUB,A".into()],
             fallback: Some("O".into()),
-            test_url: "https://t".into(),
         };
         apply(&mut m, &plan);
         let members = |name: &str| -> Vec<String> {

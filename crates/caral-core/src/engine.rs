@@ -354,7 +354,7 @@ pub use auto::{GroupPolicy, SmartGroup, SmartStatus, SwitchEvent, SwitchReason, 
 
 #[path = "engine_routing.rs"]
 mod routing;
-pub use routing::{CatalogItem, Route, Routing, RoutingApp, RoutingView, SeenDomain, UnknownSource, parse_rule_lines};
+pub use routing::{CatalogItem, RegionChoice, Route, Routing, RoutingApp, RoutingView, SeenDomain, UnknownSource, parse_rule_lines};
 
 #[path = "engine_merge.rs"]
 mod merge;

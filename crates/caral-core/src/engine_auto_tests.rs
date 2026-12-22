@@ -358,3 +358,76 @@ fn recalls_fastest_node_of_each_network() {
     r.e.clear_network_memory();
     assert_eq!(r.e.smart_status().networks, 0);
 }
+
+impl Rig {
+    /// 所有流量走「香港自动」，返回时已经选好节点。
+    fn use_hk(&self) {
+        self.e.set_other_route(Some(super::super::Route::Region("HK".into()))).unwrap();
+        self.wait(10, "选出最快的节点", |r| r.hk().is_some());
+    }
+
+    /// 香港分组正在用的节点；外层 None = 还没选，内层 None = 全都不通。
+    fn hk_state(&self) -> Option<Option<String>> {
+        self.e.lock().auto.region_nodes().get("__caral_region_HK").cloned()
+    }
+
+    fn hk(&self) -> Option<String> {
+        self.hk_state().flatten()
+    }
+}
+
+/// 智能选路关着也一样：选了国家就用那里最快的节点，坏了换下一个最快的，只在这个国家里换。
+#[test]
+fn region_route_uses_fastest_node_and_replaces_dead_ones() {
+    let Some(r) = Rig::new(17841, SmartSettings::default(), failures_only()) else { return };
+    r.e.set_smart_settings(SmartSettings { enabled: false, ..r.e.smart_settings() }).unwrap();
+    for (i, d) in [250, 60, 140, 5].into_iter().enumerate() {
+        r.nodes[i].delay_ms.store(d, Ordering::SeqCst);
+    }
+    r.use_hk();
+    assert_eq!(r.hk().as_deref(), Some("香港 02"), "延迟最低的香港节点，不是更快的日本节点");
+    assert_eq!(r.now(), "香港 01", "主线路不受影响");
+    r.browse();
+    std::thread::sleep(ms(2000));
+    assert!(r.e.connections().iter().any(|c| c.chain.last().is_some_and(|n| n == "香港 02")), "流量确实走这个节点");
+
+    r.kill(1, true);
+    let port = r.port;
+    let waiting = std::thread::spawn(move || Rig::fetch(port, "waiting.test"));
+    let t = r.wait(8, "故障后切换", |r| r.hk().as_deref() == Some("香港 03"));
+    eprintln!("国家组故障切换用时 {t:?}");
+    assert!(waiting.join().unwrap(), "故障时正在等待的请求应当自动成功");
+
+    r.kill(2, true);
+    r.wait(12, "再换一个", |r| r.hk().as_deref() == Some("香港 01"));
+    // 更新规则等引起的热重载不影响已选的节点
+    r.e.set_custom_rules(vec![]).unwrap();
+    std::thread::sleep(ms(1000));
+    assert_eq!(r.hk().as_deref(), Some("香港 01"));
+    assert!(Rig::fetch(r.port, "after-reload.test"));
+
+    // 这个国家全都不通：标记出来，不跑到别的国家；有节点恢复后自动用上（包括之前坏过的）
+    r.kill(0, true);
+    r.wait(15, "全部不通", |r| r.hk_state() == Some(None));
+    r.kill(1, false);
+    r.wait(25, "恢复", |r| r.hk().as_deref() == Some("香港 02"));
+    r.wait(8, "恢复上网", |r| Rig::fetch(r.port, "back.test"));
+    assert!(r.reasons().is_empty(), "不记入主线路的切换记录");
+}
+
+/// 使用中出现明显更快的节点时换过去。
+#[test]
+fn region_route_moves_to_faster_node() {
+    let timing = Timing { round: ms(1000), recheck: ms(500), ..failures_only() };
+    let Some(r) = Rig::new(17842, SmartSettings::default(), timing) else { return };
+    for (i, d) in [60, 200, 200, 5].into_iter().enumerate() {
+        r.nodes[i].delay_ms.store(d, Ordering::SeqCst);
+    }
+    r.use_hk();
+    assert_eq!(r.hk().as_deref(), Some("香港 01"));
+    r.browse();
+    r.nodes[0].delay_ms.store(400, Ordering::SeqCst);
+    r.nodes[2].delay_ms.store(50, Ordering::SeqCst);
+    let t = r.wait(40, "换到更快的节点", |r| r.hk().as_deref() == Some("香港 03"));
+    eprintln!("国家组择优用时 {t:?}");
+}

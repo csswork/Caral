@@ -144,7 +144,7 @@ public sealed partial class RoutingPage : CaralPage
 
         var body = Columns(new Thickness(0), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto);
         body.Children.Add(Avatar(a.Name, 32));
-        Put(body, 1, Lines(a.Name, AppModel.RoutingSummary(a)));
+        Put(body, 1, RouteLines(a.Name, a.Route, AppModel.RoutingSummary(a)));
         Put(body, 2, Footnote(a.Today > 0 ? L.T("routing.today", a.Today) : a.LastSeen is { } t ? Fmt.Relative(t) : ""));
         var open = new Button
         {
@@ -250,7 +250,7 @@ public sealed partial class RoutingPage : CaralPage
         var other = Columns(new Thickness(16, 8, 12, 8), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto);
         other.MinHeight = 56;
         other.Children.Add(new IconTile { Icon = "globe", VerticalAlignment = VerticalAlignment.Center });
-        Put(other, 1, Lines(L.T("routing.other"), L.T("routing.other_hint")));
+        Put(other, 1, RouteLines(L.T("routing.other"), r.Other, L.T("routing.other_hint")));
         (string, Action)? reset = r.OtherChanged ? (L.T("route.restore_sub"), () => _ = Model.SetOtherRoute(null)) : null;
         Put(other, 2, RouteButton(r.Other, "", false, reset, route => _ = Model.SetOtherRoute(route)));
         RestRows.Children.Add(other);
@@ -383,7 +383,7 @@ public sealed partial class RoutingPage : CaralPage
         box.Children.Clear();
         var card = new StackPanel();
         var route = Columns(new Thickness(16, 10, 12, 10), new GridLength(1, GridUnitType.Star), GridLength.Auto);
-        route.Children.Add(Lines(L.T("routing.route_title"), AppModel.RoutingSummary(a)));
+        route.Children.Add(RouteLines(L.T("routing.route_title"), a.Route, AppModel.RoutingSummary(a)));
         Put(route, 1, RouteButton(a.Route, "", true, ResetOf(a), x => _ = Model.SetAppRoute([a.Id], a.Name, x)));
         card.Children.Add(route);
         if (a.Program is { } program)
@@ -518,6 +518,15 @@ public sealed partial class RoutingPage : CaralPage
     {
         Grid.SetColumn(e, column);
         g.Children.Add(e);
+    }
+
+    /// <summary>第二行优先显示国家自动选择的结果。</summary>
+    private StackPanel RouteLines(string title, AppRoute route, string hint)
+    {
+        var s = Model.RegionStatus(route);
+        var lines = Lines(title, s?.Text ?? hint);
+        if (s is { } x) ((TextBlock)lines.Children[1]).Foreground = Ui.Brush(x.Down ? "CaralRed" : "CaralAccentText");
+        return lines;
     }
 
     private static StackPanel Lines(string title, string hint) => new()

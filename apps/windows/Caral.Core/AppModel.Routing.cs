@@ -36,7 +36,7 @@ public sealed partial class AppModel
         static string Domains(IEnumerable<SeenDomainInfo> l) => string.Join(';', l.Select(d => d.ToString()));
         var signature = string.Join('\n', r.Apps.Concat(r.Discovered).Select(a => a.ToString()))
             + string.Join('\n', r.Unknown.Select(u => u.Program + Domains(u.Domains))) + Domains(r.Domains)
-            + $"{r.UnknownToday}|{r.Other}|{r.OtherChanged}|{r.MainGroup}|{r.Regions.Length}|{r.Nodes.Length}";
+            + $"{r.UnknownToday}|{r.Other}|{r.OtherChanged}|{r.MainGroup}|{string.Join(';', r.Regions.Select(x => x.ToString()))}|{r.Nodes.Length}";
         if (signature == _routingSignature) return;
         _routingSignature = signature;
         Routing = r;
@@ -143,6 +143,14 @@ public sealed partial class AppModel
         AppRoute.Group x => x.Name.Length > 0 ? x.Name : "—",
         _ => L.T("route.main"),
     };
+
+    /// <summary>选了国家时：现在自动用的是哪个节点，或这个国家的节点都连不上；其他去向为 null。</summary>
+    public (string Text, bool Down)? RegionStatus(AppRoute route)
+    {
+        if (route is not AppRoute.Region r || Routing?.Regions.FirstOrDefault(x => x.Code == r.Code) is not { } x) return null;
+        if (x.Down) return (L.T("route.region_down"), true);
+        return x.Current is { } node ? (L.T("route.region_now", NodeFlag.DisplayName(node)), false) : null;
+    }
 
     /// <summary>应用名下面的说明：来源、是否改过、例外个数。</summary>
     public static string RoutingSummary(RoutingAppInfo a)

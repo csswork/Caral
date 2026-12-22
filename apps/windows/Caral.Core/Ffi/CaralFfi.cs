@@ -8464,9 +8464,23 @@ class FfiConverterTypeRouteNode: FfiConverterRustBuffer<RouteNode> {
 
 
 
+/// <param name="Current">
+/// 自动选中、正在用的节点；没有应用使用这个地区、或还没测完时为 nil
+/// </param>
+/// <param name="Down">
+/// 这个地区的节点全都连不上
+/// </param>
 public record RouteRegion (
     string Code, 
-    uint Nodes
+    uint Nodes, 
+    /// <summary>
+    /// 自动选中、正在用的节点；没有应用使用这个地区、或还没测完时为 nil
+    /// </summary>
+    string? Current, 
+    /// <summary>
+    /// 这个地区的节点全都连不上
+    /// </summary>
+    bool Down
 ) {
 }
 
@@ -8476,19 +8490,25 @@ class FfiConverterTypeRouteRegion: FfiConverterRustBuffer<RouteRegion> {
     public override RouteRegion Read(BigEndianStream stream) {
         return new RouteRegion(
             Code: FfiConverterString.INSTANCE.Read(stream),
-            Nodes: FfiConverterUInt32.INSTANCE.Read(stream)
+            Nodes: FfiConverterUInt32.INSTANCE.Read(stream),
+            Current: FfiConverterOptionalString.INSTANCE.Read(stream),
+            Down: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
     public override int AllocationSize(RouteRegion value) {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.Code)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Nodes);
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Nodes)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.Current)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Down);
     }
 
     public override void Write(RouteRegion value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.Code, stream);
             FfiConverterUInt32.INSTANCE.Write(value.Nodes, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.Current, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Down, stream);
     }
 }
 

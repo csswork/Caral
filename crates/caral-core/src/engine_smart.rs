@@ -359,7 +359,8 @@ fn peak_speed(samples: &[(Duration, u64)]) -> Option<u64> {
 impl Engine {
     /// 测速通道；总开关关闭、测速地址无效或订阅没有分组时为 None。
     pub(super) fn speed_route(s: &Settings, profile: &Profile) -> Option<SpeedRoute> {
-        if !s.smart.enabled {
+        // 分流里的地区自动选择也要用它对比下载速度
+        if !s.smart.enabled && !super::routing::uses_region(s) {
             return None;
         }
         Some(SpeedRoute {
@@ -384,9 +385,6 @@ impl Engine {
 
     /// 内核会记住隐藏分组上次的选择（如测速中途退出），连接与重载后指回主分组。
     pub(super) fn reset_speed_group(g: &Inner, ctl: &Controller) {
-        if !g.settings.smart.enabled {
-            return;
-        }
         if let Some(r) = Self::active_profile(g).ok().and_then(|p| Self::speed_route(&g.settings, &p)) {
             let _ = ctl.select(&r.group, &r.main);
         }

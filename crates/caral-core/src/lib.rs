@@ -30,7 +30,7 @@ mod winpipe;
 
 pub use caral_profile::custom::{CustomKind, CustomRule, RuleIssue, Target};
 pub use connections::{Conn, ConnState};
-pub use engine::{BypassInfo, HostsState, check_bypass, FakeIp, check_fake_ip_domain, CatalogItem, Route, RoutingApp, RoutingView, SeenDomain, UnknownSource, parse_rule_lines, IpInfo, LanDevice, LanInfo, lan_addresses, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, GroupPolicy, SmartGroup, SmartSettings, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment, SpeedNode, SpeedProgress, SpeedReport, SpeedStage, Status, Take, Traffic};
+pub use engine::{BypassInfo, HostsState, check_bypass, FakeIp, check_fake_ip_domain, CatalogItem, RegionChoice, Route, RoutingApp, RoutingView, SeenDomain, UnknownSource, parse_rule_lines, IpInfo, LanDevice, LanInfo, lan_addresses, AiConfig, CustomRules, Probe, Engine, Group, Node, ProxyMode, Rule, RuleProvider, Settings, GroupPolicy, SmartGroup, SmartSettings, SmartStatus, SwitchEvent, SwitchReason, TimelineSegment, SpeedNode, SpeedProgress, SpeedReport, SpeedStage, Status, Take, Traffic};
 pub use error::{CoreError, Result};
 pub use platform::PlatformFeatures;
 pub use secrets::SecretBackend;

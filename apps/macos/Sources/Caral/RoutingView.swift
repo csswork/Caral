@@ -165,7 +165,8 @@ struct RoutingView: View {
                     IconTile(icon: .globe)
                     VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(L("routing.other")).font(.system(size: FontSize.body, weight: .medium))
-                        Text(L("routing.other_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                        let s = regionStatus(r.other, r)
+                        Text(s?.text ?? L("routing.other_hint")).font(.system(size: FontSize.footnote)).foregroundStyle(s.map { $0.down ? Theme.red : Theme.accentText } ?? Theme.text3)
                     }
                     Spacer()
                     RouteMenu(
@@ -346,6 +347,14 @@ struct AppAvatar: View {
     }
 }
 
+/// 选了国家时：现在自动用的是哪个节点，或这个国家的节点都连不上。
+@MainActor
+func regionStatus(_ route: AppRoute, _ r: RoutingInfo?) -> (text: String, down: Bool)? {
+    guard case let .region(code) = route, let x = r?.regions.first(where: { $0.code == code }) else { return nil }
+    if x.down { return (L("route.region_down"), true) }
+    return x.current.map { (L("route.region_now", NodeFlag.displayName($0)), false) }
+}
+
 @MainActor
 func appSummary(_ a: RoutingAppInfo) -> String {
     var parts: [String] = []
@@ -378,7 +387,11 @@ private struct AppRow: View {
                     AppAvatar(name: app.name)
                     VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(app.name).font(.system(size: FontSize.body, weight: .semibold)).lineLimit(1)
-                        Text(appSummary(app)).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
+                        if let s = regionStatus(app.route, model.routing) {
+                            Text(s.text).font(.system(size: FontSize.footnote)).foregroundStyle(s.down ? Theme.red : Theme.accentText).lineLimit(1)
+                        } else {
+                            Text(appSummary(app)).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: Space.m)
                     Text(app.today > 0 ? L("routing.today", app.today) : app.lastSeen.map(Fmt.relative) ?? "")
@@ -508,6 +521,7 @@ private struct AppDetailSheet: View {
                 HStack {
                     VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(L("routing.route_title")).font(.system(size: FontSize.body, weight: .medium))
+                        if let s = regionStatus(a.route, model.routing) { Text(s.text).font(.system(size: FontSize.footnote)).foregroundStyle(s.down ? Theme.red : Theme.accentText) }
                         if a.today > 0 { Text(L("routing.today", a.today)).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3) }
                     }
                     Spacer()

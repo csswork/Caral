@@ -84,6 +84,10 @@ pub struct UnknownSourceInfo {
 pub struct RouteRegion {
     pub code: String,
     pub nodes: u32,
+    /// 自动选中、正在用的节点；没有应用使用这个地区、或还没测完时为 nil
+    pub current: Option<String>,
+    /// 这个地区的节点全都连不上
+    pub down: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -174,7 +178,7 @@ impl CaralEngine {
             other: route_out(v.other),
             other_changed: v.other_changed,
             main_group: v.main_group,
-            regions: v.regions.into_iter().map(|(code, nodes)| RouteRegion { code, nodes }).collect(),
+            regions: v.regions.into_iter().map(|r| RouteRegion { code: r.code, nodes: r.nodes, current: r.current, down: r.down }).collect(),
             nodes: v.nodes.into_iter().map(|(name, region)| RouteNode { name, region }).collect(),
         })
     }

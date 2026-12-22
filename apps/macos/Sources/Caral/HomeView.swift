@@ -35,6 +35,7 @@ struct HomeView: View {
         }
         .onAppear {
             model.refreshLanAddresses()
+            model.refreshFakeIp()
             if model.rules.isEmpty, !model.profiles.isEmpty { model.refreshRules() }
         }
         .onChange(of: model.connected) { if !model.profiles.isEmpty { model.refreshRules() } }
@@ -124,6 +125,19 @@ private struct ControlCard: View {
                     compact: true
                 ) { model.setTakeOver($0) }
                 .help(takeHint)
+            }
+            // 只在虚拟网卡模式下起作用，其他接管方式不显示；排除域名在设置页
+            if model.takeOver == .tun, let f = model.fakeIp {
+                GridRow {
+                    Text(L("fakeip.title")).font(Theme.label).tracking(ui(0.6)).foregroundStyle(Theme.text3)
+                    HStack(spacing: Space.m) {
+                        Toggle(L("fakeip.title"), isOn: Binding(get: { f.enabled }, set: { model.saveFakeIp(enabled: $0, exclude: f.exclude) }))
+                            .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Theme.accent).pointer()
+                            .disabled(model.savingFakeIp)
+                        Text(L(f.enabled ? "fakeip.home_on" : "fakeip.home_off")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text2)
+                    }
+                    .help(L("fakeip.hint"))
+                }
             }
         }
         .fixedSize()

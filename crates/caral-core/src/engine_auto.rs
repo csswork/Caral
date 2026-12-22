@@ -18,6 +18,7 @@ use caral_profile::custom;
 use caral_profile::sanitize::MULTI_SLOTS;
 
 use super::smart::{self, SpeedSource};
+use super::routing::is_region_group;
 use super::{Engine, Inner, MultiRoute, ProxyMode, SpeedRoute, is_internal_group};
 use crate::autoselect::{Budget, Failures, SlowWatch, Streaks, Verdict, judge, much_faster, speed_allows};
 use crate::connections::{ConnStore, LiveUse};
@@ -37,6 +38,8 @@ const COOLDOWN: Duration = Duration::from_secs(600);
 const DRAIN: Duration = Duration::from_secs(300);
 /// 判断故障时单个节点的测试上限。内核一次拨号总共等 5 秒，要在这之前切换才能救回正在等待的请求
 const CONFIRM_TIMEOUT_MS: u32 = 2500;
+/// 一个地区的节点全都不通时，多久再全部测一遍
+const RETRY_ALL: Duration = Duration::from_secs(10);
 
 /// 一个分组的自动选路方式（按订阅分别保存）。默认自动，范围为用户所选节点的地区。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +155,10 @@ struct Cfg {
     on: bool,
     /// 可以执行切换；用户改动设置的过程中暂时为 false
     active: bool,
+    /// 智能选路的总开关；关着时只管 `regions`
+    smart: bool,
+    /// 「分流」里正在使用的地区分组：始终自动挑最快的节点，坏了就换
+    regions: HashSet<String>,
     auto_best: bool,
     failover: bool,
     remember: bool,
@@ -184,6 +191,8 @@ pub(super) struct Shared {
     path: PathBuf,
     /// 多节点并行正在使用的节点
     parallel: Mutex<Vec<String>>,
+    /// 地区分组 → 正在用的节点；None = 这个地区的节点全都连不上
+    region_nodes: Mutex<HashMap<String, Option<String>>>,
     memory: Mutex<NetMemory>,
     /// 节点出口 IP 实际所在的地区
     pub(super) regions: Mutex<NodeRegions>,
@@ -215,6 +224,7 @@ impl Shared {
             log: Mutex::new(log),
             path,
             parallel: Mutex::default(),
+            region_nodes: Mutex::default(),
             memory: Mutex::new(NetMemory::load(root)),
             regions: Mutex::new(NodeRegions::load(root, smart::unix_now())),
             geo_busy: AtomicBool::new(false),
@@ -232,6 +242,18 @@ impl Shared {
     /// 这个订阅里各节点所属的地区（查过出口 IP 的用实测结果）。
     pub(super) fn regions(&self, profile: &str) -> Regions {
         lock(&self.regions).regions(profile)
+    }
+
+    /// 各地区分组正在用的节点。
+    pub(super) fn region_nodes(&self) -> HashMap<String, Option<String>> {
+        lock(&self.region_nodes).clone()
+    }
+
+    fn set_region_node(&self, group: &str, node: Option<&str>) {
+        let node = node.map(str::to_owned);
+        if lock(&self.region_nodes).insert(group.to_owned(), node.clone()) != Some(node) {
+            self.touch();
+        }
     }
 
     /// 状态有变化，界面会重新读取分组与自动选路状态。
@@ -270,6 +292,7 @@ impl Shared {
         self.invalidate();
         self.close_timeline();
         lock(&self.parallel).clear();
+        lock(&self.region_nodes).clear();
     }
 
     fn close_timeline(&self) {
@@ -300,6 +323,12 @@ impl Shared {
         }
         drop(overlay);
         drop(now);
+        if is_region_group(&s.group) {
+            // 不记入智能选路的切换记录：那里只展示主线路
+            crate::applog::log(format!("分流：{} 换到更合适的节点（{:?}）", s.group.trim_start_matches("__caral_region_"), s.reason));
+            self.set_region_node(&s.group, Some(&s.to));
+            return true;
+        }
         crate::applog::log(format!("自动选路：切换节点（{:?}）", s.reason));
         if cfg.remember && !s.temporary {
             lock(&self.memory).remember(&cfg.profile, &s.group, &s.to, smart::unix_now());
@@ -353,11 +382,14 @@ impl Engine {
         let Some((id, p)) = profile else { return };
         // 非「智能分流」模式下分组不起作用，测速通道也不可用
         c.multi = Self::multi_route(s, &p);
-        c.on = running && s.smart.enabled && s.mode == ProxyMode::Rule && (s.smart.auto_best || s.smart.failover || c.multi.is_some());
+        c.regions = Self::routed_regions(g, &p);
+        c.smart = s.smart.enabled && (s.smart.auto_best || s.smart.failover || c.multi.is_some());
+        c.on = running && s.mode == ProxyMode::Rule && (c.smart || !c.regions.is_empty());
         c.active = c.on;
-        c.auto_best = s.smart.auto_best;
-        c.failover = s.smart.failover;
-        c.remember = s.smart.auto_best && s.smart.remember;
+        c.auto_best = s.smart.enabled && s.smart.auto_best;
+        c.failover = s.smart.enabled && s.smart.failover;
+        c.remember = c.auto_best && s.smart.remember;
+        lock(&g.auto.region_nodes).retain(|n, _| c.regions.contains(n));
         c.main = custom::main_group(&p).unwrap_or_default();
         c.port = s.mixed_port;
         c.test_url = s.test_url.clone();
@@ -381,7 +413,7 @@ impl Engine {
         Self::reset_speed_group(g, ctl);
         Self::reset_geo_group(g, ctl);
         let id = g.store.current_id().unwrap_or_default();
-        lock(&g.auto.overlay).retain(|group, o| g.settings.smart.enabled && o.profile == id && ctl.select(group, &o.node).is_ok());
+        lock(&g.auto.overlay).retain(|group, o| (g.settings.smart.enabled || is_region_group(group)) && o.profile == id && ctl.select(group, &o.node).is_ok());
         Self::sync_auto(g, true);
     }
 
@@ -393,7 +425,7 @@ impl Engine {
         let mut restored = Vec::new();
         lock(&g.auto.overlay).retain(|group, o| {
             let pinned = policies.and_then(|p| p.get(group)).is_some_and(|p| p.pinned);
-            let keep = s.smart.enabled && ((s.smart.auto_best && !pinned) || (s.smart.failover && o.temporary));
+            let keep = is_region_group(group) || s.smart.enabled && ((s.smart.auto_best && !pinned) || (s.smart.failover && o.temporary));
             if !keep {
                 let base = s.selections.get(group).unwrap_or(&o.base).clone();
                 if ctl.is_some_and(|c| c.select(group, &base).is_ok()) {
@@ -560,7 +592,8 @@ struct Topo {
 }
 
 impl Topo {
-    fn read(all: &Value) -> Self {
+    /// `regions`：由我们挑选节点的地区分组，虽然也是隐藏的。
+    fn read(all: &Value, regions: &HashSet<String>) -> Self {
         let mut t = Self::default();
         for (name, v) in all.as_object().into_iter().flatten().filter(|(n, v)| v["all"].is_array() && *n != "GLOBAL") {
             let mut at = name.as_str();
@@ -577,7 +610,7 @@ impl Topo {
                 at = next;
             }
             // 隐藏分组只用来找到它跟随的分组（失败日志里写的是它的名字），自己不参与自动选路
-            if is_internal_group(t.leaf.get(name).map_or("", String::as_str)) {
+            if t.leaf.get(name).is_some_and(|l| is_internal_group(l) && !regions.contains(l)) {
                 t.leaf.remove(name);
             } else if t.leaf.get(name) == Some(name) {
                 t.now.insert(name.clone(), v["now"].as_str().unwrap_or_default().to_owned());
@@ -761,7 +794,7 @@ impl Worker {
     /// 重新读取分组关系与当前节点。
     fn refresh(&mut self, cfg: &Cfg, now: Instant, t: &Timing) {
         let Ok(all) = self.ctl.proxies() else { return };
-        self.topo = Topo::read(&all["proxies"]);
+        self.topo = Topo::read(&all["proxies"], &cfg.regions);
         self.topo_at = Some(now);
         self.epoch = cfg.epoch;
         self.groups.retain(|g, _| self.topo.now.contains_key(g));
@@ -773,7 +806,8 @@ impl Worker {
                 self.groups.insert(g.clone(), s);
             }
         }
-        if !self.started
+        if cfg.smart
+            && !self.started
             && let Some(leaf) = self.topo.leaf.get(&cfg.main)
         {
             self.started = true;
@@ -804,7 +838,7 @@ impl Worker {
             let m = lock(&self.auto.memory);
             let at = smart::unix_now();
             let wanted: Vec<(String, String)> =
-                self.topo.now.keys().filter_map(|g| Some((g.clone(), m.recall(&cfg.profile, g, at)?.to_owned()))).collect();
+                self.topo.now.keys().filter(|g| !cfg.regions.contains(*g)).filter_map(|g| Some((g.clone(), m.recall(&cfg.profile, g, at)?.to_owned()))).collect();
             (m.current().to_owned(), wanted)
         };
         // 刚启动时界面层可能还没告知是哪个网络
@@ -843,8 +877,10 @@ impl Worker {
 
     fn step(&mut self, cfg: &Cfg, name: &str, live: &[LiveUse], t: &Timing) {
         let now = Instant::now();
-        let policy = cfg.policies.get(name).cloned().unwrap_or_default();
-        let auto = cfg.auto_best && !policy.pinned;
+        // 地区分组：成员就是这个地区的节点，全部可选
+        let region = cfg.regions.contains(name);
+        let policy = if region { GroupPolicy { pinned: false, region: "*".into() } } else { cfg.policies.get(name).cloned().unwrap_or_default() };
+        let auto = region || (cfg.auto_best && !policy.pinned);
         let node = self.groups[name].node.clone();
         let overlay = lock(&self.auto.overlay).get(name).cloned();
         let base = overlay.as_ref().map_or_else(|| cfg.selections.get(name).unwrap_or(&node).clone(), |o| o.base.clone());
@@ -854,6 +890,11 @@ impl Worker {
         let mine: Vec<&LiveUse> = live.iter().filter(|c| on_node(c, &node)).collect();
         let g = self.groups.get_mut(name).expect("状态已建立");
         if mine.iter().any(|c| c.idle < Duration::from_secs(5)) {
+            if region && !g.used_within(now, Duration::from_secs(90)) {
+                // 闲置了一阵又开始用：节点可能已经变了，马上检查，不等下一次定时
+                g.next_health = now;
+                g.next_round = g.next_round.min(now + Duration::from_secs(5));
+            }
             g.used = Some(now);
         }
         if let Some(d) = &g.drain {
@@ -868,7 +909,14 @@ impl Worker {
             }
         }
 
-        if !cfg.auto_best && !cfg.failover {
+        if !cfg.auto_best && !cfg.failover && !region {
+            return;
+        }
+        // 刚选中、刚连接或换了网络：不等有流量，先把最快的挑出来
+        if region && !self.groups[name].screened {
+            if now >= self.groups[name].next_confirm {
+                self.pick_fastest(cfg, name, &node, &scope, t);
+            }
             return;
         }
         // 用户指定了国家，而现在的节点不在其中：立即换过去
@@ -889,7 +937,7 @@ impl Worker {
             return;
         }
 
-        if cfg.failover {
+        if cfg.failover || region {
             let g = self.groups.get_mut(name).unwrap();
             // 发出请求后一直没有回应。涉及多个网站才算，只有一个时是对方的问题
             let silent: HashSet<&str> =
@@ -1035,7 +1083,7 @@ impl Worker {
         let next = AtomicUsize::new(0);
         let out = Mutex::new(Vec::with_capacity(nodes.len()));
         std::thread::scope(|s| {
-            for _ in 0..nodes.len().min(8) {
+            for _ in 0..nodes.len().min(16) {
                 s.spawn(|| {
                     while let Some(n) = nodes.get(next.fetch_add(1, Ordering::Relaxed)) {
                         if self.stop.load(Ordering::Relaxed) {
@@ -1057,11 +1105,42 @@ impl Worker {
         }
     }
 
+    /// 地区分组：测全部节点，用延迟最低的。全都不通时过一会儿再试。
+    fn pick_fastest(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String], t: &Timing) {
+        let results = self.delay(cfg, scope, 3000);
+        self.known.extend(results.iter().cloned());
+        let now = Instant::now();
+        let current = results.iter().find(|(n, _)| n == node).and_then(|(_, d)| *d);
+        let fastest = results.into_iter().filter_map(|(n, d)| Some((n, d?))).min_by_key(|(n, d)| (self.cooling(n), *d)); // 刚出过故障的排在后面，没有别的才用
+        let Some((to, delay)) = fastest else {
+            let g = self.groups.get_mut(name).unwrap();
+            // 没有应用在用时少测几次，省电省流量
+            g.next_confirm = now + if g.used_within(now, Duration::from_secs(90)) { RETRY_ALL } else { RETRY_ALL * 6 };
+            self.auto.set_region_node(name, None);
+            return;
+        };
+        // 相差无几时不换，已有的连接不用动
+        if to != node && current.is_none_or(|c| delay + 20 <= c) && !self.switch(cfg, name, node, &to, SwitchReason::Faster, false) {
+            return; // 配置刚变，按新配置再来
+        }
+        let g = self.groups.get_mut(name).unwrap();
+        (g.screened, g.since, g.next_round) = (true, None, now + t.recheck);
+        let node = g.node.clone();
+        self.auto.set_region_node(name, Some(&node));
+    }
+
     /// 怀疑节点故障：同时测当前节点与几个备用节点，据此决定。返回是否切换了。
     fn confirm(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String], temporary: bool) -> bool {
+        let region = cfg.regions.contains(name);
         let mut nodes = vec![node.to_owned()];
-        nodes.extend(self.backups(scope, node).into_iter().take(3));
-        let results = self.delay(cfg, &nodes, CONFIRM_TIMEOUT_MS);
+        let mut rest = self.backups(scope, node);
+        nodes.extend(rest.drain(..rest.len().min(3)));
+        let mut results = self.delay(cfg, &nodes, CONFIRM_TIMEOUT_MS);
+        // 地区里还有别的节点就继续找，直到找到能用的
+        if region && results.iter().all(|(_, d)| d.is_none()) {
+            rest = scope.iter().filter(|n| !nodes.contains(n)).cloned().collect(); // 含刚出过故障、可能已经恢复的
+            results.extend(self.delay(cfg, &rest, CONFIRM_TIMEOUT_MS));
+        }
         self.known.extend(results.iter().cloned());
         let current = results.iter().find(|(n, _)| n == node).and_then(|(_, d)| *d);
         let backups: Vec<_> = results.into_iter().filter(|(n, _)| n != node).collect();
@@ -1092,6 +1171,13 @@ impl Worker {
             Verdict::Switch(to) => {
                 self.cooldown.insert(node.to_owned(), now + COOLDOWN);
                 self.switch(cfg, name, node, &to, SwitchReason::Failed, temporary)
+            }
+            Verdict::Offline if region => {
+                // 整个地区都不通，或本机断网：隔一会儿把全部节点再测一遍
+                let g = self.groups.get_mut(name).unwrap();
+                (g.screened, g.next_confirm) = (false, now + RETRY_ALL);
+                self.auto.set_region_node(name, None);
+                false
             }
             Verdict::Fine | Verdict::Offline => false,
         }
@@ -1158,12 +1244,13 @@ impl Worker {
         let pick = current.and_then(|c| g.streaks.round(c, &others));
         g.next_round = now + if g.streaks.pending() { t.recheck } else { t.round };
         // 没有更快的：现在这个就是这个网络里最快的
-        if current.is_some() && !g.streaks.pending() && cfg.remember {
+        if current.is_some() && !g.streaks.pending() && cfg.remember && !cfg.regions.contains(name) {
             lock(&self.auto.memory).remember(&cfg.profile, name, node, smart::unix_now());
         }
         if let Some(to) = pick
             && g.switches.available(now)
-            && let Some((current, other)) = self.sample(cfg, [node, &to], |_| false)
+            // 地区分组没法对比下载速度时（次数用完等），按延迟换
+            && let Some((current, other)) = self.sample(cfg, [node, &to], |_| false).or(cfg.regions.contains(name).then_some((0, 1)))
         {
             // 延迟低不代表下载快：确认不会更慢再换
             if other == 0 || other < current * 9 / 10 {

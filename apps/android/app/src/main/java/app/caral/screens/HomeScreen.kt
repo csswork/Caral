@@ -1,5 +1,8 @@
 package app.caral.screens
 
+import app.caral.ui.RowDivider
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -70,6 +73,7 @@ import uniffi.caral_ffi.ProxyMode
 fun HomeScreen(onConnect: () -> Unit) {
     val m = AppModel
     val on = m.connected
+    LaunchedEffect(Unit) { m.refreshFakeIp() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding)) {
         PageHeader(
             title = when {
@@ -153,6 +157,21 @@ private fun ConnectCard(onConnect: () -> Unit) {
             when (m.mode) { ProxyMode.RULE -> L("mode.rule_hint"); ProxyMode.GLOBAL -> L("mode.global_hint"); ProxyMode.DIRECT -> L("mode.direct_hint") },
             fontSize = FontSize.caption, color = c.text3, modifier = Modifier.padding(top = Space.s),
         )
+        // FakeIP 开关；排除域名在设置页
+        m.fakeIp?.let { f ->
+            Spacer(Modifier.height(Space.l))
+            RowDivider()
+            Row(Modifier.padding(top = Space.m), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L("fakeip.title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
+                    Text(L(if (f.enabled) "fakeip.home_on" else "fakeip.home_off"), fontSize = FontSize.caption, color = c.text3)
+                }
+                Switch(
+                    checked = f.enabled, onCheckedChange = { m.saveFakeIp(it, f.exclude) }, enabled = !m.savingFakeIp,
+                    colors = SwitchDefaults.colors(checkedTrackColor = c.primary, checkedThumbColor = c.onPrimary, uncheckedTrackColor = c.inset, uncheckedThumbColor = c.text3, uncheckedBorderColor = c.strokeStrong),
+                )
+            }
+        }
     }
 }
 

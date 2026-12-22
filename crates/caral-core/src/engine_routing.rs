@@ -127,10 +127,21 @@ pub struct RoutingView {
     pub other: Route,
     pub other_changed: bool,
     pub main_group: String,
-    /// 可选的地区（代码, 节点数）
-    pub regions: Vec<(String, u32)>,
+    /// 可选的地区
+    pub regions: Vec<RegionChoice>,
     /// 可选的节点（名称, 地区代码）
     pub nodes: Vec<(String, String)>,
+}
+
+/// 一个可选的地区，以及自动选中的节点。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegionChoice {
+    pub code: String,
+    pub nodes: u32,
+    /// 正在用的节点；没有应用使用这个地区、或还没测完时为 None
+    pub current: Option<String>,
+    /// 这个地区的节点全都连不上
+    pub down: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -318,6 +329,21 @@ fn normalize_entry(raw: &str) -> Result<String> {
     custom::normalize(CustomKind::IpCidr, raw).or_else(|_| custom::normalize(CustomKind::DomainSuffix, raw)).map_err(CoreError::InvalidRule)
 }
 
+fn region_codes(r: &Routing) -> impl Iterator<Item = &str> {
+    let routes = r.apps.iter().map(|e| &e.route).chain(r.domains.iter().map(|d| &d.route)).chain(&r.other);
+    routes.filter_map(|r| if let Route::Region(c) = r { Some(c.as_str()) } else { None })
+}
+
+/// 是否有应用选了「某个地区自动」。
+pub(super) fn uses_region(s: &Settings) -> bool {
+    region_codes(&s.routing).next().is_some()
+}
+
+/// 是不是地区自动选择用的隐藏分组。
+pub(super) fn is_region_group(name: &str) -> bool {
+    name.starts_with(REGION_GROUP)
+}
+
 /// 把设置变成要写进配置的内容。
 fn plan(s: &Settings, l: &Layout, regions: &Regions, geo: Option<&GeoIndex>) -> Option<RoutingPlan> {
     let r = &s.routing;
@@ -329,7 +355,6 @@ fn plan(s: &Settings, l: &Layout, regions: &Regions, geo: Option<&GeoIndex>) -> 
         main: l.main.clone(),
         regions: regions.iter().map(|(c, n)| (format!("{REGION_GROUP}{c}"), n.clone())).collect(),
         nodes: l.nodes.clone(),
-        test_url: s.test_url.clone(),
         ..Default::default()
     };
     for d in &r.domains {
@@ -426,6 +451,16 @@ impl Engine {
         }
     }
 
+    /// 有应用正在使用的地区分组，由后台自动挑选节点。
+    pub(super) fn routed_regions(g: &Inner, p: &Profile) -> HashSet<String> {
+        if !uses_region(&g.settings) {
+            return HashSet::new();
+        }
+        let Some(l) = Layout::read(p) else { return HashSet::new() };
+        let regions = l.regions(&g.auto.regions(g.store.current_id().unwrap_or_default()));
+        region_codes(&g.settings.routing).filter(|c| regions.contains_key(*c)).map(|c| format!("{REGION_GROUP}{c}")).collect()
+    }
+
     /// 由用户设置去向的订阅分组 → 选中的成员。自动选路不改动它们。
     pub(super) fn routed_groups(g: &Inner, p: &Profile) -> Vec<(String, String)> {
         if g.settings.routing == Routing::default() {
@@ -444,6 +479,7 @@ impl Engine {
         let by_region = l.regions(&regions);
         let r = g.settings.routing.clone();
         let selections = g.settings.selections.clone();
+        let picked = g.auto.region_nodes();
         drop(g);
         let (seen, usage) = {
             let c = self.conns.lock().unwrap_or_else(|e| e.into_inner());
@@ -585,7 +621,13 @@ impl Engine {
             domains,
             other,
             other_changed: r.other.is_some(),
-            regions: by_region.iter().map(|(c, n)| (c.clone(), n.len() as u32)).collect(),
+            regions: by_region
+                .iter()
+                .map(|(c, n)| {
+                    let state = picked.get(&format!("{REGION_GROUP}{c}"));
+                    RegionChoice { code: c.clone(), nodes: n.len() as u32, current: state.cloned().flatten(), down: state == Some(&None) }
+                })
+                .collect(),
             nodes: l.nodes.iter().map(|n| (n.clone(), regions.code(n))).collect(),
             main_group: l.main,
             discovered: discovered.into_iter().map(|(_, a)| a).collect(),
@@ -926,9 +968,10 @@ rules: ['DOMAIN,hk.com,香港线路', 'DOMAIN,nflx.com,🎥 Netflix', 'DOMAIN,a.
     }
 
     fn see(e: &Engine, host: &str, process: &str, times: usize) {
+        static PORT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(10_000);
         let mut c = e.conns.lock().unwrap();
-        for i in 0..times {
-            let port = 1000 + i + host.len() * 1000;
+        for _ in 0..times {
+            let port = PORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed); // 来源相同的会被当成同一条连接
             c.apply_log(&format!("[TCP] 127.0.0.1:{port}({process}) --> {host}:443 match Match using 🐟 漏网之鱼[香港 01]"));
         }
     }
@@ -1011,6 +1054,42 @@ rules: ['DOMAIN,hk.com,香港线路', 'DOMAIN,nflx.com,🎥 Netflix', 'DOMAIN,a.
         e.set_app_route(&[id], None).unwrap();
         assert_eq!(e.routing("zh").unwrap().apps[0].route, Route::Main);
         assert!(Engine::routing_plan(&e.lock(), &parse(SUB.as_bytes()).unwrap()).is_none(), "没有设置时不改动配置");
+    }
+
+    /// 用真实的分类库和真实内核：完整的分流配置能启动，换去向、添加、撤销都能应用。
+    #[test]
+    fn real_core_accepts_every_kind_of_setting() {
+        let dat = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/geo/geosite.dat");
+        if crate::mihomo::find(None).is_none() || !dat.is_file() {
+            eprintln!("缺少 vendor/mihomo 或 vendor/geo，跳过");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path());
+        std::fs::copy(dat, e.lock().paths.run().join("geosite.dat")).unwrap();
+        e.update_settings(17843, false, crate::Take::PortOnly, false).unwrap();
+        let ids = |s: &[&str]| s.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+        // 目录里的每一个应用和类别都要能被内核接受
+        let all: Vec<String> = catalog::APPS.iter().chain(catalog::CATEGORIES).map(|k| format!("geo:{}", k.code)).collect();
+        e.set_app_route(&all, Some(Route::Region("JP".into()))).unwrap();
+        e.set_app_whole("geo:TELEGRAM", true, Route::Main).unwrap();
+        e.set_app_route(&ids(&["prog:Google Chrome", "sub:🎥 Netflix"]), Some(Route::Node("日本 01".into()))).unwrap();
+        e.set_domain_route("img.google.com", "geo:GOOGLE", Some(Route::Region("HK".into()))).unwrap();
+        e.connect().unwrap();
+        let before = e.routing_snapshot();
+        let now = |group: &str| e.lock().running.as_ref().unwrap().core.controller().proxies().unwrap()["proxies"][group]["now"].as_str().unwrap_or_default().to_owned();
+        assert_eq!(now("🎥 Netflix"), "日本 01");
+        assert_eq!(now("__caral_app_geo:OPENAI"), "__caral_region_JP");
+        e.set_app_route(&ids(&["geo:OPENAI"]), Some(Route::Direct)).unwrap();
+        assert_eq!(now("__caral_app_geo:OPENAI"), "DIRECT");
+        e.add_custom_app("内网", &["a.corp".into(), "10.8.0.0/16".into()]).unwrap();
+        e.set_other_route(Some(Route::Direct)).unwrap();
+        assert_eq!(now("🐟 漏网之鱼"), "DIRECT");
+        e.restore_routing(&before).unwrap();
+        assert_eq!((now("🐟 漏网之鱼"), now("__caral_app_geo:OPENAI")), ("🔰 手动选择".into(), "__caral_region_JP".into()));
+        e.set_app_route(&ids(&["sub:🎥 Netflix"]), None).unwrap();
+        assert_eq!(now("🎥 Netflix"), "🔰 手动选择", "恢复订阅的设置");
+        e.disconnect().unwrap();
     }
 
     #[test]
