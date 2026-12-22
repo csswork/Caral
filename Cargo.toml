@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
-license = "UNLICENSED"
+license = "MIT"
 
 [profile.release]
 # 速度优先：保持默认的 opt-level 3，不按体积优化。

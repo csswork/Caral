@@ -213,3 +213,9 @@ Pull requests with new translations are welcome.
 - [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — GeoSite / GeoIP data
 - [UniFFI](https://github.com/mozilla/uniffi-rs) — Rust ↔ Swift / Kotlin / C# bindings
 - [Twemoji Mozilla](https://github.com/mozilla/twemoji-colr) — flag emoji on Windows
+
+## License
+
+Caral's own code is released under the [MIT License](LICENSE).
+
+Third-party components keep their own licenses. Release packages include the [mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.34) core, which runs as a separate program, and data from [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat); both are GPL-3.0, with source available at those links.

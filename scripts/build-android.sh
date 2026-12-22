@@ -40,6 +40,11 @@ cp "$ROOT/vendor/geo/geosite.dat" "$ROOT/vendor/geo/country.mmdb" "$ROOT/vendor/
 I18N="$APP_DIR/app/src/main/assets/i18n"
 rm -rf "$I18N" && mkdir -p "$I18N"
 cp "$ROOT/apps/macos/Sources/Caral/i18n/"*.json "$I18N/"
+# 许可证与第三方声明（随包的 mihomo 内核与 geo 数据是 GPL-3.0，分发时必须附上许可证文本）
+LICENSES="$APP_DIR/app/src/main/assets/licenses"
+rm -rf "$LICENSES" && mkdir -p "$LICENSES"
+cp "$ROOT/licenses/"*.txt "$LICENSES/"
+cp "$ROOT/LICENSE" "$LICENSES/LICENSE.txt"
 # App 内的品牌标志与 macOS 版相同
 mkdir -p "$APP_DIR/app/src/main/res/drawable-nodpi"
 cp "$ROOT/apps/macos/Sources/Caral/Brand/logo.png" "$APP_DIR/app/src/main/res/drawable-nodpi/brand_logo.png"

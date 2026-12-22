@@ -106,6 +106,9 @@ try {
     $SharedRuntime = if ($SelfContainedRuntime) { "false" } else { "true" }
     dotnet publish Caral\Caral.csproj -c Release -r $Rid -p:Platform=$Platform -p:CaralSharedRuntime=$SharedRuntime -o $Publish
     if ($LASTEXITCODE -ne 0) { throw "界面编译失败" }
+    foreach ($f in @("LICENSE.txt", "GPL-3.0.txt", "THIRD-PARTY-NOTICES.txt")) {
+        if (-not (Test-Path (Join-Path $Publish "licenses\$f"))) { throw "发布目录缺少许可证文件 licenses\$f" }
+    }
     # 调试符号不随包发布（Native AOT 的 pdb 有几十 MB）
     Get-ChildItem $Publish -Recurse -Include *.pdb | Remove-Item -Force
 }

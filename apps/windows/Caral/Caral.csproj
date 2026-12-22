@@ -84,6 +84,9 @@
     <Content Include="$(CaralNative)*.*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(CaralBuild)i18n\*.json" Link="i18n\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\i18n-windows\*.json" Link="i18n-windows\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 许可证与第三方声明：随包的 mihomo 内核与 geo 数据是 GPL-3.0，分发时必须附上许可证文本 -->
+    <Content Include="..\..\..\licenses\*.txt" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\LICENSE" Link="licenses\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CaralCheckNative" BeforeTargets="Build">

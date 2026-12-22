@@ -213,3 +213,9 @@ scripts/build-android.sh         # 编译 cmfa 变体 mihomo、Rust 核心、Kot
 - [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) —— GeoSite / GeoIP 数据
 - [UniFFI](https://github.com/mozilla/uniffi-rs) —— Rust ↔ Swift / Kotlin / C# 绑定
 - [Twemoji Mozilla](https://github.com/mozilla/twemoji-colr) —— Windows 上的国旗 emoji
+
+## 许可证
+
+Caral 自己的代码以 [MIT 许可证](LICENSE) 发布。
+
+第三方组件沿用各自的许可证。发布包里附带的 [mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.34) 内核（作为独立程序运行）和 [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 数据均为 GPL-3.0，源码见对应链接。

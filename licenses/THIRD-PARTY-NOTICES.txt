@@ -1,0 +1,27 @@
+Caral 自己的代码以 MIT 许可证发布（见 LICENSE.txt）。
+安装包还包含以下第三方组件，各自沿用原来的许可证。
+
+Caral's own code is released under the MIT License (see LICENSE.txt).
+Packages also include the third-party components below, each under its own license.
+
+
+mihomo v1.19.34
+  License: GPL-3.0 (see GPL-3.0.txt)
+  Source:  https://github.com/MetaCubeX/mihomo/tree/v1.19.34
+  Runs as a separate program. macOS and Windows packages ship the official
+  release binary. The Android package ships an unmodified source build
+  (build tags: with_gvisor, cmfa); the build script is
+  https://github.com/csswork/Caral/blob/main/scripts/build-mihomo-android.sh
+
+meta-rules-dat (geosite.dat, country.mmdb)
+  License: GPL-3.0 (see GPL-3.0.txt)
+  Source:  https://github.com/MetaCubeX/meta-rules-dat
+  Data:    commit f378ba89c314450fab523fbe913850b54902d8ab
+  Included in the Android and Windows packages.
+
+Twemoji Mozilla v0.7.0 (Windows package only, unmodified)
+  Font:    Copyright 2016-2018 Mozilla Foundation, Apache-2.0
+           http://www.apache.org/licenses/LICENSE-2.0
+  Artwork: Copyright 2019 Twitter, Inc and other contributors, CC BY 4.0
+           https://creativecommons.org/licenses/by/4.0/
+  Source:  https://github.com/mozilla/twemoji-colr
