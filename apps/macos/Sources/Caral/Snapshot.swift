@@ -64,7 +64,7 @@ enum Snapshot {
 
     // MARK: - README
 
-    /// README 用图（CARAL_SNAPSHOT_ONLY=readme）：示例数据，每页按内容高度完整渲染，不被窗口裁掉。
+    /// README 用图（CARAL_SNAPSHOT_ONLY=readme）：示例数据，画面与平时打开的窗口一样大，带窗口按钮、圆角和阴影。
     /// 会改动外观、语言等偏好，要用单独的 bundle ID 和 CARAL_DATA_DIR 运行，见 scripts/screenshots.sh。
     private static func readme(into dir: String) async {
         let model = AppModel.shared
@@ -74,31 +74,49 @@ enum Snapshot {
         try? await Task.sleep(for: .seconds(1))
         NSApp.windows.forEach { $0.orderOut(nil) }
         UserDefaults.standard.set("list", forKey: "nodes.layout")
+        let pages: [(AppModel.Tab, AppModel.NodesPane, String)] = [
+            (.home, .list, "home"), (.nodes, .list, "nodes"), (.nodes, .smart, "smart"), (.rules, .list, "routing"),
+            (.connections, .list, "connections"), (.subscriptions, .list, "subscriptions"), (.hosts, .list, "hosts"), (.settings, .list, "settings"),
+        ]
         for lang in ["zh-Hans", "en"] {
             Localizer.shared.preference = lang
             Demo.fill(model)
             for look in [AppearancePref.dark, .light] {
                 model.appearance = look
                 let out = { (name: String) in url(dir, "\(lang)-\(look.rawValue)-\(name)") }
-                let pages: [(AppModel.Tab, AppModel.NodesPane, String)] = [
-                    (.home, .list, "home"), (.nodes, .list, "nodes"), (.nodes, .smart, "smart"), (.rules, .list, "routing"),
-                    (.connections, .list, "connections"), (.subscriptions, .list, "subscriptions"), (.hosts, .list, "hosts"), (.settings, .list, "settings"),
-                ]
                 for (tab, pane, name) in pages {
                     model.tab = tab
                     model.nodesPane = pane
-                    await render(ReadmeWindow(), minHeight: 720, look, to: out(name))
+                    await render(ReadmeWindow(), look, to: out(name))
+                    // 智能选路一屏放不下，再拍一张滚到底的：时间线、测速对比和切换记录
+                    if name == "smart" { await render(ReadmeWindow(), look, scrolledToEnd: true, to: out("smart-history")) }
                 }
                 model.tab = .rules
-                await render(AppDetailSheet(id: "sub:Telegram").modifier(ReadmeChrome(lights: false)), minHeight: 0, look, to: out("routing-app"))
-                await render(MenuBarView().modifier(ReadmeChrome(lights: false)), minHeight: 0, look, to: out("menubar"))
+                await render(ReadmeWindow(sheet: AnyView(AppDetailSheet(id: "sub:Telegram"))), look, to: out("routing-app"))
+                await render(MenuBarView().modifier(ReadmeChrome(lights: false)), look, to: out("menubar"))
             }
         }
     }
 
-    /// 主窗口内容按实际高度展开（滚动区域不截断），加上圆角、描边和窗口按钮。
+    /// 整个主窗口；`sheet` 是从窗口里弹出的面板。
     private struct ReadmeWindow: View {
-        var body: some View { MainView(expanded: true).frame(width: 1180).modifier(ReadmeChrome(lights: true)) }
+        var sheet: AnyView?
+
+        var body: some View {
+            MainView()
+                .safeAreaPadding(.top, 28) // 标题栏的高度
+                .overlay {
+                    if let sheet {
+                        ZStack {
+                            Color.black.opacity(0.28)
+                            sheet.background(Theme.bg).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.strokeStrong))
+                        }
+                    }
+                }
+                .frame(width: 1240, height: 860)
+                .modifier(ReadmeChrome(lights: true))
+        }
     }
 
     private struct ReadmeChrome: ViewModifier {
@@ -106,8 +124,8 @@ enum Snapshot {
 
         func body(content: Content) -> some View {
             content
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.strokeStrong))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.strokeStrong))
                 .overlay(alignment: .topLeading) {
                     if lights {
                         HStack(spacing: 8) {
@@ -116,7 +134,6 @@ enum Snapshot {
                         .padding(16)
                     }
                 }
-                .padding(1)
         }
     }
 
@@ -126,8 +143,8 @@ enum Snapshot {
         override var isMainWindow: Bool { true }
     }
 
-    private static func render(_ view: some View, minHeight: CGFloat, _ look: AppearancePref, to url: URL) async {
-        let host = NSHostingView(rootView: view.frame(minHeight: minHeight).environment(\.controlActiveState, .key).environment(AppModel.shared).environment(Localizer.shared))
+    private static func render(_ view: some View, _ look: AppearancePref, scrolledToEnd: Bool = false, to url: URL) async {
+        let host = NSHostingView(rootView: view.environment(\.controlActiveState, .key).environment(AppModel.shared).environment(Localizer.shared))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let w = ActiveWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         w.isOpaque = false
@@ -136,18 +153,51 @@ enum Snapshot {
         w.contentView = host
         host.layoutSubtreeIfNeeded()
         try? await Task.sleep(for: .seconds(0.8))
-        host.frame.size = host.fittingSize // 出现后才加载的内容可能改变高度
-        w.setContentSize(host.frame.size)
+        if scrolledToEnd, let scroll = tallestScrollView(in: host), let doc = scroll.documentView {
+            let end = max(0, doc.frame.height - scroll.contentView.bounds.height + scroll.contentInsets.bottom)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: doc.isFlipped ? end : 0))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try? await Task.sleep(for: .seconds(0.5))
+        }
         host.layoutSubtreeIfNeeded()
-        try? await Task.sleep(for: .seconds(0.3))
         // 不管显示器是几倍屏，都按 2 倍输出
-        let size = host.bounds.size
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
-                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
-        rep.size = size
+        guard let rep = bitmap(host.bounds.size) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         paintSwitches(in: host, on: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        try? withShadow(rep).representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    private static func tallestScrollView(in view: NSView) -> NSScrollView? {
+        var best: NSScrollView?
+        func walk(_ v: NSView) {
+            if let s = v as? NSScrollView, (s.documentView?.frame.height ?? 0) > (best?.documentView?.frame.height ?? 0) { best = s }
+            v.subviews.forEach(walk)
+        }
+        walk(view)
+        return best
+    }
+
+    private static func bitmap(_ size: NSSize) -> NSBitmapImageRep? {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        rep?.size = size
+        return rep
+    }
+
+    /// 四周留出透明边，加上和系统窗口相近的阴影。
+    private static func withShadow(_ window: NSBitmapImageRep) -> NSBitmapImageRep {
+        let side: CGFloat = 44, top: CGFloat = 28, bottom: CGFloat = 60
+        guard let out = bitmap(NSSize(width: window.size.width + side * 2, height: window.size.height + top + bottom)), let ctx = NSGraphicsContext(bitmapImageRep: out) else { return window }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.38)
+        shadow.shadowBlurRadius = 36 * 2 // 阴影不受 2 倍缩放影响，按像素给
+        shadow.shadowOffset = NSSize(width: 0, height: -14 * 2)
+        shadow.set()
+        window.draw(in: NSRect(x: side, y: bottom, width: window.size.width, height: window.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+        return out
     }
 
     /// 离屏窗口里系统开关总是画成未激活的灰色；按 App 在前台时的样子补画打开的开关。

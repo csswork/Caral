@@ -15,17 +15,17 @@
 
 <p align="center">
   <a href="https://github.com/csswork/Caral/releases/latest">Download</a> ·
+  <a href="#smart-routing">Smart routing</a> ·
   <a href="#features">Features</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="docs/windows-port.md">Windows notes</a> ·
   <a href="docs/android-port.md">Android notes</a>
 </p>
 
-
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/home-light.webp">
-    <img src="docs/screenshots/en/home.webp" width="820" alt="Caral Connect page with the current node, proxy mode, traffic chart, site test and exit IP">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/home-dark.webp">
+    <img src="docs/screenshots/en/home-light.webp" width="860" alt="Caral Connect page with the current node, proxy mode, traffic chart, site test and exit IP">
   </picture>
 </p>
 
@@ -35,12 +35,48 @@ Paste a subscription link and you are connected. Ports, the core and rule syntax
 
 ## Highlights
 
+- **[Smart routing](#smart-routing)**: moves to a better node when yours slows down or fails, within one country if you like, and records every switch.
 - **Routing by app**: choose “Netflix through Singapore” or “AI services through Japan” without writing rules.
 - **Just pick a country**: Caral uses its fastest node, and moves to the next one in the same country if that node fails.
 - **Several subscriptions at once**: their nodes are combined, while rules and groups come from your main subscription.
 - **Native on every platform**: SwiftUI on macOS, WinUI 3 on Windows and Jetpack Compose on Android. No web views.
 - **Official mihomo core**: pinned to one version and verified by SHA-256 at build time.
 - **No accounts, telemetry or servers**: subscription links and API keys stay on your device and out of the logs. Devices sync directly over your local network, encrypted.
+
+## Smart routing
+
+**When a node slows down or fails, Caral moves to a better one for you.**
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/smart-dark.webp">
+    <img src="docs/screenshots/en/smart-light.webp" width="860" alt="Caral Smart routing page with auto-select, network memory, failover and parallel nodes">
+  </picture>
+</p>
+
+| What happens | What Caral does |
+|---|---|
+| A node suddenly stops working | Tests to confirm, then moves to the fastest backup. Never cuts off downloads that are still transferring |
+| Downloads keep getting slower | Compares real downloads and switches only if another node is truly faster |
+| Another node stays faster | Switches after it is clearly faster several rounds in a row, so it doesn't jump back and forth |
+| Your own connection drops | Recognizes that the problem is local and stays put |
+| You move from home to work | Goes straight to the node that was fastest on that network, without reading Wi-Fi names |
+| You download large files from chosen sites | Uses 2–3 nodes at once, which helps multi-connection downloads |
+
+- **Stay in one country**: Caral switches only within the country or region you choose, which limits the trouble caused by exit IP changes.
+- **Real speed, not just latency**: Find fastest compares actual downloads and uses up to 40 MB each time.
+- **Every switch is recorded**: a 24-hour timeline shows the nodes used, and the history gives the reason for each switch.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/smart-history-dark.webp">
+    <img src="docs/screenshots/en/smart-history-light.webp" width="860" alt="Lower half of the Smart routing page with the 24-hour timeline, measured download speeds and switch history">
+  </picture>
+</p>
+
+Smart routing is off by default. Turn it on under **Routes → Smart routing**, where each part has its own switch. It is available on macOS, Windows and Android.
+
+📖 **[Read the smart routing guide](docs/guide/smart-routing.md)** to see when it switches, how much data it uses and how to pin a node.
 
 ## Features
 
@@ -59,8 +95,8 @@ Paste a subscription link and you are connected. Ports, the core and rule syntax
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/routing-light.webp">
-    <img src="docs/screenshots/en/routing.webp" width="820" alt="Caral Routing page with the line used by each app, newly found apps and advanced options">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/routing-dark.webp">
+    <img src="docs/screenshots/en/routing-light.webp" width="860" alt="Caral Routing page with the line used by each app, newly found apps and advanced options">
   </picture>
 </p>
 
@@ -71,30 +107,33 @@ Paste a subscription link and you are connected. Ports, the core and rule syntax
 - **Domain exceptions**: open an app to see its recent domains and change just one. On a computer, you can also send the whole program through the same line.
 - **Advanced**: test which rule and line a URL uses, paste many manual rules at once, and view the full rule table and rule sets.
 
-<p align="center"><img src="docs/screenshots/en/routing-app.webp" width="480" alt="Routing settings for Telegram: line, whole program and recent domains"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/routing-app-dark.webp">
+    <img src="docs/screenshots/en/routing-app-light.webp" width="860" alt="Routing settings for Telegram: line, whole program and recent domains">
+  </picture>
+</p>
 
 ### Routes
 
-<p align="center"><img src="docs/screenshots/en/nodes.webp" width="820" alt="Caral node list with country filters, protocol and latency"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/nodes-dark.webp">
+    <img src="docs/screenshots/en/nodes-light.webp" width="860" alt="Caral node list with country filters, protocol and latency">
+  </picture>
+</p>
 
 - Filter by country or region, search, sort by latency, and choose a list or grid.
 - Test one node or all of them. On macOS you can also switch nodes from the menu bar.
 
-### Smart routing
-
-<p align="center"><img src="docs/screenshots/en/smart.webp" width="820" alt="Caral Smart routing page with auto-select, failover, a 24-hour timeline and switch history"></p>
-
-Smart routing manages the main line. It is off by default, and each part has its own switch.
-
-- **Auto-select**: switches when the node slows down or another stays clearly faster, optionally within one country or region.
-- **Failover**: moves to a backup within seconds when a node stops working, and stays put when your own connection is down.
-- **Find the fastest node**: compares real downloads, not just latency.
-- **Remember each network**: keeps the fastest node for home, work and mobile data separately. Wi-Fi names are never read.
-- **Parallel nodes**: chosen download sites use 2–3 nodes at once, which helps multi-connection downloads.
-
 ### Subscriptions
 
-<p align="center"><img src="docs/screenshots/en/subscriptions.webp" width="820" alt="Caral Subscriptions page with two subscriptions in use, data usage and expiry dates"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/subscriptions-dark.webp">
+    <img src="docs/screenshots/en/subscriptions-light.webp" width="860" alt="Caral Subscriptions page with two subscriptions in use, data usage and expiry dates">
+  </picture>
+</p>
 
 - Works with Clash / Clash Meta YAML subscriptions and node share links. Subscription addresses must use `https://`.
 - Use several subscriptions together, or switch to just one at any time.
@@ -103,14 +142,24 @@ Smart routing manages the main line. It is off by default, and each part has its
 
 ### Connections
 
-<p align="center"><img src="docs/screenshots/en/connections.webp" width="820" alt="Caral connection log with target, program, matched rule, line, traffic and time"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/connections-dark.webp">
+    <img src="docs/screenshots/en/connections-light.webp" width="860" alt="Caral connection log with target, program, matched rule, line, traffic and time">
+  </picture>
+</p>
 
 - See which program made each request, which rule it matched, which node it used and how much data it moved.
 - Filter by active, closed or failed, search, close connections, or add a rule for a domain from the log.
 
 ### Hosts (macOS)
 
-<p align="center"><img src="docs/screenshots/en/hosts.webp" width="820" alt="Caral Hosts page with several profiles and a table editor"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/hosts-dark.webp">
+    <img src="docs/screenshots/en/hosts-light.webp" width="860" alt="Caral Hosts page with several profiles and a table editor">
+  </picture>
+</p>
 
 - Keep several hosts profiles, switch them on and off, and edit them as a table or plain text.
 - Caral manages only its own section and leaves existing entries alone. You can import from SwitchHosts.
@@ -131,7 +180,7 @@ Smart routing manages the main line. It is off by default, and each part has its
 
 <table>
   <tr>
-    <td width="42%"><img src="docs/screenshots/en/menubar.webp" alt="Caral menu bar panel with the connection switch, proxy mode and quick nodes"></td>
+    <td width="42%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/menubar-dark.webp"><img src="docs/screenshots/en/menubar-light.webp" alt="Caral menu bar panel with the connection switch, proxy mode and quick nodes"></picture></td>
     <td valign="top">
       <ul>
         <li>Connect, change mode or node, and copy the terminal proxy command from the menu bar.</li>
@@ -145,9 +194,14 @@ Smart routing manages the main line. It is off by default, and each part has its
 </table>
 
 <details>
-<summary><b>See the full Settings page</b></summary>
+<summary><b>See the Settings page</b></summary>
 
-<p align="center"><img src="docs/screenshots/en/settings.webp" width="820" alt="Every option on the Caral Settings page"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/settings-dark.webp">
+    <img src="docs/screenshots/en/settings-light.webp" width="860" alt="Caral Settings page with appearance, language, interface size and traffic capture">
+  </picture>
+</p>
 
 </details>
 
@@ -155,14 +209,16 @@ Smart routing manages the main line. It is off by default, and each part has its
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><b>Connect</b><br><img src="docs/screenshots/en/android-home.webp" alt="Connect page on Android"></td>
-    <td align="center" valign="top" width="33%"><b>Routing</b><br><img src="docs/screenshots/en/android-routing.webp" alt="Routing page on Android"></td>
-    <td align="center" valign="top" width="33%"><b>Routes</b><br><img src="docs/screenshots/en/android-nodes.webp" alt="Node list on Android"></td>
+    <td align="center" valign="top" width="25%"><b>Connect</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-home-dark.webp"><img src="docs/screenshots/en/android-home-light.webp" alt="Connect page on Android"></picture></td>
+    <td align="center" valign="top" width="25%"><b>Smart routing</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-smart-dark.webp"><img src="docs/screenshots/en/android-smart-light.webp" alt="Smart routing page on Android"></picture></td>
+    <td align="center" valign="top" width="25%"><b>Timeline and history</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-smart-history-dark.webp"><img src="docs/screenshots/en/android-smart-history-light.webp" alt="Smart routing timeline and switch history on Android"></picture></td>
+    <td align="center" valign="top" width="25%"><b>Routing</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-routing-dark.webp"><img src="docs/screenshots/en/android-routing-light.webp" alt="Routing page on Android"></picture></td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="33%"><b>Smart routing</b><br><img src="docs/screenshots/en/android-smart.webp" alt="Smart routing page on Android"></td>
-    <td align="center" valign="top" width="33%"><b>Subscriptions</b><br><img src="docs/screenshots/en/android-subscriptions.webp" alt="Subscriptions page on Android"></td>
-    <td align="center" valign="top" width="33%"><b>Settings</b><br><img src="docs/screenshots/en/android-settings.webp" alt="Settings page on Android"></td>
+    <td align="center" valign="top" width="25%"><b>Routes</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-nodes-dark.webp"><img src="docs/screenshots/en/android-nodes-light.webp" alt="Node list on Android"></picture></td>
+    <td align="center" valign="top" width="25%"><b>Connections</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-connections-dark.webp"><img src="docs/screenshots/en/android-connections-light.webp" alt="Connections page on Android"></picture></td>
+    <td align="center" valign="top" width="25%"><b>Subscriptions</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-subscriptions-dark.webp"><img src="docs/screenshots/en/android-subscriptions-light.webp" alt="Subscriptions page on Android"></picture></td>
+    <td align="center" valign="top" width="25%"><b>Settings</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/android-settings-dark.webp"><img src="docs/screenshots/en/android-settings-light.webp" alt="Settings page on Android"></picture></td>
   </tr>
 </table>
 
@@ -174,7 +230,7 @@ Smart routing manages the main line. It is off by default, and each part has its
 | Windows 10 2004+ (x64 / ARM64) | WinUI 3 | 🟡 Preview | No installer; no TUN, FakeIP, Hosts or AI judgment yet |
 | Android 8.0+ (arm64) | Jetpack Compose | 🟡 Preview | Captures traffic through the system VPN; no Hosts or AI judgment yet, and no routing by program |
 
-See [docs/windows-port.md](docs/windows-port.md) and [docs/android-port.md](docs/android-port.md) for detailed progress (in Chinese).
+Smart routing and Routing work on all three platforms. For detailed progress, see the [Windows notes](docs/windows-port.md) and [Android notes](docs/android-port.md) (in Chinese).
 
 ## Install
 
@@ -201,6 +257,15 @@ xattr -dr com.apple.quarantine /Applications/Caral.app
 - The macOS TUN helper runs the core as root and forwards only an allow-listed set of requests from the current user. You can remove it in Settings at any time.
 - Connection history, unrecognized domains and the AI cache stay on your device.
 - Exit IP, site tests and speed tests contact third-party sites, such as ipinfo.io and Cloudflare.
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Smart routing guide](docs/guide/smart-routing.md) | Turning it on, when it switches, data use and pinning a node |
+| [Smart routing design](docs/smart-routing.md) (Chinese) | Implementation, thresholds and test results |
+| [Windows notes](docs/windows-port.md) (Chinese) | Architecture, toolchain and progress |
+| [Android notes](docs/android-port.md) (Chinese) | Architecture, core build and progress |
 
 ## Build from source
 
@@ -247,7 +312,11 @@ scripts/build-macos.sh && scripts/screenshots.sh                         # macOS
 scripts/build-android.sh && scripts/screenshots-android.sh emulator-5554 # Android; start an emulator first
 ```
 
-Images go to `tmp/screenshots/`. Review them, then resize them, convert them to WebP and put them in `docs/screenshots/`.
+Images go to `tmp/screenshots/` first, in Chinese and English, light and dark. Once they look right, convert them to WebP in `docs/screenshots/`:
+
+```bash
+scripts/screenshots-publish.sh   # needs cwebp: brew install webp
+```
 
 ## Project layout
 

@@ -66,7 +66,7 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 调试版截图：am start … --es demo home --es lang en
+        // 调试版截图：am start … --es demo home --es lang en --es look LIGHT
         val demo = if (BuildConfig.DEBUG) intent.getStringExtra("demo") else null
         setContent {
             LaunchedEffect(demo) {
@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
                 AppModel.frozen = true
                 delay(1500) // 等启动时的读取结束，免得盖掉示例数据
                 Class.forName("app.caral.Demo").getMethod("show", String::class.java, String::class.java).invoke(null, demo, intent.getStringExtra("lang") ?: "en")
+                intent.getStringExtra("look")?.let { AppModel.changeAppearance(AppearancePref.valueOf(it)) }
             }
             val dark = when (AppModel.appearance) {
                 AppearancePref.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()

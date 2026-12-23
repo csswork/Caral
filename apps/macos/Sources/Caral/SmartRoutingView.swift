@@ -4,8 +4,8 @@ import SwiftUI
 /// 节点页的「智能选路」标签：总开关、当前节点（选节点方式、范围、时间线、测速与结果）与参数，都在这里管理。
 struct SmartRoutingView: View {
     @Environment(AppModel.self) private var model
-    /// 测速结果是否展开完整对比
-    @State private var showCompare = false
+    /// 测速结果是否展开完整对比（README 截图时直接展开）
+    @State private var showCompare = AppModel.shared.frozen
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {

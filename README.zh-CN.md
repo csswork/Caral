@@ -15,17 +15,17 @@
 
 <p align="center">
   <a href="https://github.com/csswork/Caral/releases/latest">下载</a> ·
+  <a href="#智能选路">智能选路</a> ·
   <a href="#功能">功能</a> ·
   <a href="#从源码构建">构建</a> ·
   <a href="docs/windows-port.md">Windows 说明</a> ·
   <a href="docs/android-port.md">安卓说明</a>
 </p>
 
-
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zh/home-light.webp">
-    <img src="docs/screenshots/zh/home.webp" width="820" alt="Caral 连接页：当前节点、代理模式、流量曲线、网站测试和出口 IP">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/home-dark.webp">
+    <img src="docs/screenshots/zh/home-light.webp" width="860" alt="Caral 连接页：当前节点、代理模式、流量曲线、网站测试和出口 IP">
   </picture>
 </p>
 
@@ -35,12 +35,48 @@
 
 ## 特色
 
+- **[智能选路](#智能选路)**：节点变慢或失效时自动换到更好的，可限定在一个国家内，每次切换都有记录。
 - **按应用分流**：直接选“Netflix 走新加坡”“AI 服务走日本”，不用写规则。
 - **选国家就够了**：自动使用该国家最快的节点；节点不可用时换到同一国家的下一个，不会跑到别的国家。
 - **多个订阅一起用**：节点合并到一处，规则和分组以主订阅为准。
 - **每个平台都是原生界面**：macOS 用 SwiftUI，Windows 用 WinUI 3，安卓用 Jetpack Compose，不套网页。
 - **官方 mihomo 内核**：固定版本，构建时校验 SHA-256。
 - **没有账号、遥测和服务器**：订阅链接和 API Key 只保存在本机，不写进日志；设备之间在局域网内直接加密同步。
+
+## 智能选路
+
+**节点变慢或坏了，Caral 自动换到更好的，你不用管。**
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/smart-dark.webp">
+    <img src="docs/screenshots/zh/smart-light.webp" width="860" alt="Caral 智能选路页：自动优选、记住每个网络、故障切换和多节点并行">
+  </picture>
+</p>
+
+| 你遇到的情况 | Caral 会做什么 |
+|---|---|
+| 节点突然连不上 | 实测确认后换到最快的备用节点，不会主动断开还在传输的下载 |
+| 下载越来越慢 | 实际下载对比，确实有更快的节点才换 |
+| 一直有更快的节点 | 连续几轮都明显更快才换，不会来回跳 |
+| 自己断网了 | 识别出是本机网络的问题，不乱切 |
+| 从家里到公司 | 直接用上次在这个网络里最快的节点，不读取 Wi-Fi 名称 |
+| 从指定的网站下载大文件 | 同时使用 2–3 个节点，适合多线程下载 |
+
+- **可以限定国家**：只在你选的国家或地区里换，减少出口 IP 变化带来的麻烦。
+- **看实际速度，不只看延迟**：“找最快节点”会真正下载一段来对比，每次最多用 40 MB 流量。
+- **每次切换都有记录**：24 小时时间线标出用过的节点，切换记录写明原因。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/smart-history-dark.webp">
+    <img src="docs/screenshots/zh/smart-history-light.webp" width="860" alt="智能选路页下半部分：24 小时时间线、实测下载速度对比和切换记录">
+  </picture>
+</p>
+
+默认关闭，在 **线路 → 智能选路** 里打开，每一项都能单独开关。macOS、Windows 和安卓都支持。
+
+📖 **[查看智能选路使用说明](docs/guide/smart-routing.zh-CN.md)**：什么时候会切换、消耗多少流量、怎样固定节点。
 
 ## 功能
 
@@ -59,8 +95,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zh/routing-light.webp">
-    <img src="docs/screenshots/zh/routing.webp" width="820" alt="Caral 分流页：每个应用使用的线路、新发现的应用和高级选项">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/routing-dark.webp">
+    <img src="docs/screenshots/zh/routing-light.webp" width="860" alt="Caral 分流页：每个应用使用的线路、新发现的应用和高级选项">
   </picture>
 </p>
 
@@ -71,30 +107,33 @@
 - **例外域名**：点开应用可以看到最近访问的域名，并单独修改其中一个。在电脑上还可以让整个程序都走同一条线路。
 - **高级**：测试一个网址会命中哪条规则、走哪条线路；批量粘贴手写规则；查看完整规则表和规则集。
 
-<p align="center"><img src="docs/screenshots/zh/routing-app.webp" width="480" alt="Telegram 的分流设置：线路、整个程序和最近访问的域名"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/routing-app-dark.webp">
+    <img src="docs/screenshots/zh/routing-app-light.webp" width="860" alt="Telegram 的分流设置：线路、整个程序和最近访问的域名">
+  </picture>
+</p>
 
 ### 线路
 
-<p align="center"><img src="docs/screenshots/zh/nodes.webp" width="820" alt="Caral 节点列表：按国家筛选，显示协议和延迟"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/nodes-dark.webp">
+    <img src="docs/screenshots/zh/nodes-light.webp" width="860" alt="Caral 节点列表：按国家筛选，显示协议和延迟">
+  </picture>
+</p>
 
 - 按国家或地区筛选，支持搜索、按延迟排序、列表和网格两种布局。
 - 可测试单个节点或全部节点；在 macOS 菜单栏也能快速切换。
 
-### 智能选路
-
-<p align="center"><img src="docs/screenshots/zh/smart.webp" width="820" alt="Caral 智能选路页：自动优选、故障切换、24 小时时间线和切换记录"></p>
-
-用于主线路，默认关闭，每一项都能单独开关。
-
-- **自动优选**：节点变慢，或持续有明显更快的节点时自动换过去，可限定国家或地区。
-- **故障切换**：节点连不上时几秒内换到备用节点；本机断网时不会乱切。
-- **找最快节点**：实际下载对比速度，而不只看延迟。
-- **记住每个网络**：家里、公司和手机流量分别记住最快的节点，不读取 Wi-Fi 名称。
-- **多节点并行**：指定的下载网站同时使用 2–3 个节点，适合多线程下载。
-
 ### 订阅
 
-<p align="center"><img src="docs/screenshots/zh/subscriptions.webp" width="820" alt="Caral 订阅页：两个订阅合并使用，显示用量和到期时间"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/subscriptions-dark.webp">
+    <img src="docs/screenshots/zh/subscriptions-light.webp" width="860" alt="Caral 订阅页：两个订阅合并使用，显示用量和到期时间">
+  </picture>
+</p>
 
 - 支持 Clash / Clash Meta YAML 订阅和节点分享链接，只接受 `https://` 订阅地址。
 - 可以同时启用多个订阅；也可以随时改为只用其中一个。
@@ -103,14 +142,24 @@
 
 ### 连接记录
 
-<p align="center"><img src="docs/screenshots/zh/connections.webp" width="820" alt="Caral 连接记录：目标、程序、命中的规则、线路、流量和时间"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/connections-dark.webp">
+    <img src="docs/screenshots/zh/connections-light.webp" width="860" alt="Caral 连接记录：目标、程序、命中的规则、线路、流量和时间">
+  </picture>
+</p>
 
 - 查看每个请求来自哪个程序、命中哪条规则、走了哪个节点、用了多少流量。
 - 按活动、已结束或失败筛选，也可以搜索、断开连接，或直接为某个域名添加规则。
 
 ### Hosts（macOS）
 
-<p align="center"><img src="docs/screenshots/zh/hosts.webp" width="820" alt="Caral Hosts 页：多套方案和表格编辑器"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/hosts-dark.webp">
+    <img src="docs/screenshots/zh/hosts-light.webp" width="860" alt="Caral Hosts 页：多套方案和表格编辑器">
+  </picture>
+</p>
 
 - 保存多套 hosts 方案并随时开关，可用表格或纯文本编辑。
 - 只管理 Caral 自己的区段，不改动系统原有内容；支持从 SwitchHosts 导入。
@@ -131,7 +180,7 @@
 
 <table>
   <tr>
-    <td width="42%"><img src="docs/screenshots/zh/menubar.webp" alt="Caral 菜单栏面板：连接开关、代理模式和快速选节点"></td>
+    <td width="42%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/menubar-dark.webp"><img src="docs/screenshots/zh/menubar-light.webp" alt="Caral 菜单栏面板：连接开关、代理模式和快速选节点"></picture></td>
     <td valign="top">
       <ul>
         <li>菜单栏里可以开关连接、切换模式和节点、复制终端代理命令。</li>
@@ -145,9 +194,14 @@
 </table>
 
 <details>
-<summary><b>查看完整设置页</b></summary>
+<summary><b>查看设置页</b></summary>
 
-<p align="center"><img src="docs/screenshots/zh/settings.webp" width="820" alt="Caral 设置页全部选项"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/settings-dark.webp">
+    <img src="docs/screenshots/zh/settings-light.webp" width="860" alt="Caral 设置页：外观、语言、界面大小和接管方式">
+  </picture>
+</p>
 
 </details>
 
@@ -155,14 +209,16 @@
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><b>连接</b><br><img src="docs/screenshots/zh/android-home.webp" alt="安卓版连接页"></td>
-    <td align="center" valign="top" width="33%"><b>分流</b><br><img src="docs/screenshots/zh/android-routing.webp" alt="安卓版分流页"></td>
-    <td align="center" valign="top" width="33%"><b>线路</b><br><img src="docs/screenshots/zh/android-nodes.webp" alt="安卓版节点列表"></td>
+    <td align="center" valign="top" width="25%"><b>连接</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-home-dark.webp"><img src="docs/screenshots/zh/android-home-light.webp" alt="安卓版连接页"></picture></td>
+    <td align="center" valign="top" width="25%"><b>智能选路</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-smart-dark.webp"><img src="docs/screenshots/zh/android-smart-light.webp" alt="安卓版智能选路页"></picture></td>
+    <td align="center" valign="top" width="25%"><b>时间线与切换记录</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-smart-history-dark.webp"><img src="docs/screenshots/zh/android-smart-history-light.webp" alt="安卓版智能选路的时间线和切换记录"></picture></td>
+    <td align="center" valign="top" width="25%"><b>分流</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-routing-dark.webp"><img src="docs/screenshots/zh/android-routing-light.webp" alt="安卓版分流页"></picture></td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="33%"><b>智能选路</b><br><img src="docs/screenshots/zh/android-smart.webp" alt="安卓版智能选路页"></td>
-    <td align="center" valign="top" width="33%"><b>订阅</b><br><img src="docs/screenshots/zh/android-subscriptions.webp" alt="安卓版订阅页"></td>
-    <td align="center" valign="top" width="33%"><b>设置</b><br><img src="docs/screenshots/zh/android-settings.webp" alt="安卓版设置页"></td>
+    <td align="center" valign="top" width="25%"><b>线路</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-nodes-dark.webp"><img src="docs/screenshots/zh/android-nodes-light.webp" alt="安卓版节点列表"></picture></td>
+    <td align="center" valign="top" width="25%"><b>连接记录</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-connections-dark.webp"><img src="docs/screenshots/zh/android-connections-light.webp" alt="安卓版连接记录"></picture></td>
+    <td align="center" valign="top" width="25%"><b>订阅</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-subscriptions-dark.webp"><img src="docs/screenshots/zh/android-subscriptions-light.webp" alt="安卓版订阅页"></picture></td>
+    <td align="center" valign="top" width="25%"><b>设置</b><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/android-settings-dark.webp"><img src="docs/screenshots/zh/android-settings-light.webp" alt="安卓版设置页"></picture></td>
   </tr>
 </table>
 
@@ -174,7 +230,7 @@
 | Windows 10 2004+（x64 / ARM64） | WinUI 3 | 🟡 预览 | 免安装；暂无虚拟网卡、FakeIP、Hosts 和 AI 判断 |
 | Android 8.0+（arm64） | Jetpack Compose | 🟡 预览 | 通过系统 VPN 接管流量；暂无 Hosts 和 AI 判断，不能按程序分流 |
 
-详细进度见 [docs/windows-port.md](docs/windows-port.md) 与 [docs/android-port.md](docs/android-port.md)。
+智能选路和分流在三个平台上都可以用。详细进度见 [Windows 移植方案](docs/windows-port.md) 与 [安卓移植方案](docs/android-port.md)。
 
 ## 安装
 
@@ -201,6 +257,15 @@ xattr -dr com.apple.quarantine /Applications/Caral.app
 - macOS 的虚拟网卡助手以 root 运行内核，只转发当前用户发出的白名单内请求，可随时在设置中卸载。
 - 访问记录、未识别的域名和 AI 缓存只保存在本机。
 - 出口 IP、网站测试和测速会访问对应的第三方网站，例如 ipinfo.io 和 Cloudflare。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [智能选路使用说明](docs/guide/smart-routing.zh-CN.md) | 开启方法、切换条件、流量消耗、固定节点 |
+| [智能选路方案](docs/smart-routing.md) | 实现细节、判断阈值和测试结果 |
+| [Windows 移植方案](docs/windows-port.md) | 架构、工具链和进度 |
+| [安卓移植方案](docs/android-port.md) | 架构、内核编译和进度 |
 
 ## 从源码构建
 
@@ -247,7 +312,11 @@ scripts/build-macos.sh && scripts/screenshots.sh                         # macOS
 scripts/build-android.sh && scripts/screenshots-android.sh emulator-5554 # 安卓，需先启动模拟器
 ```
 
-图片输出到 `tmp/screenshots/`，确认后缩小并转成 WebP，再放进 `docs/screenshots/`。
+图片先输出到 `tmp/screenshots/`，中文、英文和浅色、深色各一套。确认没问题后，转成 WebP 放进 `docs/screenshots/`：
+
+```bash
+scripts/screenshots-publish.sh   # 需要 cwebp：brew install webp
+```
 
 ## 目录
 

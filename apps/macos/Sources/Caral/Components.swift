@@ -369,7 +369,7 @@ struct Segmented<T: Hashable>: View {
             Button(action: action) {
                 HStack(spacing: Space.s) {
                     if let icon = item.icon { Icon(icon, size: compact ? IconSize.s : IconSize.m) }
-                    if !item.title.isEmpty { Text(item.title).lineLimit(1) }
+                    if !item.title.isEmpty { Text(item.title).lineLimit(1).fixedSize() } // 等分宽度时，较长的文字不被截断（如英文的 System proxy）
                 }
                 .font(.system(size: compact ? FontSize.footnote : FontSize.body, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Theme.onInverse : (hovering ? Theme.text : Theme.text2))
