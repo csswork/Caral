@@ -64,6 +64,16 @@ import app.caral.ui.Theme
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        AppModel.setVisible(true)
+    }
+
+    override fun onStop() {
+        AppModel.setVisible(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 调试版截图：am start … --es demo home --es lang en --es look LIGHT
@@ -154,7 +164,14 @@ private fun Root() {
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp, start = Space.xl, end = Space.xl),
         ) {
-            m.message?.let { MessageBanner(it, onDismiss = { m.message = null }, action = if (m.routingUndo?.first == it) L("routing.undo") to { m.undoRouting() } else null) }
+            m.message?.let { text ->
+                val undo: (() -> Unit)? = when (text) {
+                    m.routingUndo?.first -> m::undoRouting
+                    m.adsUndo?.first -> m::undoAds
+                    else -> null
+                }
+                MessageBanner(text, onDismiss = { m.message = null }, action = undo?.let { L("routing.undo") to it })
+            }
         }
     }
 }

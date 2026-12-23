@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.caral.AppModel
 import app.caral.Tab
 import app.caral.ui.Card
@@ -97,12 +100,15 @@ fun RoutingScreen() {
     var page by rememberSaveable { mutableStateOf("") }
     var pick by remember { mutableStateOf<RoutePick?>(null) }
     val selection = remember { mutableStateOf<Set<String>?>(null) } // null = 不在多选
+    val owner = LocalLifecycleOwner.current
     LaunchedEffect(m.status?.profileId, m.connected) {
         m.refreshRules()
-        // 页面显示期间定期刷新次数与新发现的应用
-        while (true) {
-            m.refreshRouting()
-            delay(5000)
+        // 页面显示期间定期刷新次数与新发现的应用，切到后台时停下
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                m.refreshRouting()
+                delay(5000)
+            }
         }
     }
     BackHandler(enabled = page.isNotEmpty() || selection.value != null) {

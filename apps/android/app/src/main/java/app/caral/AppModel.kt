@@ -17,10 +17,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.caral_ffi.AdsInfo
 import uniffi.caral_ffi.AiConfigInfo
 import uniffi.caral_ffi.CaralEngine
 import uniffi.caral_ffi.CaralException
@@ -50,6 +53,7 @@ import uniffi.caral_ffi.SmartStatusInfo
 import uniffi.caral_ffi.SpeedProgressInfo
 import uniffi.caral_ffi.SpeedReportInfo
 import uniffi.caral_ffi.TrafficInfo
+import uniffi.caral_ffi.TrafficPointInfo
 
 /** 首页「网站测试」里的一个网站（默认列表与 macOS 版相同）。 */
 data class TestSite(val name: String, val url: String) {
@@ -128,6 +132,12 @@ object AppModel {
     var savingSmart by mutableStateOf(false)
     var fakeIp by mutableStateOf<FakeIpInfo?>(null)
     var savingFakeIp by mutableStateOf(false)
+    /** 拦截广告：设置、今天的统计与名单 */
+    var ads by mutableStateOf<AdsInfo?>(null)
+    var savingAds by mutableStateOf(false)
+    var updatingAds by mutableStateOf(false)
+    /** 最近一次拦截设置的修改：提示文字与怎样改回去 */
+    var adsUndo by mutableStateOf<Pair<String, (CaralEngine) -> Unit>?>(null)
     var routing by mutableStateOf<RoutingInfo?>(null)
     var routingDomains by mutableStateOf<List<SeenDomainInfo>>(emptyList())
     var savingRouting by mutableStateOf(false)
@@ -180,15 +190,46 @@ object AppModel {
         app = application
         appearance = runCatching { AppearancePref.valueOf(prefs.getString("appearance", "SYSTEM")!!) }.getOrDefault(AppearancePref.SYSTEM)
         testSites = loadSites()
-        val now = System.currentTimeMillis()
-        history.addAll((0 until TRAFFIC_HISTORY_SECONDS).map { TrafficSample(0.0, 0.0, now - (TRAFFIC_HISTORY_SECONDS - it) * 1000L) })
+        fillHistory(emptyList())
         reloadAll()
         scope.launch {
-            while (true) {
-                delay(1000)
-                tick()
+            visible.collectLatest { shown ->
+                if (shown) {
+                    if (!frozen) runCatching { withContext(Dispatchers.IO) { engine.trafficHistory() } }.onSuccess { if (!frozen) fillHistory(it) }
+                    while (true) {
+                        tick()
+                        delay(1000)
+                    }
+                }
+                // 不在前台时不刷新界面：系统会结束后台长期占用 CPU 超过 2% 的应用。
+                // 只偶尔查一下状态，内核意外退出时引擎据此释放虚拟网卡，免得手机断网
+                while (true) {
+                    delay(BACKGROUND_CHECK_MS)
+                    if (!frozen) withContext(Dispatchers.IO) { runCatching { engine.status() } }
+                }
             }
         }
+    }
+
+    private const val BACKGROUND_CHECK_MS = 5000L
+
+    /** 界面是否在前台，由 MainActivity 更新 */
+    private val visible = MutableStateFlow(false)
+
+    fun setVisible(on: Boolean) {
+        visible.value = on
+    }
+
+    /** 用核心记下的每秒速度重建曲线；没有连接的时段为 0。 */
+    private fun fillHistory(points: List<TrafficPointInfo>) {
+        val now = System.currentTimeMillis() / 1000
+        val at = points.associateBy { it.at }
+        history.clear()
+        history.addAll((now - TRAFFIC_HISTORY_SECONDS until now).map { s ->
+            // 采样间隔不是正好 1 秒，偶尔会跳过一秒，用前一秒的补上
+            val p = at[s] ?: at[s - 1]
+            TrafficSample(p?.up?.toDouble() ?: 0.0, p?.down?.toDouble() ?: 0.0, s * 1000)
+        })
     }
 
     /** Rust 错误码 → 当前语言文案；没有对应翻译时用核心给出的中文原文。 */
@@ -209,7 +250,7 @@ object AppModel {
                 if (!frozen) done(r)
             } catch (e: Exception) {
                 busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
-                updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false; savingRouting = false
+                updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false; savingRouting = false; savingAds = false; updatingAds = false
                 if ((e as? CaralException.Failed)?.code == "cancelled") return@launch
                 message = describe(e)
             }
@@ -461,6 +502,76 @@ object AppModel {
         perform({ it.setFakeIp(enabled, exclude) }) {
             fakeIp = it
             savingFakeIp = false
+        }
+    }
+
+    // MARK: 拦截广告
+
+    private fun readAds(e: CaralEngine): AdsInfo {
+        val a = e.ads(Localizer.code)
+        AppNames.load(app, a.apps.map { it.app } + a.appsOff + a.allow.map { it.app })
+        return a
+    }
+
+    /** 定期刷新；正在保存时跳过，免得旧结果盖掉新设置。 */
+    fun refreshAds() {
+        if (frozen || savingAds) return
+        scope.launch {
+            val a = withContext(Dispatchers.IO) { runCatching { readAds(engine) }.getOrNull() } ?: return@launch
+            if (!frozen && !savingAds) ads = a
+        }
+    }
+
+    /** 保存并立即生效。已连接时会重启内核，连接短暂中断。`undo` 为空表示不提供撤销。 */
+    private fun changeAds(text: String, undo: ((CaralEngine) -> Unit)?, work: (CaralEngine) -> Unit) {
+        if (savingAds) return
+        savingAds = true
+        perform({ work(it); readAds(it) }) {
+            savingAds = false
+            ads = it
+            adsUndo = undo?.let { u -> text to u }
+            message = text
+        }
+    }
+
+    /** 开关与强度。第一次开启时要先下载名单，可能等几秒。 */
+    fun setAds(enabled: Boolean, strong: Boolean) {
+        val old = ads ?: return
+        val text = if (!enabled) L("ads.turned_off") else L("ads.turned_on", L(if (strong) "ads.strong" else "ads.standard"))
+        changeAds(text, { it.setAds(old.enabled, old.strong) }) { it.setAds(enabled, strong) }
+    }
+
+    fun setAdsApp(pkg: String, block: Boolean) =
+        changeAds(L(if (block) "ads.app_restored" else "ads.app_stopped", AppNames.label(pkg)), { it.setAdsApp(pkg, !block) }) { it.setAdsApp(pkg, block) }
+
+    fun setAdsAllow(domain: String, pkg: String, allow: Boolean) {
+        val text = when {
+            !allow -> L("ads.domain_restored", domain)
+            pkg.isEmpty() -> L("ads.domain_allowed", domain)
+            else -> L("ads.domain_allowed_in", AppNames.label(pkg), domain)
+        }
+        changeAds(text, { it.setAdsAllow(domain, pkg, !allow) }) { it.setAdsAllow(domain, pkg, allow) }
+    }
+
+    /** 暂停 / 恢复不重启内核，连接不中断。 */
+    fun pauseAds(secs: UInt) = perform({ it.pauseAds(secs); readAds(it) }) {
+        ads = it
+        message = if (secs > 0u) L("ads.pause_done", secs / 60u) else L("ads.resumed")
+    }
+
+    fun undoAds() {
+        val (_, undo) = adsUndo ?: return
+        adsUndo = null
+        changeAds(L("ads.undone"), null, undo)
+    }
+
+    fun updateAdLists() {
+        if (updatingAds) return
+        updatingAds = true
+        perform({ it.updateAdsLists(); readAds(it) }) {
+            updatingAds = false
+            ads = it
+            message = L("ads.lists_updated")
         }
     }
 

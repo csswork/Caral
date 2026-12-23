@@ -40,6 +40,8 @@ pub enum CoreError {
     Cancelled,
     #[error("当前系统暂不支持此功能")]
     Unsupported,
+    #[error("广告名单下载失败，请检查网络后再试")]
+    AdList(String),
     #[error("规则无效：{0}")]
     InvalidRule(caral_profile::custom::RuleIssue),
     #[error("AI 判断未开启")]
@@ -109,6 +111,7 @@ impl CoreError {
             CoreError::Helper(_) => "helper_failed",
             CoreError::Cancelled => "cancelled",
             CoreError::Unsupported => "unsupported",
+            CoreError::AdList(_) => "ad_list",
             CoreError::InvalidRule(i) => i.code(),
             CoreError::AiDisabled => "ai_disabled",
             CoreError::AiNoKey => "ai_no_key",

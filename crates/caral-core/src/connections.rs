@@ -10,6 +10,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::adstats::{AdStats, Hit};
+
 /// 已结束的连接最多保留条数
 const MAX_CLOSED: usize = 500;
 /// 失败记录最多保留条数
@@ -141,6 +143,8 @@ pub struct ConnStore {
     fallback: HashMap<String, FallbackDomain>,
     fallback_dirty: bool,
     usage: Usage,
+    ads: AdStats,
+    ads_dirty: bool,
     dial_fails: VecDeque<DialFail>,
     /// 活动连接 → （首次看到, 最近一次有数据）
     activity: HashMap<String, (Instant, Instant)>,
@@ -310,7 +314,13 @@ impl ConnStore {
     /// 一条新连接：命中兜底规则的域名累计一次；之后命中了具体规则的域名（如订阅更新后新增了规则）移出兜底列表。
     fn note_route(&mut self, c: &Conn) {
         let day = local_day();
-        if c.rule != "MATCH"
+        let blocked = crate::engine::is_blocked(c);
+        if blocked {
+            self.ads.add(day, &c.process, c.host.to_lowercase(), c.start);
+            self.ads_dirty = true;
+        }
+        if !blocked
+            && c.rule != "MATCH"
             && let Some(group) = c.chain.first().filter(|g| !matches!(g.as_str(), "DIRECT" | "REJECT" | "REJECT-DROP"))
         {
             if self.usage.day != day {
@@ -404,6 +414,20 @@ impl ConnStore {
 
     pub fn usage(&self) -> &Usage {
         &self.usage
+    }
+
+    pub fn load_ads(&mut self, s: AdStats) {
+        self.ads = s;
+    }
+
+    /// 有变化时取出广告拦截统计用于写盘。
+    pub fn take_ads_if_dirty(&mut self) -> Option<AdStats> {
+        std::mem::take(&mut self.ads_dirty).then(|| self.ads.clone())
+    }
+
+    /// 今天拦截广告的总次数，以及 应用 → 域名 → 次数。
+    pub fn ads_today(&self) -> (u32, HashMap<String, HashMap<String, Hit>>) {
+        self.ads.today(local_day())
     }
 
     /// 今天各分组的连接次数。

@@ -5,8 +5,11 @@
 # /data/system/packages.xml（只有 root 能读），普通应用里无法启动 TUN。加上 cmfa 构建标签后这一步被跳过。
 # 详见 docs/android-port.md §11。
 #
+# 另外加入一个自己的文件 scripts/mihomo-android/owner_android.go（识别连接属于哪个应用，用 -overlay 编译进去，
+# 不改动源码目录）。
+#
 # 来源校验：源码按固定 tag 拉取，并核对 tag 指向的 commit；Go 依赖由仓库里的 go.sum 校验。
-# 编译参数与官方 CI（.github/workflows/build.yml）一致，只多了 cmfa 标签与版本号后缀。
+# 编译参数与官方 CI（.github/workflows/build.yml）一致，只多了 cmfa 标签、上面那个文件与版本号后缀。
 # 升级内核：改 VERSION 和 COMMIT（`gh api repos/MetaCubeX/mihomo/git/ref/tags/<tag>`），重跑安卓端到端验证。
 #
 #   scripts/build-mihomo-android.sh [arm64-v8a|x86_64]
@@ -42,13 +45,17 @@ if [ "$GOT" != "$COMMIT" ]; then
   exit 1
 fi
 
+OVERLAY="$(mktemp)"
+trap 'rm -f "$OVERLAY"' EXIT
+printf '{"Replace":{"%s":"%s"}}' "$SRC/component/process/caral_owner_android.go" "$ROOT/scripts/mihomo-android/owner_android.go" > "$OVERLAY"
+
 mkdir -p "$OUT"
 echo "==> 编译 mihomo $VERSION（cmfa，$ABI，API $API，$(go version | awk '{print $3}')）"
 (
   cd "$SRC"
   GOOS=android GOARCH="$GOARCH" CGO_ENABLED=1 GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
   CC="$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/$TRIPLE$API-clang" \
-  go build -tags "with_gvisor,cmfa" -trimpath -buildvcs=false \
+  go build -overlay "$OVERLAY" -tags "with_gvisor,cmfa" -trimpath -buildvcs=false \
     -ldflags "-X 'github.com/metacubex/mihomo/constant.Version=$VERSION-caral-cmfa' -w -s -buildid=" \
     -o "$OUT/libmihomo.so" .
 )

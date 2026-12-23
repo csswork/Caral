@@ -68,6 +68,7 @@ fn opts(work: &Path) -> RuntimeOptions {
         speed_route: None,
         multi_route: None,
         routing: None,
+        ads: None,
         geo_route: None,
     }
 }

@@ -9,9 +9,11 @@ mihomo v1.19.34
   License: GPL-3.0 (see GPL-3.0.txt)
   Source:  https://github.com/MetaCubeX/mihomo/tree/v1.19.34
   Runs as a separate program. macOS and Windows packages ship the official
-  release binary. The Android package ships an unmodified source build
-  (build tags: with_gvisor, cmfa); the build script is
+  release binary. The Android package ships a source build (build tags:
+  with_gvisor, cmfa) with one added file, also under GPL-3.0, that asks Caral
+  which app a connection belongs to. The build script and the added file are
   https://github.com/csswork/Caral/blob/main/scripts/build-mihomo-android.sh
+  https://github.com/csswork/Caral/blob/main/scripts/mihomo-android/owner_android.go
 
 meta-rules-dat (geosite.dat, country.mmdb)
   License: GPL-3.0 (see GPL-3.0.txt)
@@ -25,3 +27,7 @@ Twemoji Mozilla v0.7.0 (Windows package only, unmodified)
   Artwork: Copyright 2019 Twitter, Inc and other contributors, CC BY 4.0
            https://creativecommons.org/licenses/by/4.0/
   Source:  https://github.com/mozilla/twemoji-colr
+
+Ad block lists (Android; not included, downloaded by the app when ad blocking is on)
+  AWAvenue Ads Rule  GPL-3.0  https://github.com/TG-Twilight/AWAvenue-Ads-Rule
+  anti-AD            MIT      https://github.com/privacy-protection-tools/anti-AD

@@ -1,6 +1,7 @@
 //! 给原生界面（SwiftUI，之后 WinUI）用的 FFI 层。只做类型转换，逻辑都在 caral-core。
 //! 所有方法同步阻塞，界面需在后台线程调用。
 
+mod ads;
 mod routing;
 
 use std::sync::Arc;
@@ -148,6 +149,15 @@ pub struct TrafficInfo {
     /// 内核内存占用（字节）
     pub memory: u64,
     pub active_connections: u32,
+}
+
+/// 某一秒的速度（字节/秒）
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TrafficPointInfo {
+    /// Unix 秒
+    pub at: i64,
+    pub up: u64,
+    pub down: u64,
 }
 
 /// 出口 IP 信息
@@ -1005,6 +1015,11 @@ impl CaralEngine {
             memory: t.memory,
             active_connections: t.active_connections,
         }
+    }
+
+    /// 最近几分钟每秒的速度，旧的在前。界面不在前台时不必轮询，回来后用它补上曲线。
+    pub fn traffic_history(&self) -> Vec<TrafficPointInfo> {
+        self.engine.traffic_history().into_iter().map(|p| TrafficPointInfo { at: p.at, up: p.up, down: p.down }).collect()
     }
 
     /// 测试访问网站，返回毫秒数（已连接时经代理）。

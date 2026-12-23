@@ -123,7 +123,7 @@ fun ConnectionsScreen() {
             title = { Text(conn.host.ifEmpty { "—" }, style = Type.mono) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Text(conn.rule + if (conn.rulePayload.isNotEmpty()) " · ${conn.rulePayload}" else "", fontSize = FontSize.footnote, color = c.text2)
+                    Text(ruleName(conn) + if (conn.rulePayload.isNotEmpty()) " · ${conn.rulePayload}" else "", fontSize = FontSize.footnote, color = c.text2)
                     Text(conn.chain.reversed().joinToString(" → "), fontSize = FontSize.footnote, color = c.text2)
                     conn.error?.let { Text(it, fontSize = FontSize.footnote, color = c.red) }
                     if (conn.rule.equals("Match", true)) Text(L("conns.match_hint"), fontSize = FontSize.caption, color = c.text3)
@@ -162,7 +162,7 @@ private fun ConnRow(conn: ConnectionInfo, onClick: () -> Unit) {
             )
             val route = conn.chain.reversed().joinToString(" → ")
             Text(
-                listOf(conn.rule, route).filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(ruleName(conn), route).filter { it.isNotEmpty() }.joinToString(" · "),
                 fontSize = FontSize.caption, color = if (conn.state == ConnectionState.FAILED) c.red else c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -174,3 +174,6 @@ private fun ConnRow(conn: ConnectionInfo, onClick: () -> Unit) {
         }
     }
 }
+
+/** 被「拦截广告」拒绝的连接，核心统一标为 ADS。 */
+private fun ruleName(conn: ConnectionInfo) = if (conn.rule == "ADS") L("ads.title") else conn.rule

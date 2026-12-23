@@ -1,6 +1,6 @@
 //! Engine：界面层唯一需要调用的入口。所有方法都是同步的，界面应在后台线程调用。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -88,6 +88,8 @@ pub struct Settings {
     pub fake_ip_exclude: Vec<String>,
     /// 按应用分流的设置
     pub routing: Routing,
+    /// 拦截广告（默认关闭；各设备各自管理，不参与局域网同步）
+    pub ads: AdSettings,
     /// 系统代理守卫：被其他软件改掉时自动恢复
     pub proxy_guard: bool,
     pub proxy_guard_secs: u32,
@@ -117,6 +119,7 @@ impl Default for Settings {
             fake_ip: false,
             fake_ip_exclude: Vec::new(),
             routing: Routing::default(),
+            ads: AdSettings::default(),
             proxy_guard: false,
             proxy_guard_secs: 30,
             smart: SmartSettings::default(),
@@ -243,6 +246,30 @@ struct TrafficState {
     total_up: AtomicU64,
     total_down: AtomicU64,
     memory: AtomicU64,
+    /// 最近几分钟每秒的速度，界面切回前台时用它补上曲线
+    history: Mutex<VecDeque<TrafficPoint>>,
+}
+
+/// 某一秒的速度（字节/秒）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrafficPoint {
+    /// Unix 秒
+    pub at: i64,
+    pub up: u64,
+    pub down: u64,
+}
+
+/// 速度历史保留的秒数，与界面曲线的长度一致
+const TRAFFIC_HISTORY: usize = 300;
+
+impl TrafficState {
+    fn record(&self, at: i64, up: u64, down: u64) {
+        let mut h = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        h.push_back(TrafficPoint { at, up, down });
+        while h.len() > TRAFFIC_HISTORY {
+            h.pop_front();
+        }
+    }
 }
 
 /// 内核运行方式：普通用户进程（系统代理/仅端口），或由特权助手以 root 运行（虚拟网卡）。
@@ -307,6 +334,8 @@ struct Inner {
     auto: Arc<auto::Shared>,
     /// 域名分类库的索引，首次用到时载入
     geo: Mutex<Option<Arc<crate::geosite::GeoIndex>>>,
+    /// 拦截广告与后台线程共用的状态
+    ads: Arc<ads::Shared>,
 }
 
 pub struct Engine {
@@ -356,6 +385,11 @@ pub use auto::{GroupPolicy, SmartGroup, SmartStatus, SwitchEvent, SwitchReason, 
 mod routing;
 pub use routing::{CatalogItem, RegionChoice, Route, Routing, RoutingApp, RoutingView, SeenDomain, UnknownSource, parse_rule_lines};
 
+#[path = "engine_ads.rs"]
+mod ads;
+pub use ads::{AdAllow, AdApp, AdDomain, AdSettings, AdSource, AdsView};
+pub(crate) use ads::is_blocked;
+
 #[path = "engine_merge.rs"]
 mod merge;
 
@@ -369,6 +403,8 @@ const AI_CACHE: &str = "ai-cache.json";
 const FALLBACK_FILE: &str = "fallback.json";
 /// 今天各分组的连接次数（数据目录下）
 const USAGE_FILE: &str = "usage.json";
+/// 今天的广告拦截统计（数据目录下）
+const AD_STATS_FILE: &str = "ads-today.json";
 /// 连接期间每隔多少秒检查一次兜底域名是否需要写盘
 const FALLBACK_SAVE_SECS: u32 = 30;
 /// 钥匙串里 AI API Key 的账户名
@@ -501,6 +537,10 @@ impl Engine {
         if let Some(u) = std::fs::read(fallback_path.with_file_name(USAGE_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
             conns.load_usage(u);
         }
+        if let Some(s) = std::fs::read(paths.root.join(AD_STATS_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+            conns.load_ads(s);
+        }
+        let ads = Arc::new(ads::Shared::load(&paths.root, &paths.run(), &settings.ads));
 
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -520,6 +560,7 @@ impl Engine {
                 no_system_writes: false,
                 auto,
                 geo: Mutex::default(),
+                ads,
             }),
             traffic: Arc::default(),
             conns: Arc::new(Mutex::new(conns)),
@@ -664,6 +705,7 @@ impl Engine {
         self.spawn_traffic(core.controller().clone(), stop.clone());
         self.spawn_connections(core.controller().clone(), stop.clone());
         self.spawn_auto(g.auto.clone(), core.controller().clone(), stop.clone());
+        Self::spawn_ads(g.ads.clone(), core.controller().clone(), port, stop.clone());
         crate::applog::log(format!("已连接：接管方式 {take:?}，内核 {version}"));
         g.running = Some(Running {
             core,
@@ -763,6 +805,8 @@ impl Engine {
             return Err(CoreError::InvalidProfile(text.join("；")));
         }
         let s = &g.settings;
+        let tun = s.take == Take::Tun || tun_fd.is_some();
+        let routing = Self::routing_plan(g, &profile);
         let opts = RuntimeOptions {
             mixed_port: s.mixed_port,
             allow_lan: s.allow_lan,
@@ -778,7 +822,7 @@ impl Engine {
                 Ctl::UnixSocket(g.paths.socket())
             },
             secret: secret.to_owned(),
-            tun: s.take == Take::Tun || tun_fd.is_some(),
+            tun,
             tun_fd,
             ipv6: false,
             fake_ip: s.fake_ip,
@@ -786,7 +830,8 @@ impl Engine {
             prepend_rules: Self::hosts_rules(g).into_iter().chain(custom::render(&s.custom_rules, &profile).lines).collect(),
             speed_route: Self::speed_route(s, &profile),
             multi_route: Self::multi_route(s, &profile),
-            routing: Self::routing_plan(g, &profile),
+            ads: Self::ads_plan(g, tun && tun_fd.is_none(), routing.is_some()),
+            routing,
             geo_route: Self::geo_route(&profile),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
@@ -954,6 +999,7 @@ impl Engine {
         let ok = error.is_none();
         let matched = logged.is_some();
         let mut c = logged.unwrap_or_default();
+        ads::relabel(&mut c);
         hide_internal(&mut c.chain);
         let custom = !c.rule.is_empty()
             && custom_lines
@@ -1117,7 +1163,10 @@ impl Engine {
     /// 连接记录：活动、已结束与失败，最新的在前。
     pub fn connections(&self) -> Vec<Conn> {
         let mut list = self.conns.lock().unwrap_or_else(|e| e.into_inner()).list();
-        list.iter_mut().for_each(|c| hide_internal(&mut c.chain));
+        list.iter_mut().for_each(|c| {
+            ads::relabel(c);
+            hide_internal(&mut c.chain);
+        });
         list
     }
 
@@ -1157,6 +1206,7 @@ impl Engine {
                         t.down.store(down, Ordering::Relaxed);
                         t.total_up.fetch_add(up, Ordering::Relaxed);
                         t.total_down.fetch_add(down, Ordering::Relaxed);
+                        t.record(crate::store::now(), up, down);
                     });
                     std::thread::sleep(Duration::from_millis(500));
                 }
@@ -1176,6 +1226,11 @@ impl Engine {
                 t.memory.store(0, Ordering::Relaxed);
             })
             .expect("创建内存统计线程失败");
+    }
+
+    /// 最近几分钟每秒的速度，旧的在前；没有连接的时段没有记录。
+    pub fn traffic_history(&self) -> Vec<TrafficPoint> {
+        self.traffic.history.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect()
     }
 
     pub fn traffic(&self) -> Traffic {
@@ -1425,6 +1480,7 @@ impl Engine {
                 .as_object()
                 .map(|o| {
                     o.iter()
+                        .filter(|(name, _)| !is_internal_group(name)) // 拦截广告的名单不展示
                         .map(|(name, p)| RuleProvider {
                             name: name.clone(),
                             behavior: p["behavior"].as_str().unwrap_or_default().to_lowercase(),
@@ -1733,6 +1789,11 @@ fn save_fallback(store: &Mutex<ConnStore>, path: &std::path::Path) {
         if let Ok(b) = serde_json::to_vec(s.usage()) {
             let _ = write_private(&path.with_file_name(USAGE_FILE), &b);
         }
+    }
+    if let Some(a) = s.take_ads_if_dirty()
+        && let Ok(b) = serde_json::to_vec(&a)
+    {
+        let _ = write_private(&path.with_file_name(AD_STATS_FILE), &b);
     }
 }
 
@@ -2256,6 +2317,14 @@ mod tests {
         std::fs::write(&settings_path, r#"{"test_url":"http://cp.cloudflare.com/generate_204"}"#).unwrap();
         let e = Engine::new_ephemeral(dir.path().to_path_buf(), None).unwrap();
         assert_eq!(e.settings().test_url, "http://cp.cloudflare.com/generate_204");
+    }
+
+    #[test]
+    fn traffic_history_keeps_recent_seconds() {
+        let t = TrafficState::default();
+        (0..400).for_each(|i| t.record(i, 1, 2));
+        let h = t.history.lock().unwrap();
+        assert_eq!((h.len(), h[0].at, h[299].at), (300, 100, 399));
     }
 
     #[test]

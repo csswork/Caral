@@ -410,6 +410,7 @@ impl Engine {
     /// 内核启动或重载后：隐藏的测速分组指回主分组，恢复自动选中的节点。
     pub(super) fn after_core_ready(g: &Inner, ctl: &Controller) {
         Self::apply_routing(g, ctl);
+        Self::apply_ads(g, ctl);
         Self::reset_speed_group(g, ctl);
         Self::reset_geo_group(g, ctl);
         let id = g.store.current_id().unwrap_or_default();

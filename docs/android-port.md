@@ -313,7 +313,17 @@ open /data/system/packages.xml: permission denied
 - **就绪判断**：内核日志级别是 warning，成功日志会被过滤掉，所以改为查询控制接口里的 `tun.enable`；失败时读取错误日志，给出原因。
 - **system DNS**：TUN 模式下把配置里的 `system` / `dhcp://` 换成公共 DNS（`replace_system_dns`），桌面端不受影响。
 
-仍然存在的限制：`PROCESS-NAME` / 分应用规则在安卓上不生效（需要路线 B 的 JNI 回调）；热重载变成重启，切换时会断开已有连接，大约 0.1 秒。
+`PROCESS-NAME` / 分应用规则原本不生效，加入「拦截广告」时已解决，见 §11.1。仍然存在的限制：热重载变成重启，切换时会断开已有连接，大约 0.1 秒。
+
+### 11.1 识别连接属于哪个应用（拦截广告按应用统计用）
+
+不需要路线 B 的 JNI。cmfa 版内核留有 `process.DefaultPackageNameResolver` 接口，默认没有实现；编译时用 `go build -overlay` 加入 `scripts/mihomo-android/owner_android.go` 补上：
+
+- 内核处理每条新连接时，通过工作目录下的 `owner.sock` 问 App；App（`OwnerServer.kt`）用 `ConnectivityManager.getConnectionOwnerUid` 查到 uid，再换成包名。这个接口只对正在运行的 VPN 应用开放，需要安卓 10 以上。
+- App 300ms 内没有回答就按「未知应用」处理，不影响联网。
+- 平时只有规则用到 `PROCESS-NAME` 时才查；开着「拦截广告」时写入 `find-process-mode: always`，每条连接都查。
+- 查不到的情况：连上立刻断开的连接（查询时已关闭）、只发一个包的 UDP。没有桌面图标的系统组件只有 uid，统一显示为「系统组件」。
+- 模拟器（安卓 16）实测没有认错应用，每条连接大约多花 1–3ms；真机未测。
 
 ### M0 产生的代码改动
 

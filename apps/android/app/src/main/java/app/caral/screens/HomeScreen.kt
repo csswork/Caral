@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,13 @@ import uniffi.caral_ffi.ProxyMode
 fun HomeScreen(onConnect: () -> Unit) {
     val m = AppModel
     val on = m.connected
+    var showAds by rememberSaveable { mutableStateOf(false) }
+    if (showAds) {
+        AdsScreen { showAds = false }
+        return
+    }
     LaunchedEffect(Unit) { m.refreshFakeIp() }
+    AdsRefresher(5)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding)) {
         PageHeader(
             title = when {
@@ -86,7 +93,7 @@ fun HomeScreen(onConnect: () -> Unit) {
         ) {
             m.currentProfile?.let { p -> ProfileChip(p.name + (m.activeProfiles.size - 1).let { if (it > 0) " +$it" else "" }) { m.tab = Tab.SUBSCRIPTIONS } }
         }
-        ConnectCard(onConnect)
+        ConnectCard(onConnect) { showAds = true }
         Spacer(Modifier.height(Space.l))
         TrafficCard()
         Spacer(Modifier.height(Space.l))
@@ -112,7 +119,7 @@ private fun ProfileChip(name: String, onClick: () -> Unit) {
 
 /** 连接卡：大开关 + 当前节点 + 代理模式。 */
 @Composable
-private fun ConnectCard(onConnect: () -> Unit) {
+private fun ConnectCard(onConnect: () -> Unit, openAds: () -> Unit) {
     val c = Theme.colors
     val m = AppModel
     val on = m.connected
@@ -171,6 +178,23 @@ private fun ConnectCard(onConnect: () -> Unit) {
                     checked = f.enabled, onCheckedChange = { m.saveFakeIp(it, f.exclude) }, enabled = !m.savingFakeIp,
                     colors = SwitchDefaults.colors(checkedTrackColor = c.primary, checkedThumbColor = c.onPrimary, uncheckedTrackColor = c.inset, uncheckedThumbColor = c.text3, uncheckedBorderColor = c.strokeStrong),
                 )
+            }
+        }
+        // 拦截广告：点文字进详情页
+        m.ads?.let { a ->
+            Spacer(Modifier.height(Space.m))
+            RowDivider()
+            Row(Modifier.padding(top = Space.m), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.control)).clickable(onClick = openAds)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("ads.title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
+                        Spacer(Modifier.width(Space.xs))
+                        Icon(IconName.CHEVRON_RIGHT, IconSize.s, c.text3, IconWeight.bold)
+                    }
+                    AdsStatus(a)
+                }
+                Spacer(Modifier.width(Space.m))
+                AdsSwitch(a)
             }
         }
     }

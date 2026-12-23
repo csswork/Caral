@@ -31,7 +31,11 @@ cargo run -q --release -p caral-ffi --bin uniffi-bindgen -- \
   --out-dir "$APP_DIR/app/src/main/java"
 
 echo "==> 3/4 安卓内核（从官方源码编译 cmfa 变体，首次约 1 分钟）与 geo 数据"
-[ -f "$JNI/arm64-v8a/libmihomo.so" ] || "$ROOT/scripts/build-mihomo-android.sh" arm64-v8a
+# 编译脚本或加入内核的文件有改动时也要重编
+CORE="$JNI/arm64-v8a/libmihomo.so"
+if [ ! -f "$CORE" ] || [ -n "$(find "$ROOT/scripts/build-mihomo-android.sh" "$ROOT/scripts/mihomo-android" -newer "$CORE" -type f)" ]; then
+  "$ROOT/scripts/build-mihomo-android.sh" arm64-v8a
+fi
 "$ROOT/scripts/fetch-geo.sh" >/dev/null
 GEO="$APP_DIR/app/src/main/assets/geo"
 rm -rf "$GEO" && mkdir -p "$GEO"

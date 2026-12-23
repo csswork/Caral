@@ -401,7 +401,7 @@ fn plan(s: &Settings, l: &Layout, regions: &Regions, geo: Option<&GeoIndex>) -> 
 
 impl Engine {
     /// 分类库索引，首次使用时载入。
-    fn geo_index(g: &Inner) -> Option<Arc<GeoIndex>> {
+    pub(super) fn geo_index(g: &Inner) -> Option<Arc<GeoIndex>> {
         let mut slot = g.geo.lock().unwrap_or_else(|e| e.into_inner());
         if slot.is_none() {
             crate::mihomo::ensure_geo(&g.paths.run(), g.resources.as_deref());

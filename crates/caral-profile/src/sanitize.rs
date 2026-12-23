@@ -70,6 +70,8 @@ pub struct RuntimeOptions {
     pub multi_route: Option<MultiRoute>,
     /// 按应用分流；None 表示没有设置
     pub routing: Option<crate::routing::RoutingPlan>,
+    /// 拦截广告；None 表示没有开启
+    pub ads: Option<crate::ads::AdsPlan>,
     /// 查询节点出口地区的通道，做法同测速通道：隐藏分组 + 一条只匹配查询域名的规则
     pub geo_route: Option<SpeedRoute>,
 }
@@ -249,6 +251,13 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     }
     if let Some(r) = &opts.routing {
         crate::routing::apply(&mut out, r);
+    }
+    if let Some(a) = &opts.ads {
+        crate::ads::apply(&mut out, a);
+        if opts.tun_fd.is_some() {
+            // 安卓：每条连接都查一次属于哪个应用，才能按应用统计
+            put(&mut out, "find-process-mode", "always".into());
+        }
     }
     if !opts.prepend_rules.is_empty() {
         let mut rules: Vec<Value> = opts.prepend_rules.iter().map(|r| Value::from(r.as_str())).collect();
@@ -611,6 +620,7 @@ mod tests {
             speed_route: None,
             multi_route: None,
             routing: None,
+            ads: None,
             geo_route: None,
         }
     }
