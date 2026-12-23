@@ -21,135 +21,186 @@
   <a href="docs/android-port.md">安卓说明</a>
 </p>
 
----
 
-> 名字取自狞猫（Caracal）。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zh/home-light.webp">
+    <img src="docs/screenshots/zh/home.webp" width="820" alt="Caral 连接页：当前节点、代理模式、流量曲线、网站测试和出口 IP">
+  </picture>
+</p>
 
-粘贴订阅链接就能用。端口、内核、规则语法都藏在合理的默认值后面；需要深入时，又有规则测试、自定义规则、连接记录、hosts 方案等完整工具——而且在每个平台上都是真正的原生应用。
+粘贴订阅链接就能用。端口、内核和规则语法都有合理的默认值；想细调时，可以按应用分流、限定国家、测试规则、查看每条连接。
+
+> 名字取自狞猫（Caracal）。截图中的节点、IP、设备和用量均为示例数据。
 
 ## 特色
 
-- **各平台原生界面**：macOS 用 SwiftUI，Windows 用 WinUI 3，安卓用 Jetpack Compose。不套 Electron、不用网页视图，占用小。
-- **一套 Rust 核心**：订阅解析、配置生成、内核管理、规则、局域网同步、AI 判断都在共享的 Rust 库里，通过 UniFFI 提供给各平台，行为一致。
-- **官方 mihomo 内核**：使用上游稳定版，固定版本并在构建时校验 SHA-256。不魔改、不来路不明。
-- **凭据不外泄**：订阅链接和 API Key 在 macOS 上存在仅你可读的本机文件里（更新后不再反复弹钥匙串授权框，旧版钥匙串里的会自动搬过来一次），Windows 存在凭据管理器（DPAPI）、安卓存在 Keystore 里，绝不写进日志；拒绝明文 `http://` 订阅链接。
-- **默认不需要管理员权限**：先用系统代理；虚拟网卡（TUN）按需开启，由一个小巧的特权助手负责，只转发白名单内的请求，且只为当前用户服务。
-- **每个请求都看得明白**：每条连接命中了哪条规则、走了哪个节点一目了然；可以用运行中的内核测试任意域名，一键添加规则。
-- **AI 辅助分流（可选）**：让任意 OpenAI 兼容模型判断某个域名该直连、走代理还是拒绝。只发送域名、端口和当前线路，每次请求都需你确认，结果在本地缓存。
-- **无服务器的局域网同步**：用一次性 6 位配对码配对设备，在局域网内端到端加密同步订阅、规则与设置，不经过任何服务器。
-- **双语且可扩展**：内置英文与简体中文；把 JSON 语言包放进数据目录即可新增语言，无需重新编译。
+- **按应用分流**：直接选“Netflix 走新加坡”“AI 服务走日本”，不用写规则。
+- **选国家就够了**：自动使用该国家最快的节点；节点不可用时换到同一国家的下一个，不会跑到别的国家。
+- **多个订阅一起用**：节点合并到一处，规则和分组以主订阅为准。
+- **每个平台都是原生界面**：macOS 用 SwiftUI，Windows 用 WinUI 3，安卓用 Jetpack Compose，不套网页。
+- **官方 mihomo 内核**：固定版本，构建时校验 SHA-256。
+- **没有账号、遥测和服务器**：订阅链接和 API Key 只保存在本机，不写进日志；设备之间在局域网内直接加密同步。
 
 ## 功能
 
 ### 连接
 
-- 一键连接 / 断开，记住上次的节点和模式。
-- 三种代理模式：**智能**（按规则分流，国内网站直连）、**全局**、**直连**（暂停代理但应用保持运行）。
+- 一键连接，记住上次的节点和模式。
+- 三种代理模式：**智能分流**（按规则走，国内网站直连）、**全局代理**、**直连**。
 - 三种接管方式：
-  - **系统代理**：浏览器和大多数应用直接可用，无需管理员权限。
-  - **TUN 虚拟网卡**：接管全部流量，包括终端和游戏（macOS 需一次性安装助手；安卓使用 `VpnService`）。
-  - **仅本地端口**：不改动系统设置，自行把应用指向 `127.0.0.1:<端口>`。
-- 实时面板：上下行速率、流量曲线、本次会话用量、运行时间、活动连接、内核版本与内存。
-- **出口 IP** 卡片：位置、运营商、ASN、组织、时区。
-- **网站测试**：按当前规则测量访问常用网站的真实耗时。
-- 启动时自动连接、开机自启、在菜单栏 / 通知区域安静运行。
+  - **系统代理**：浏览器和大多数应用直接可用，不需要管理员权限。
+  - **虚拟网卡（TUN）**：接管全部流量，包括终端和游戏。macOS 需安装一次助手，安卓使用系统 VPN。
+  - **仅本地端口**：不改系统设置，自行把应用指向 `127.0.0.1:<端口>`。
+- **FakeIP**：虚拟网卡开启时出现在首页，默认关闭。它用临时地址回应 DNS 查询，让代理网站打开更快；不兼容的域名可以排除。
+- 首页显示实时速度、流量曲线、活动连接、出口 IP，以及打开常用网站的实际耗时。
 
-### 订阅
+### 分流
 
-- 支持 Clash / Clash Meta YAML 订阅与节点分享链接。
-- 显示节点数、已用 / 剩余流量和到期时间；定时自动更新，也可手动更新。
-- **一键从 Clash Verge 导入**：节点和链接一并导入，不改动 Clash Verge。
-- 校验订阅中的引用并安全生成运行配置；过大或格式错误的订阅会给出明确提示。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zh/routing-light.webp">
+    <img src="docs/screenshots/zh/routing.webp" width="820" alt="Caral 分流页：每个应用使用的线路、新发现的应用和高级选项">
+  </picture>
+</p>
 
-### 智能选路
+- **按应用设置线路**：可选跟随主线路、某个国家最快的节点、指定节点、直连或拒绝。内置 120 多个常用应用和类别，也可以用域名或 IP 段自己建一个。
+- **自动换节点**：选了国家后，Caral 会测试该国家的全部节点并使用最快的；节点失效时几秒内换到下一个。不开“智能选路”也有效。
+- **新发现**：列出最近用到但还没设置的应用，可以逐个设置，或一次保持现状。
+- **批量修改与撤销**：可多选应用一起改，改错了能撤销。
+- **例外域名**：点开应用可以看到最近访问的域名，并单独修改其中一个。在电脑上还可以让整个程序都走同一条线路。
+- **高级**：测试一个网址会命中哪条规则、走哪条线路；批量粘贴手写规则；查看完整规则表和规则集。
 
-- **自动优选**：节点用着变慢、或持续有明显更快的节点时自动换过去；可限定在某个国家 / 地区内。
-- **故障切换**：节点连不上时几秒内换到备用节点，进行中的下载不断开；本机断网时不乱切。
-- **找最快节点**：实测下载速度，对比后一键采用。
-- **多节点并行**：指定的下载网站同时使用 2–3 个节点，多线程下载更快。
-- **记住每个网络**：家里、公司、手机流量分别记住最快的节点。不读取 Wi-Fi 名称。
-- 24 小时时间线与切换记录；每项都有独立开关，总开关默认关闭。
+<p align="center"><img src="docs/screenshots/zh/routing-app.webp" width="480" alt="Telegram 的分流设置：线路、整个程序和最近访问的域名"></p>
 
 ### 线路
 
-- 按国家 / 地区归类，点一下只看某个国家的节点。
-- 按分组展示，带国旗、协议和按延迟着色。
-- 列表 / 网格两种布局、可调卡片大小、搜索、按延迟排序。
-- 单个或整组测速；菜单栏可快速切换节点。
+<p align="center"><img src="docs/screenshots/zh/nodes.webp" width="820" alt="Caral 节点列表：按国家筛选，显示协议和延迟"></p>
 
-### 规则
+- 按国家或地区筛选，支持搜索、按延迟排序、列表和网格两种布局。
+- 可测试单个节点或全部节点；在 macOS 菜单栏也能快速切换。
 
-- 浏览订阅的全部规则，按直连 / 代理 / 拒绝筛选，按内容、类型或策略搜索。
-- 查看并更新规则集（rule providers）。
-- **规则测试**：输入域名或网址，查看内核实际命中的规则（包括 GEOSITE 和规则集）、走的线路和建连耗时。
-- **自定义规则**：完整域名、域名后缀、关键字、IP / CIDR 或进程，指向代理、直连、拒绝或指定分组。优先级高于订阅规则，订阅更新后依然保留，可排序、可单独启停。
-- **兜底域名**：本地记录没有命中具体规则的域名，可让 AI 批量判断，再把选中的建议添加为自定义规则。
+### 智能选路
+
+<p align="center"><img src="docs/screenshots/zh/smart.webp" width="820" alt="Caral 智能选路页：自动优选、故障切换、24 小时时间线和切换记录"></p>
+
+用于主线路，默认关闭，每一项都能单独开关。
+
+- **自动优选**：节点变慢，或持续有明显更快的节点时自动换过去，可限定国家或地区。
+- **故障切换**：节点连不上时几秒内换到备用节点；本机断网时不会乱切。
+- **找最快节点**：实际下载对比速度，而不只看延迟。
+- **记住每个网络**：家里、公司和手机流量分别记住最快的节点，不读取 Wi-Fi 名称。
+- **多节点并行**：指定的下载网站同时使用 2–3 个节点，适合多线程下载。
+
+### 订阅
+
+<p align="center"><img src="docs/screenshots/zh/subscriptions.webp" width="820" alt="Caral 订阅页：两个订阅合并使用，显示用量和到期时间"></p>
+
+- 支持 Clash / Clash Meta YAML 订阅和节点分享链接，只接受 `https://` 订阅地址。
+- 可以同时启用多个订阅；也可以随时改为只用其中一个。
+- 显示节点数、已用流量和到期时间，支持定时或手动更新。
+- macOS 和 Windows 可从 Clash Verge 导入，不改动原来的配置。
 
 ### 连接记录
 
-- 记录每个请求：目标、进程、命中规则、节点、流量与时间。
-- 按活动 / 已结束 / 失败筛选，按域名、进程、规则或节点搜索。
-- 断开单个或全部连接、复制域名，或直接为它添加规则。
+<p align="center"><img src="docs/screenshots/zh/connections.webp" width="820" alt="Caral 连接记录：目标、程序、命中的规则、线路、流量和时间"></p>
 
-### AI 判断（可选）
-
-- 识别域名背后的服务，并给出带置信度的分流建议。
-- 支持任意 OpenAI 兼容接口；API Key 存在仅你可读的本机文件里。
-- 隐私优先：只发送域名、端口、当前线路和命中的规则类型——绝不发送 IP、节点、分组或订阅信息。每次请求都需你确认，结果在本地缓存 30 天。
+- 查看每个请求来自哪个程序、命中哪条规则、走了哪个节点、用了多少流量。
+- 按活动、已结束或失败筛选，也可以搜索、断开连接，或直接为某个域名添加规则。
 
 ### Hosts（macOS）
 
-- 管理多套 hosts 方案，随时开关，全系统生效。
-- 表格或纯文本编辑，逐行启停，检测冲突并逐行校验。
-- 不改动系统 hosts 原有内容，Caral 只管理自己的区段。
-- **从 SwitchHosts 导入**，并保留各方案的开关状态。
-- 已启用方案中的域名可自动绕过代理，保证 hosts 生效。
+<p align="center"><img src="docs/screenshots/zh/hosts.webp" width="820" alt="Caral Hosts 页：多套方案和表格编辑器"></p>
+
+- 保存多套 hosts 方案并随时开关，可用表格或纯文本编辑。
+- 只管理 Caral 自己的区段，不改动系统原有内容；支持从 SwitchHosts 导入。
+
+### AI 判断（可选，macOS）
+
+- 识别域名属于什么服务，并建议直连、代理或拒绝；没认出的域名可以批量判断。
+- 支持任意 OpenAI 兼容接口。
+- 只发送域名、端口、当前线路和命中的规则类型，不发送 IP、节点、分组或订阅信息。每次发送前都需你确认，结果在本机缓存 30 天。
 
 ### 局域网同步
 
-- 发现同一网络中的其他 Caral 设备，用一次性 6 位配对码配对。
-- 在 Mac、Windows、安卓之间同步订阅、自定义规则和设置。
-- 端到端加密，配对后固定对方身份，不经过服务器。同步 AI API Key 需要双方单独开启。
+- 用一次性 6 位配对码连接 Mac、Windows 和安卓设备，端到端加密，不经过服务器。
+- 同步订阅、手写规则和常用设置；AI 的 API Key 需要两边都开启才会同步。
+- “分流”页里按应用做的设置目前不同步。
 
-### 系统集成（macOS）
+### macOS 集成
 
-- 菜单栏：连接开关、模式、快速选节点、「复制终端代理命令」。
-- 系统代理排除：本机 / 局域网地址、自定义域名、IP 与 CIDR 网段。
-- **系统代理守护**：其他应用改动系统代理后自动恢复。
-- 允许局域网设备：让手机、电视把这台 Mac 当作代理。
-- 浅色、深色或跟随系统；界面缩放（⌘= / ⌘− / ⌘0）。
+<table>
+  <tr>
+    <td width="42%"><img src="docs/screenshots/zh/menubar.webp" alt="Caral 菜单栏面板：连接开关、代理模式和快速选节点"></td>
+    <td valign="top">
+      <ul>
+        <li>菜单栏里可以开关连接、切换模式和节点、复制终端代理命令。</li>
+        <li>系统代理被其他软件改掉时自动恢复，也可以排除指定域名和 IP 段。</li>
+        <li>允许手机、电视通过这台 Mac 上网。</li>
+        <li>开机启动、启动后自动连接，记住窗口的位置和大小。</li>
+        <li>浅色、深色或跟随系统；界面大小可调。</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>查看完整设置页</b></summary>
+
+<p align="center"><img src="docs/screenshots/zh/settings.webp" width="820" alt="Caral 设置页全部选项"></p>
+
+</details>
+
+## 安卓版
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><b>连接</b><br><img src="docs/screenshots/zh/android-home.webp" alt="安卓版连接页"></td>
+    <td align="center" valign="top" width="33%"><b>分流</b><br><img src="docs/screenshots/zh/android-routing.webp" alt="安卓版分流页"></td>
+    <td align="center" valign="top" width="33%"><b>线路</b><br><img src="docs/screenshots/zh/android-nodes.webp" alt="安卓版节点列表"></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%"><b>智能选路</b><br><img src="docs/screenshots/zh/android-smart.webp" alt="安卓版智能选路页"></td>
+    <td align="center" valign="top" width="33%"><b>订阅</b><br><img src="docs/screenshots/zh/android-subscriptions.webp" alt="安卓版订阅页"></td>
+    <td align="center" valign="top" width="33%"><b>设置</b><br><img src="docs/screenshots/zh/android-settings.webp" alt="安卓版设置页"></td>
+  </tr>
+</table>
 
 ## 平台支持
 
 | 平台 | 界面 | 状态 | 说明 |
 |---|---|---|---|
-| macOS 14+（Apple 芯片） | SwiftUI | ✅ 功能完整 | 主窗口 + 菜单栏，特权助手实现 TUN，hosts 方案 |
-| Windows 10 2004+（x64 / ARM64） | WinUI 3 | 🟡 预览 | 无需管理员、免安装；TUN、hosts、AI 界面后续补齐 |
-| Android 8.0+（arm64） | Jetpack Compose | 🟡 预览 | 通过 `VpnService` 实现 TUN；AI 判断界面与 hosts 后续补齐 |
+| macOS 14+（Apple 芯片） | SwiftUI | ✅ 功能完整 | 主窗口与菜单栏，包含全部功能 |
+| Windows 10 2004+（x64 / ARM64） | WinUI 3 | 🟡 预览 | 免安装；暂无虚拟网卡、FakeIP、Hosts 和 AI 判断 |
+| Android 8.0+（arm64） | Jetpack Compose | 🟡 预览 | 通过系统 VPN 接管流量；暂无 Hosts 和 AI 判断，不能按程序分流 |
 
 详细进度见 [docs/windows-port.md](docs/windows-port.md) 与 [docs/android-port.md](docs/android-port.md)。
 
 ## 安装
 
-从 [Releases](https://github.com/csswork/Caral/releases/latest) 下载最新版本。
+从 [Releases](https://github.com/csswork/Caral/releases/latest) 下载对应的文件，`SHA256SUMS` 可用来核对下载是否完整。
 
-- **macOS**：解压后把 `Caral.app` 拖进「应用程序」。目前尚未公证，首次打开请右键选择「打开」，或运行：
+| 平台 | 文件 | 安装方法 |
+|---|---|---|
+| macOS | `Caral-mac-arm64.zip` | 解压后把 `Caral.app` 拖进“应用程序” |
+| Windows | `Caral-win-x64.zip` 或 `Caral-win-arm64.zip` | 解压到任意位置，运行 `Caral.exe` |
+| 安卓 | `Caral-android-arm64.apk` | 安装 APK，首次连接时允许 VPN 权限 |
 
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Caral.app
-  ```
+**macOS 首次打开**：Caral 尚未公证，系统可能会拦截。可在“系统设置 → 隐私与安全性”里选择仍要打开，或运行：
 
-- **Windows**：把 `Caral-win-x64.zip` 或 `Caral-win-arm64.zip` 解压到任意位置，运行 `Caral.exe`。无需安装，无需管理员权限。Caral 使用系统共享的微软 Windows App Runtime；电脑上没有时，首次启动会提示下载官方安装包（每台电脑只需装一次）。
-- **安卓**：安装 APK，首次连接时允许 VPN 权限。
+```bash
+xattr -dr com.apple.quarantine /Applications/Caral.app
+```
+
+**Windows 首次启动**：需要微软的 Windows App Runtime。电脑上没有时，Caral 会提示下载官方安装包，每台电脑只需装一次。
 
 ## 安全与隐私
 
-- 订阅链接和 API Key 只存在系统凭据库里，绝不写进日志。
-- 只接受 `https://` 订阅链接，下载大小有上限。
-- 内置的 mihomo 内核固定版本并校验 SHA-256。
-- macOS 的 TUN 助手以 root 运行内核，但只转发当前用户发出的白名单内控制请求；可随时在设置中移除。
-- 兜底域名历史与 AI 缓存只保存在本地数据目录（仅你本人可读）。
-- 无遥测、无账号、没有我们自己的服务器。
+- 订阅链接和 API Key 的保存位置：macOS 是仅你可读的本机文件，Windows 是凭据管理器，安卓由 Keystore 加密。它们都不会写进日志。
+- 订阅只接受 `https://`，下载大小有上限，生成运行配置前会校验内容。
+- macOS 的虚拟网卡助手以 root 运行内核，只转发当前用户发出的白名单内请求，可随时在设置中卸载。
+- 访问记录、未识别的域名和 AI 缓存只保存在本机。
+- 出口 IP、网站测试和测速会访问对应的第三方网站，例如 ipinfo.io 和 Cloudflare。
 
 ## 从源码构建
 
@@ -186,6 +237,17 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Run # Window
 ```bash
 scripts/build-android.sh         # 编译 cmfa 变体 mihomo、Rust 核心、Kotlin 绑定并打包 APK
 ```
+
+### 更新截图
+
+截图由脚本用示例数据生成，不会读取你的订阅：
+
+```bash
+scripts/build-macos.sh && scripts/screenshots.sh                         # macOS
+scripts/build-android.sh && scripts/screenshots-android.sh emulator-5554 # 安卓，需先启动模拟器
+```
+
+图片输出到 `tmp/screenshots/`，确认后缩小并转成 WebP，再放进 `docs/screenshots/`。
 
 ## 目录
 

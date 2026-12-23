@@ -21,135 +21,186 @@
   <a href="docs/android-port.md">Android notes</a>
 </p>
 
----
 
-> The name comes from the caracal, a small, quick wild cat.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/home-light.webp">
+    <img src="docs/screenshots/en/home.webp" width="820" alt="Caral Connect page with the current node, proxy mode, traffic chart, site test and exit IP">
+  </picture>
+</p>
 
-Paste a subscription link and you are connected. Caral hides ports, cores and rule syntax behind sensible defaults, while still giving power users rule testing, custom rules, a connection log, hosts profiles and more — all in a truly native app on each platform.
+Paste a subscription link and you are connected. Ports, the core and rule syntax have sensible defaults. When you want more control, you can choose a line for each app, stay within one country, test a rule or inspect any connection.
+
+> The name comes from the caracal, a small, quick wild cat. Nodes, IPs, devices and usage in the screenshots are sample data.
 
 ## Highlights
 
-- **Native on every platform** — SwiftUI on macOS, WinUI 3 on Windows, Jetpack Compose on Android. No Electron, no web view, small memory footprint.
-- **One Rust core** — subscription parsing, config generation, core management, rules, LAN sync and AI judgment live in a shared Rust library exposed through UniFFI, so all platforms behave the same.
-- **Official mihomo core** — the stable upstream build, pinned to a version and verified by SHA-256 at build time. No forks, no mystery binaries.
-- **Secrets stay secret** — subscription links and API keys live in a private file only you can read on macOS (no repeated Keychain prompts after updates; older Keychain entries are moved over once), Windows Credential Manager (DPAPI) or Android Keystore, and are never written to logs. Plain `http://` subscription links are refused.
-- **No admin rights by default** — Caral starts with the system proxy. TUN mode is opt-in, through a small privileged helper that only forwards an allow-listed set of requests, and only for you.
-- **Understand every request** — see which rule each connection hit and which node it used, test any domain against the live core, and add a rule in one click.
-- **AI-assisted routing (optional)** — ask any OpenAI-compatible model whether a domain should go direct, through the proxy or be rejected. Only the domain, port and current route are sent, you confirm every request, and answers are cached locally.
-- **Serverless LAN sync** — pair devices with a one-time 6-digit code and sync subscriptions, rules and settings end-to-end encrypted over your local network. Nothing goes through a server.
-- **Bilingual and extensible** — English and Simplified Chinese built in; drop a JSON language pack into the data folder to add another language without rebuilding.
+- **Routing by app**: choose “Netflix through Singapore” or “AI services through Japan” without writing rules.
+- **Just pick a country**: Caral uses its fastest node, and moves to the next one in the same country if that node fails.
+- **Several subscriptions at once**: their nodes are combined, while rules and groups come from your main subscription.
+- **Native on every platform**: SwiftUI on macOS, WinUI 3 on Windows and Jetpack Compose on Android. No web views.
+- **Official mihomo core**: pinned to one version and verified by SHA-256 at build time.
+- **No accounts, telemetry or servers**: subscription links and API keys stay on your device and out of the logs. Devices sync directly over your local network, encrypted.
 
 ## Features
 
 ### Connect
 
-- One-tap connect / disconnect; the last node and mode are remembered.
-- Three proxy modes: **Smart** (rule-based, domestic sites go direct), **Global** and **Direct** (proxy paused, app keeps running).
+- Connect in one click. Caral remembers your last node and mode.
+- Three proxy modes: **Smart** (follows the rules, domestic sites go direct), **Global** and **Direct**.
 - Three ways to capture traffic:
-  - **System proxy** — browsers and most apps just work, no admin rights.
-  - **TUN** — a virtual network adapter captures everything, terminal and games included (one-time helper install on macOS; `VpnService` on Android).
-  - **Local port only** — changes nothing system-wide; point apps at `127.0.0.1:<port>` yourself.
-- Live dashboard: upload / download speed, traffic chart, session totals, uptime, active connections, core version and memory.
-- **Exit IP** card with location, ISP, ASN, organization and time zone.
-- **Site test** — measure the real time to reach your favorite sites through the current rules.
-- Connect on launch, launch at login, and run quietly from the menu bar / notification area.
+  - **System proxy**: works for browsers and most apps, with no admin rights.
+  - **TUN**: captures everything, including terminals and games. macOS needs a one-time helper install; Android uses the system VPN.
+  - **Local port only**: changes no system settings; point apps at `127.0.0.1:<port>` yourself.
+- **FakeIP**: appears on the home page when TUN is on, and is off by default. It answers DNS queries with temporary addresses so proxied sites open faster. You can exclude domains that don't work with it.
+- The home page shows live speed, a traffic chart, active connections, your exit IP and the real time it takes to open your usual sites.
 
-### Subscriptions
+### Routing
 
-- Works with Clash / Clash Meta YAML subscriptions and node share links.
-- Shows node count, data used / remaining and expiry date; auto-updates on a schedule or on demand.
-- **One-step import from Clash Verge** — nodes and links come over, Clash Verge is left untouched.
-- References in the subscription are validated and the runtime config is generated safely; oversized or malformed subscriptions are rejected with a clear error.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/routing-light.webp">
+    <img src="docs/screenshots/en/routing.webp" width="820" alt="Caral Routing page with the line used by each app, newly found apps and advanced options">
+  </picture>
+</p>
 
-### Smart routing
+- **A line for each app**: follow the main line, use the fastest node in a country, pick one node, go direct or reject. More than 120 common apps and categories are built in, and you can create your own from domains or IP ranges.
+- **Automatic node changes**: when you choose a country, Caral tests all of its nodes and uses the fastest. If that node fails, it switches to the next within seconds. This works even with Smart routing off.
+- **Newly found**: lists apps you used recently but haven't set up. Set them one by one, or keep them all as they are.
+- **Bulk changes and undo**: select several apps to change them together, and undo a mistake.
+- **Domain exceptions**: open an app to see its recent domains and change just one. On a computer, you can also send the whole program through the same line.
+- **Advanced**: test which rule and line a URL uses, paste many manual rules at once, and view the full rule table and rule sets.
 
-- **Auto-select**: switches when the current node slows down or another stays clearly faster, optionally within one country or region.
-- **Failover**: moves to a backup node within seconds when a node stops working, without cutting downloads in progress. Stays put when your own connection is down.
-- **Find the fastest node**: compares real download speed and lets you switch in one click.
-- **Parallel nodes**: chosen download sites use 2–3 nodes at once for faster multi-connection downloads.
-- **Remembers each network**: keeps the fastest node for home, office and mobile data separately. Wi-Fi names are never read.
-- 24-hour timeline and switch history. Every feature has its own switch, and the master switch is off by default.
+<p align="center"><img src="docs/screenshots/en/routing-app.webp" width="480" alt="Routing settings for Telegram: line, whole program and recent domains"></p>
 
 ### Routes
 
-- Nodes grouped by country or region; filter to one with a click.
-- Grouped node list with country flags, protocol and color-coded latency.
-- List or grid layout with adjustable card size, search, sort by latency.
-- Test one node or the whole group; quick node switching from the menu bar.
+<p align="center"><img src="docs/screenshots/en/nodes.webp" width="820" alt="Caral node list with country filters, protocol and latency"></p>
 
-### Rules
+- Filter by country or region, search, sort by latency, and choose a list or grid.
+- Test one node or all of them. On macOS you can also switch nodes from the menu bar.
 
-- Browse all subscription rules, filter by Direct / Proxy / Reject, and search by content, type or policy.
-- View and update rule sets (rule providers).
-- **Rule tester** — enter a domain or URL to see the exact rule the core matches (GEOSITE and rule sets included), the route taken and connect time.
-- **Custom rules** — exact domain, domain suffix, keyword, IP / CIDR or process, routed to Proxy, Direct, Reject or a specific group. They take priority over subscription rules, survive subscription updates, and can be reordered or toggled.
-- **Fallback domains** — a local history of domains that matched no specific rule. Let AI triage them in bulk and add the ones you pick as custom rules.
+### Smart routing
+
+<p align="center"><img src="docs/screenshots/en/smart.webp" width="820" alt="Caral Smart routing page with auto-select, failover, a 24-hour timeline and switch history"></p>
+
+Smart routing manages the main line. It is off by default, and each part has its own switch.
+
+- **Auto-select**: switches when the node slows down or another stays clearly faster, optionally within one country or region.
+- **Failover**: moves to a backup within seconds when a node stops working, and stays put when your own connection is down.
+- **Find the fastest node**: compares real downloads, not just latency.
+- **Remember each network**: keeps the fastest node for home, work and mobile data separately. Wi-Fi names are never read.
+- **Parallel nodes**: chosen download sites use 2–3 nodes at once, which helps multi-connection downloads.
+
+### Subscriptions
+
+<p align="center"><img src="docs/screenshots/en/subscriptions.webp" width="820" alt="Caral Subscriptions page with two subscriptions in use, data usage and expiry dates"></p>
+
+- Works with Clash / Clash Meta YAML subscriptions and node share links. Subscription addresses must use `https://`.
+- Use several subscriptions together, or switch to just one at any time.
+- See node count, data used and expiry date. Update on a schedule or on demand.
+- Import from Clash Verge on macOS and Windows, leaving its own configuration untouched.
 
 ### Connections
 
-- Every request recorded: target, process, matched rule, node, traffic and time.
-- Filter by active / closed / failed, search by domain, process, rule or node.
-- Close one or all connections, copy a domain, or add a rule for it straight from the log.
+<p align="center"><img src="docs/screenshots/en/connections.webp" width="820" alt="Caral connection log with target, program, matched rule, line, traffic and time"></p>
 
-### AI judgment (optional)
-
-- Identify the service behind a domain and get a routing suggestion with a confidence score.
-- Works with any OpenAI-compatible endpoint; API key stored in a private file only you can read.
-- Privacy first: only the domain, port, current route and matched rule type are sent — never IPs, nodes, groups or subscription details. You confirm every request; results are cached locally for 30 days.
+- See which program made each request, which rule it matched, which node it used and how much data it moved.
+- Filter by active, closed or failed, search, close connections, or add a rule for a domain from the log.
 
 ### Hosts (macOS)
 
-- Keep several hosts profiles, switch them on and off, and apply them system-wide.
-- Table or plain-text editing, per-line toggles, conflict detection and line-level validation.
-- The original system hosts is never modified; Caral manages its own section.
-- **Import from SwitchHosts**, including which profiles are on.
-- Domains in enabled hosts profiles can bypass the proxy automatically so hosts take effect.
+<p align="center"><img src="docs/screenshots/en/hosts.webp" width="820" alt="Caral Hosts page with several profiles and a table editor"></p>
+
+- Keep several hosts profiles, switch them on and off, and edit them as a table or plain text.
+- Caral manages only its own section and leaves existing entries alone. You can import from SwitchHosts.
+
+### AI judgment (optional, macOS)
+
+- Identifies the service behind a domain and suggests direct, proxy or reject. Unrecognized domains can be checked in bulk.
+- Works with any OpenAI-compatible endpoint.
+- Sends only the domain, port, current route and matched rule type, never IPs, nodes, groups or subscription details. You confirm every request, and results are cached on your device for 30 days.
 
 ### LAN sync
 
-- Discover other Caral devices on the same network and pair with a one-time 6-digit code.
-- Sync subscriptions, custom rules and settings between Mac, Windows and Android.
-- End-to-end encrypted, device identity pinned after pairing, no server involved. Syncing the AI API key is a separate opt-in.
+- Pair Mac, Windows and Android devices with a one-time 6-digit code. Sync is end-to-end encrypted and uses no server.
+- Syncs subscriptions, manual rules and common settings. The AI API key syncs only if both devices turn it on.
+- Per-app settings from the Routing page do not sync yet.
 
-### System integration (macOS)
+### macOS integration
 
-- Menu bar extra with connect switch, mode, quick nodes and “copy terminal proxy command”.
-- System proxy exclusions: local / LAN addresses, custom domains, IPs and CIDR ranges.
-- **System proxy guard** restores the proxy if another app changes it.
-- Allow LAN devices — let phones and TVs use your Mac as a proxy.
-- Light, dark or follow system; interface scaling with ⌘= / ⌘− / ⌘0.
+<table>
+  <tr>
+    <td width="42%"><img src="docs/screenshots/en/menubar.webp" alt="Caral menu bar panel with the connection switch, proxy mode and quick nodes"></td>
+    <td valign="top">
+      <ul>
+        <li>Connect, change mode or node, and copy the terminal proxy command from the menu bar.</li>
+        <li>Restore the system proxy when another app changes it, and exclude chosen domains and IP ranges.</li>
+        <li>Let phones and TVs go online through your Mac.</li>
+        <li>Launch at login, connect on launch, and reopen the window where you left it.</li>
+        <li>Light, dark or system appearance, with adjustable interface size.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>See the full Settings page</b></summary>
+
+<p align="center"><img src="docs/screenshots/en/settings.webp" width="820" alt="Every option on the Caral Settings page"></p>
+
+</details>
+
+## Android
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><b>Connect</b><br><img src="docs/screenshots/en/android-home.webp" alt="Connect page on Android"></td>
+    <td align="center" valign="top" width="33%"><b>Routing</b><br><img src="docs/screenshots/en/android-routing.webp" alt="Routing page on Android"></td>
+    <td align="center" valign="top" width="33%"><b>Routes</b><br><img src="docs/screenshots/en/android-nodes.webp" alt="Node list on Android"></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%"><b>Smart routing</b><br><img src="docs/screenshots/en/android-smart.webp" alt="Smart routing page on Android"></td>
+    <td align="center" valign="top" width="33%"><b>Subscriptions</b><br><img src="docs/screenshots/en/android-subscriptions.webp" alt="Subscriptions page on Android"></td>
+    <td align="center" valign="top" width="33%"><b>Settings</b><br><img src="docs/screenshots/en/android-settings.webp" alt="Settings page on Android"></td>
+  </tr>
+</table>
 
 ## Platform support
 
 | Platform | UI | Status | Notes |
 |---|---|---|---|
-| macOS 14+ (Apple Silicon) | SwiftUI | ✅ Full feature set | Main window + menu bar, TUN via privileged helper, hosts profiles |
-| Windows 10 2004+ (x64 / ARM64) | WinUI 3 | 🟡 Preview | No admin needed, portable; TUN, hosts and AI screens coming later |
-| Android 8.0+ (arm64) | Jetpack Compose | 🟡 Preview | TUN via `VpnService`; AI judgment UI and hosts coming later |
+| macOS 14+ (Apple Silicon) | SwiftUI | ✅ Full feature set | Main window and menu bar, with every feature |
+| Windows 10 2004+ (x64 / ARM64) | WinUI 3 | 🟡 Preview | No installer; no TUN, FakeIP, Hosts or AI judgment yet |
+| Android 8.0+ (arm64) | Jetpack Compose | 🟡 Preview | Captures traffic through the system VPN; no Hosts or AI judgment yet, and no routing by program |
 
-See [docs/windows-port.md](docs/windows-port.md) and [docs/android-port.md](docs/android-port.md) for detailed progress.
+See [docs/windows-port.md](docs/windows-port.md) and [docs/android-port.md](docs/android-port.md) for detailed progress (in Chinese).
 
 ## Install
 
-Grab the latest build from [Releases](https://github.com/csswork/Caral/releases/latest).
+Download the file for your platform from [Releases](https://github.com/csswork/Caral/releases/latest). Use `SHA256SUMS` to check that the download is intact.
 
-- **macOS** — unzip and drag `Caral.app` to `/Applications`. The app is not notarized yet, so on first launch right-click it and choose **Open**, or run:
+| Platform | File | How to install |
+|---|---|---|
+| macOS | `Caral-mac-arm64.zip` | Unzip and drag `Caral.app` to Applications |
+| Windows | `Caral-win-x64.zip` or `Caral-win-arm64.zip` | Unzip anywhere and run `Caral.exe` |
+| Android | `Caral-android-arm64.apk` | Install the APK and allow the VPN permission when you first connect |
 
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Caral.app
-  ```
+**First launch on macOS**: Caral is not notarized yet, so macOS may block it. Choose to open it anyway in System Settings → Privacy & Security, or run:
 
-- **Windows** — unzip `Caral-win-x64.zip` or `Caral-win-arm64.zip` anywhere and run `Caral.exe`. No installer and no admin rights required. Caral uses the shared Microsoft Windows App Runtime; if it is missing, Caral offers to download the official installer on first launch (once per computer).
-- **Android** — install the APK and allow the VPN permission when you first connect.
+```bash
+xattr -dr com.apple.quarantine /Applications/Caral.app
+```
+
+**First launch on Windows**: Caral needs the Microsoft Windows App Runtime. If it is missing, Caral offers to download the official installer, once per computer.
 
 ## Security & privacy
 
-- Subscription links and API keys are stored only in the OS credential store and never logged.
-- Only `https://` subscription links are accepted; downloads are size-limited.
-- The bundled mihomo core is pinned and verified by SHA-256.
-- The macOS TUN helper runs the core as root but only forwards an allow-listed set of control requests from the current user; remove it any time in Settings.
-- Fallback-domain history and AI cache stay in the local data folder (readable only by you).
-- No telemetry, no accounts, no servers of our own.
+- Subscription links and API keys are kept in a file only you can read on macOS, in Credential Manager on Windows, and encrypted with Keystore on Android. They are never written to logs.
+- Subscriptions must use `https://`, downloads are size-limited, and content is validated before the runtime config is generated.
+- The macOS TUN helper runs the core as root and forwards only an allow-listed set of requests from the current user. You can remove it in Settings at any time.
+- Connection history, unrecognized domains and the AI cache stay on your device.
+- Exit IP, site tests and speed tests contact third-party sites, such as ipinfo.io and Cloudflare.
 
 ## Build from source
 
@@ -186,6 +237,17 @@ Pushing to GitHub runs `.github/workflows/windows.yml`, which builds x64 and ARM
 ```bash
 scripts/build-android.sh         # builds the cmfa-flavored mihomo, Rust core, Kotlin bindings and the APK
 ```
+
+### Updating the screenshots
+
+Scripts generate the screenshots from sample data and never read your subscriptions:
+
+```bash
+scripts/build-macos.sh && scripts/screenshots.sh                         # macOS
+scripts/build-android.sh && scripts/screenshots-android.sh emulator-5554 # Android; start an emulator first
+```
+
+Images go to `tmp/screenshots/`. Review them, then resize them, convert them to WebP and put them in `docs/screenshots/`.
 
 ## Project layout
 

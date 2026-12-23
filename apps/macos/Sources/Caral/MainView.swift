@@ -2,29 +2,27 @@ import CaralCore
 import SwiftUI
 
 struct MainView: View {
+    /// 截图用：不滚动，按内容高度完整展开
+    var expanded = false
     @Environment(AppModel.self) private var model
     @Environment(Localizer.self) private var i18n
 
     var body: some View {
         @Bindable var model = model
         HStack(spacing: 0) {
-            Sidebar()
+            Sidebar(topInset: expanded ? ui(20) : 0) // 截图里没有标题栏，给窗口按钮留出位置
             Group {
                 if model.profiles.isEmpty {
                     WelcomeView()
                 } else {
-                    ScrollView {
-                        content
-                            .frame(maxWidth: ui(960), alignment: .leading)
-                            .padding(.horizontal, Space.xxxl)
-                            .padding(.top, Space.l)
-                            .padding(.bottom, Space.huge)
-                            .frame(maxWidth: .infinity)
+                    if expanded {
+                        page.padding(.top, Space.xxl)
+                    } else {
+                        ScrollView { page }.scrollIndicators(.automatic)
                     }
-                    .scrollIndicators(.automatic)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.bg)
         }
         .foregroundStyle(Theme.text)
@@ -39,6 +37,15 @@ struct MainView: View {
         .frame(minWidth: ui(900), minHeight: ui(620))
         .id("\(i18n.code)-\(UIScale.shared.factor)") // 切换语言或界面大小时整体刷新
         .onChange(of: UIScale.shared.factor) { old, new in MainWindow.rescale(from: old, to: new) }
+    }
+
+    private var page: some View {
+        content
+            .frame(maxWidth: ui(960), alignment: .leading)
+            .padding(.horizontal, Space.xxxl)
+            .padding(.top, Space.l)
+            .padding(.bottom, Space.huge)
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var content: some View {
@@ -56,6 +63,7 @@ struct MainView: View {
 
 private struct Sidebar: View {
     @Environment(AppModel.self) private var model
+    var topInset: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
@@ -64,7 +72,7 @@ private struct Sidebar: View {
                 Text("Caral").font(.system(size: ui(19), weight: .bold, design: .rounded)) // 品牌字样：圆体，与圆角猫头图标呼应
             }
             .padding(.horizontal, Space.m)
-            .padding(.top, Space.xxl)
+            .padding(.top, Space.xxl + topInset)
             .padding(.bottom, Space.xxl)
 
             NavItem(tab: .home, title: L("nav.home"), icon: .power)

@@ -10,7 +10,7 @@ struct TitlebarBehavior: NSViewRepresentable {
     private final class Installer: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window else { return }
+            guard let window, !AppModel.shared.frozen else { return }
             TitlebarStrip.install(in: window)
             WindowPlacement.attach(to: window)
         }

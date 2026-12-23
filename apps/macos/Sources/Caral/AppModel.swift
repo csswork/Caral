@@ -175,6 +175,8 @@ final class AppModel {
     private var lanGeneration: UInt64?
     /// 开发截图时固定示例状态，不被后台刷新覆盖
     var lanFrozen = false
+    /// README 截图时为 true：界面只显示 `Demo` 里的示例数据，不再调用核心
+    var frozen = false
     var message: String?
     var showHelperSheet = false
 
@@ -245,7 +247,7 @@ final class AppModel {
         _ work: @escaping (CaralEngine) throws -> T,
         done: @escaping @MainActor (T) -> Void = { _ in }
     ) {
-        guard let engine else { return }
+        guard !frozen, let engine else { return }
         Task.detached {
             do {
                 let r = try work(engine)
@@ -339,6 +341,8 @@ final class AppModel {
         guard !profiles.isEmpty else { groups = []; return }
         perform({ try $0.groups() }) { g in self.applyGroups(g) }
     }
+
+    func showDemoGroups(_ g: [ProxyGroup]) { applyGroups(g) }
 
     private func applyGroups(_ g: [ProxyGroup]) {
         groups = g
@@ -842,7 +846,7 @@ final class AppModel {
     // MARK: - 分流
 
     func refreshRouting() {
-        guard !profiles.isEmpty, !savingRouting, let engine else { return }
+        guard !frozen, !profiles.isEmpty, !savingRouting, let engine else { return }
         let lang = Localizer.shared.code
         Task.detached {
             // 定期刷新，失败时保留原来的内容，不打扰用户
@@ -852,6 +856,7 @@ final class AppModel {
     }
 
     func refreshRoutingDomains(_ id: String) {
+        guard !frozen else { return }
         routingDomains = []
         perform({ try $0.routingDomains(id: id) }) { self.routingDomains = $0 }
     }
@@ -961,7 +966,7 @@ final class AppModel {
 
     /// 测试一个网站（已连接时经代理）。
     func testSite(_ site: TestSite) {
-        guard siteResults[site.url] != .testing, let engine else { return }
+        guard !frozen, siteResults[site.url] != .testing, let engine else { return }
         siteResults[site.url] = .testing
         let url = site.url
         Task.detached {
@@ -973,7 +978,7 @@ final class AppModel {
 
     /// 读取网站图标（本地缓存 7 天，每次启动只请求一次）。
     func loadSiteIcon(_ site: TestSite) {
-        guard !siteIconRequested.contains(site.url), let engine else { return }
+        guard !frozen, !siteIconRequested.contains(site.url), let engine else { return }
         siteIconRequested.insert(site.url)
         let url = site.url
         Task.detached {
@@ -1004,7 +1009,7 @@ final class AppModel {
 
     /// 查询出口 IP（已连接时经代理，反映的是实际出口）。
     func refreshIpInfo() {
-        guard !ipLoading, let engine else { return }
+        guard !frozen, !ipLoading, let engine else { return }
         ipLoading = true
         Task.detached {
             do {

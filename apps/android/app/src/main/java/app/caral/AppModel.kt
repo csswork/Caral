@@ -91,6 +91,9 @@ object AppModel {
     private val engine: CaralEngine get() = app.engine
     private val prefs get() = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
+    /** 截图时为 true：界面只显示示例数据，不再调用核心（见 debug 源码里的 Demo） */
+    var frozen = false
+
     var tab by mutableStateOf(Tab.HOME)
     var status by mutableStateOf<CoreStatus?>(null)
     var traffic by mutableStateOf(TrafficInfo(0u, 0u, 0u, 0u, 0u, 0u))
@@ -199,10 +202,11 @@ object AppModel {
 
     /** 后台执行；出错时复位所有进行中的标记并显示错误。 */
     private fun <T> perform(work: (CaralEngine) -> T, done: (T) -> Unit = {}) {
+        if (frozen) return
         scope.launch {
             try {
                 val r = withContext(Dispatchers.IO) { work(engine) }
-                done(r)
+                if (!frozen) done(r)
             } catch (e: Exception) {
                 busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
                 updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false; savingRouting = false
@@ -267,7 +271,7 @@ object AppModel {
         perform({ it.groups() }) { applyGroups(it) }
     }
 
-    private fun applyGroups(g: List<ProxyGroup>) {
+    internal fun applyGroups(g: List<ProxyGroup>) {
         groups = g
         nodeRegions = g.flatMap { it.nodes }.filter { it.region.isNotEmpty() }.associate { it.name to it.region }
         if (selectedGroup == null || g.none { it.name == selectedGroup && it.selectable && !it.purpose }) {
@@ -376,10 +380,10 @@ object AppModel {
 
     /** 定期刷新，失败时保留原来的内容，不打扰用户。 */
     fun refreshRouting() {
-        if (profiles.isEmpty() || savingRouting) return
+        if (frozen || profiles.isEmpty() || savingRouting) return
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { engine.routing(Localizer.code) }.getOrNull() } ?: return@launch
-            if (!savingRouting) routing = r
+            if (!frozen && !savingRouting) routing = r
         }
     }
 
@@ -642,6 +646,7 @@ object AppModel {
     }
 
     fun testSite(site: TestSite) {
+        if (frozen) return
         siteResults[site.url] = SiteResult.Testing
         scope.launch {
             siteResults[site.url] = try {
@@ -655,6 +660,7 @@ object AppModel {
     fun testAllSites() = testSites.forEach { testSite(it) }
 
     fun loadSiteIcon(site: TestSite) {
+        if (frozen) return
         if (!siteIconRequested.add(site.url)) return
         scope.launch {
             val bytes = runCatching { withContext(Dispatchers.IO) { engine.siteIcon(site.url) } }.getOrNull() ?: return@launch
@@ -663,6 +669,7 @@ object AppModel {
     }
 
     fun refreshIp() {
+        if (frozen) return
         if (ipLoading) return
         ipLoading = true
         ipError = null

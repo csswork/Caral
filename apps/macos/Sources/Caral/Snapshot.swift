@@ -11,6 +11,11 @@ enum Snapshot {
         let i18n = Localizer.shared
         let savedAppearance = model.appearance
         let savedLanguage = i18n.preference
+        if ProcessInfo.processInfo.environment["CARAL_SNAPSHOT_ONLY"] == "readme" {
+            await readme(into: dir)
+            NSApp.terminate(nil)
+            return
+        }
         try? await Task.sleep(for: .seconds(3))
         if ProcessInfo.processInfo.environment["CARAL_SNAPSHOT_ONLY"] == "scale" {
             await scales(into: dir)
@@ -55,6 +60,114 @@ enum Snapshot {
         model.appearance = savedAppearance
         i18n.preference = savedLanguage
         model.tab = .home
+    }
+
+    // MARK: - README
+
+    /// README 用图（CARAL_SNAPSHOT_ONLY=readme）：示例数据，每页按内容高度完整渲染，不被窗口裁掉。
+    /// 会改动外观、语言等偏好，要用单独的 bundle ID 和 CARAL_DATA_DIR 运行，见 scripts/screenshots.sh。
+    private static func readme(into dir: String) async {
+        let model = AppModel.shared
+        // 不切到前台、不抢焦点，但让控件按前台的样子绘制（否则开关是灰的）
+        let active: @convention(block) (AnyObject) -> Bool = { _ in true }
+        if let m = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) { method_setImplementation(m, imp_implementationWithBlock(active)) }
+        try? await Task.sleep(for: .seconds(1))
+        NSApp.windows.forEach { $0.orderOut(nil) }
+        UserDefaults.standard.set("list", forKey: "nodes.layout")
+        for lang in ["zh-Hans", "en"] {
+            Localizer.shared.preference = lang
+            Demo.fill(model)
+            for look in [AppearancePref.dark, .light] {
+                model.appearance = look
+                let out = { (name: String) in url(dir, "\(lang)-\(look.rawValue)-\(name)") }
+                let pages: [(AppModel.Tab, AppModel.NodesPane, String)] = [
+                    (.home, .list, "home"), (.nodes, .list, "nodes"), (.nodes, .smart, "smart"), (.rules, .list, "routing"),
+                    (.connections, .list, "connections"), (.subscriptions, .list, "subscriptions"), (.hosts, .list, "hosts"), (.settings, .list, "settings"),
+                ]
+                for (tab, pane, name) in pages {
+                    model.tab = tab
+                    model.nodesPane = pane
+                    await render(ReadmeWindow(), minHeight: 720, look, to: out(name))
+                }
+                model.tab = .rules
+                await render(AppDetailSheet(id: "sub:Telegram").modifier(ReadmeChrome(lights: false)), minHeight: 0, look, to: out("routing-app"))
+                await render(MenuBarView().modifier(ReadmeChrome(lights: false)), minHeight: 0, look, to: out("menubar"))
+            }
+        }
+    }
+
+    /// 主窗口内容按实际高度展开（滚动区域不截断），加上圆角、描边和窗口按钮。
+    private struct ReadmeWindow: View {
+        var body: some View { MainView(expanded: true).frame(width: 1180).modifier(ReadmeChrome(lights: true)) }
+    }
+
+    private struct ReadmeChrome: ViewModifier {
+        let lights: Bool
+
+        func body(content: Content) -> some View {
+            content
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.strokeStrong))
+                .overlay(alignment: .topLeading) {
+                    if lights {
+                        HStack(spacing: 8) {
+                            ForEach([0xFF5F57, 0xFEBC2E, 0x28C840] as [UInt32], id: \.self) { c in Circle().fill(Color(nsColor: NSColor(hex: c))).frame(width: 12, height: 12) }
+                        }
+                        .padding(16)
+                    }
+                }
+                .padding(1)
+        }
+    }
+
+    /// 离屏窗口不会成为当前窗口，开关等控件会画成未激活的灰色；让它自认为是当前窗口。
+    private final class ActiveWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+    }
+
+    private static func render(_ view: some View, minHeight: CGFloat, _ look: AppearancePref, to url: URL) async {
+        let host = NSHostingView(rootView: view.frame(minHeight: minHeight).environment(\.controlActiveState, .key).environment(AppModel.shared).environment(Localizer.shared))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let w = ActiveWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.appearance = look.nsAppearance
+        w.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .seconds(0.8))
+        host.frame.size = host.fittingSize // 出现后才加载的内容可能改变高度
+        w.setContentSize(host.frame.size)
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .seconds(0.3))
+        // 不管显示器是几倍屏，都按 2 倍输出
+        let size = host.bounds.size
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        paintSwitches(in: host, on: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// 离屏窗口里系统开关总是画成未激活的灰色；按 App 在前台时的样子补画打开的开关。
+    private static func paintSwitches(in host: NSView, on rep: NSBitmapImageRep) {
+        var found: [NSSwitch] = []
+        func walk(_ v: NSView) { if let s = v as? NSSwitch, s.state == .on { found.append(s) }; v.subviews.forEach(walk) }
+        walk(host)
+        guard !found.isEmpty, let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        for s in found {
+            var r = host.convert(s.alignmentRect(forFrame: s.bounds), from: s)
+            if host.isFlipped { r.origin.y = host.bounds.height - r.maxY }
+            NSColor(Theme.accent).setFill()
+            NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+            let d = r.height - 2
+            NSColor.white.setFill()
+            NSBezierPath(ovalIn: NSRect(x: r.maxX - d - 1, y: r.minY + 1, width: d, height: d)).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     /// 节点页的网格布局：临时切换布局偏好，截完恢复原值。
@@ -188,7 +301,7 @@ enum Snapshot {
         model.lanFrozen = true
         let now = Int64(Date().timeIntervalSince1970)
         model.lanInfo = LanSyncInfo(
-            enabled: true, deviceId: "c4a4210f90739167", deviceName: "Haibo 的 MacBook Pro", shareAiKey: false,
+            enabled: true, deviceId: "c4a4210f90739167", deviceName: "我的 MacBook Pro", shareAiKey: false,
             pairingCode: "482913", pairingSecsLeft: 96, pairingFailed: false, justPaired: nil, generation: 0,
             devices: [
                 LanDeviceInfo(id: "1f2e3d4c5b6a7980", name: "Studio iMac", paired: true, online: true, syncing: false, lastSync: now - 180, errorCode: nil, errorDetail: ""),

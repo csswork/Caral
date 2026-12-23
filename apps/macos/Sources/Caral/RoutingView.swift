@@ -146,11 +146,7 @@ struct RoutingView: View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionLabel(text: L("routing.rest"))
             VStack(spacing: 0) {
-                HStack(spacing: Space.l) {
-                    DisclosureRow(icon: .search, title: L("routing.unknown"), hint: L("routing.unknown_hint"), open: $showUnknown)
-                    visits(r.unknownToday)
-                }
-                .padding(.trailing, Space.xl)
+                DisclosureRow(icon: .search, title: L("routing.unknown"), hint: L("routing.unknown_hint"), trailing: r.unknownToday > 0 ? L("routing.today", r.unknownToday) : "", open: $showUnknown)
                 if showUnknown { unknown(r) }
                 if !r.domains.isEmpty {
                     RowDivider(inset: 0)
@@ -223,10 +219,6 @@ struct RoutingView: View {
         .padding(.leading, Space.xl).padding(.trailing, Space.xl)
     }
 
-    private func visits(_ n: UInt32) -> some View {
-        Text(n > 0 ? L("routing.today", n) : "")
-            .font(.system(size: FontSize.footnote).monospacedDigit()).foregroundStyle(Theme.text3)
-    }
 }
 
 extension View {
@@ -436,6 +428,7 @@ struct DisclosureRow: View {
     let icon: IconName
     let title: String
     let hint: String
+    var trailing = ""
     @Binding var open: Bool
 
     var body: some View {
@@ -447,6 +440,7 @@ struct DisclosureRow: View {
                     Text(hint).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3).lineLimit(1)
                 }
                 Spacer()
+                Text(trailing).font(.system(size: FontSize.footnote).monospacedDigit()).foregroundStyle(Theme.text3)
                 Icon(.chevronRight, size: IconSize.s).rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Theme.text3)
             }
             .padding(.horizontal, Space.xl)
@@ -483,7 +477,7 @@ struct RoutingBulkBar: View {
 
 // MARK: - 应用详情
 
-private struct AppDetailSheet: View {
+struct AppDetailSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let id: String
@@ -527,7 +521,7 @@ private struct AppDetailSheet: View {
                     Spacer()
                     RouteMenu(route: a.route, reset: model.resetAction(a)) { model.setAppRoute([a.id], name: a.name, route: $0) }
                 }
-                .padding(.horizontal, Space.xl).frame(minHeight: RowHeight.double)
+                .padding(.horizontal, Space.xl).padding(.vertical, Space.l).frame(minHeight: RowHeight.double)
                 if let p = a.program {
                     RowDivider(inset: 0)
                     ToggleRow(icon: .window, title: L("routing.whole_title"), hint: L("routing.whole_hint", p), isOn: Binding(
@@ -566,7 +560,7 @@ private struct AppDetailSheet: View {
 
 // MARK: - 添加
 
-private struct AddAppSheet: View {
+struct AddAppSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let onAdded: (String) -> Void
