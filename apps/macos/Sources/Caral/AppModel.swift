@@ -5,11 +5,15 @@ import ServiceManagement
 import SwiftUI
 import SystemConfiguration
 
-struct TrafficSample: Identifiable {
-    let id: Int
+struct TrafficSample {
     let up: Double
     let down: Double
-    var time = Date()
+    let time: Date
+
+    /// `end` 之前 `seconds` 秒，没有流量
+    static func idle(_ seconds: Int, before end: Date) -> [TrafficSample] {
+        (0 ..< seconds).map { TrafficSample(up: 0, down: 0, time: end.addingTimeInterval(Double($0 - seconds))) }
+    }
 }
 
 /// 首页「网站测试」里的一个网站
@@ -49,14 +53,21 @@ final class AppModel {
     enum Tab: Hashable { case home, nodes, rules, connections, subscriptions, hosts, settings }
 
     var tab: Tab = .home
-    var status: CoreStatus?
-    var traffic = TrafficInfo(up: 0, down: 0, totalUp: 0, totalDown: 0, memory: 0, activeConnections: 0)
-    var history: [TrafficSample] = {
-        let now = Date()
-        return (0 ..< trafficHistorySeconds).map {
-            TrafficSample(id: $0, up: 0, down: 0, time: now.addingTimeInterval(Double($0 - trafficHistorySeconds)))
+    /// 核心状态，每秒读一次。运行时长每秒都变，单独放在 `uptime`（这里的 `uptimeSecs` 恒为 0）：
+    /// 混在一起的话，凡是用到「是否已连接」的界面，连同菜单栏图标，每秒都要重画一遍。
+    var status: CoreStatus? {
+        get { core }
+        set {
+            var s = newValue
+            uptime = s?.uptimeSecs ?? 0
+            s?.uptimeSecs = 0
+            if core != s { core = s }
         }
-    }()
+    }
+    private var core: CoreStatus?
+    private(set) var uptime: UInt64 = 0
+    var traffic = TrafficInfo(up: 0, down: 0, totalUp: 0, totalDown: 0, memory: 0, activeConnections: 0)
+    var history = TrafficSample.idle(trafficHistorySeconds, before: Date())
 
     /// 首页：网站测试、出口 IP、局域网地址
     var testSites: [TestSite] = {
@@ -190,7 +201,6 @@ final class AppModel {
     let engine: CaralEngine?
     private var timer: Timer?
     private var ticking = false
-    private var sampleId = trafficHistorySeconds
 
     private init() {
         appearance = AppearancePref(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
@@ -301,9 +311,7 @@ final class AppModel {
             self.status = s
             self.traffic = t
             self.ticking = false
-            self.sampleId += 1
-            self.history.removeFirst()
-            self.history.append(TrafficSample(id: self.sampleId, up: Double(t.up), down: Double(t.down), time: Date()))
+            self.record(t)
             if wasConnected != s.connected { self.refreshGroups() }
             // 后台自动切换了节点：更新分组与切换记录
             if self.smartGeneration != generation {
@@ -314,6 +322,15 @@ final class AppModel {
             if let c { self.connections = c }
             if let lan { self.applyLan(lan) }
         }
+    }
+
+    /// 记下这一秒的流量。睡眠期间没有记录，醒来后补成 0，让曲线始终是最近 5 分钟：
+    /// 横轴要是跨了几小时，曲线会挤成一团，每秒还得排几百个时间刻度。
+    private func record(_ t: TrafficInfo) {
+        let now = Date()
+        let missed = Int(now.timeIntervalSince(history.last?.time ?? now))
+        let gap = missed > 10 ? TrafficSample.idle(min(missed, trafficHistorySeconds), before: now) : []
+        history = Array((history + gap + [TrafficSample(up: Double(t.up), down: Double(t.down), time: now)]).suffix(trafficHistorySeconds))
     }
 
     func reloadAll(then: @escaping @MainActor () -> Void = {}) {

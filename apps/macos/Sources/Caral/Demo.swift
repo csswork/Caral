@@ -40,7 +40,7 @@ enum Demo {
             let x = Double(i)
             let wave = 2.6 + 1.7 * sin(x / 19) + 1.1 * sin(x / 6.3) + (i > 120 && i < 190 ? 5.4 * sin((x - 120) / 70 * .pi) : 0) + (i > 255 ? 4.2 * sin((x - 255) / 45 * .pi) : 0)
             let down = max(0.15, wave) * 1_000_000
-            return TrafficSample(id: i, up: down * 0.09 + 60_000 * (1 + sin(x / 11)), down: down, time: start.addingTimeInterval(x - Double(trafficHistorySeconds)))
+            return TrafficSample(up: down * 0.09 + 60_000 * (1 + sin(x / 11)), down: down, time: start.addingTimeInterval(x - Double(trafficHistorySeconds)))
         }
         m.helperState = .ready
         m.vergeCount = 0

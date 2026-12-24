@@ -42,8 +42,8 @@ struct HomeView: View {
     }
 
     private var subtitle: String {
-        guard let s = model.status, s.connected else { return L("home.subtitle_idle") }
-        return L("home.subtitle_running", Fmt.uptime(s.uptimeSecs))
+        guard model.connected else { return L("home.subtitle_idle") }
+        return L("home.subtitle_running", Fmt.uptime(model.uptime))
     }
 
     /// 订阅名 + 剩余流量；几个订阅一起使用时为主订阅名 + 其余数量
@@ -234,7 +234,6 @@ struct PowerButton: View {
     /// 圆盘内是否显示「点击连接」等文字（小尺寸时只留图标）
     var showsLabel = true
     @State private var hovering = false
-    @State private var pulse = false
 
     var body: some View {
         let on = model.connected
@@ -242,14 +241,7 @@ struct PowerButton: View {
         Button { model.toggleConnect() } label: {
             ZStack {
                 Circle().strokeBorder(on ? Theme.accentLine : Theme.stroke, lineWidth: 1)
-                if on {
-                    Circle()
-                        .stroke(Theme.accent.opacity(0.45), lineWidth: ui(1.5))
-                        .padding(ring)
-                        .scaleEffect(pulse ? 1.16 : 1)
-                        .opacity(pulse ? 0 : 1)
-                        .animation(.easeOut(duration: 2.2).repeatForever(autoreverses: false), value: pulse)
-                }
+                if on { PulseRing().padding(ring).allowsHitTesting(false) }
                 Circle()
                     .fill(on
                         ? AnyShapeStyle(LinearGradient(colors: [Theme.accentTop, Theme.accent], startPoint: .top, endPoint: .bottom))
@@ -281,7 +273,6 @@ struct PowerButton: View {
         .onHover { hovering = $0 }
         .pointer()
         .disabled(model.busy)
-        .onAppear { pulse = true }
         .help(actionText)
         .accessibilityLabel(actionText)
     }
@@ -290,6 +281,67 @@ struct PowerButton: View {
         let on = model.connected
         if model.busy { return on ? L("home.disconnecting") : L("home.connecting") }
         return on ? L("home.tap_disconnect") : L("home.tap_connect")
+    }
+}
+
+/// 连接后的呼吸光环。用 Core Animation，由系统合成：SwiftUI 的循环动画要 App 自己跟着屏幕刷新率（最高 120 次/秒）逐帧计算。
+private struct PulseRing: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { RingView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class RingView: NSView {
+        private let ring = CAShapeLayer()
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            ring.fillColor = nil
+            ring.lineWidth = ui(1.5)
+            layer?.addSublayer(ring)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override var wantsUpdateLayer: Bool { true }
+
+        /// 外观或屏幕缩放变化时系统会再调用一次
+        override func updateLayer() {
+            still {
+                ring.strokeColor = NSColor(Theme.accent).withAlphaComponent(0.45).cgColor
+                ring.contentsScale = window?.backingScaleFactor ?? 2
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            still {
+                ring.frame = bounds
+                ring.path = CGPath(ellipseIn: bounds, transform: nil)
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            (scale.fromValue, scale.toValue) = (1, 1.16)
+            let fade = CABasicAnimation(keyPath: "opacity")
+            (fade.fromValue, fade.toValue) = (1, 0)
+            let pulse = CAAnimationGroup()
+            pulse.animations = [scale, fade]
+            pulse.duration = 2.2
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            pulse.repeatCount = .infinity
+            pulse.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+            ring.add(pulse, forKey: "pulse")
+        }
+
+        private func still(_ change: () -> Void) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            change()
+            CATransaction.commit()
+        }
     }
 }
 
@@ -342,27 +394,20 @@ private struct Legend: View {
 }
 
 /// 上下行曲线，共用一个刻度。
+/// Swift Charts 只画坐标轴，曲线自己画：几百个点都交给它，每秒重排一次再加动画，要占四分之一个 CPU 核心。
 private struct TrafficChart: View {
     let samples: [TrafficSample]
     let active: Bool
 
     var body: some View {
         let peak = max(16 * 1024, samples.map { max($0.up, $0.down) }.max() ?? 0) * 1.15
+        let start = samples.first?.time ?? .now
+        let end = max(samples.last?.time ?? .now, start.addingTimeInterval(1))
+        let margin = ui(1)
         Chart {
-            ForEach(samples) { s in
-                AreaMark(x: .value("t", s.time), y: .value("v", s.down), series: .value("k", "down"))
-                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.28), Theme.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.monotone)
-                LineMark(x: .value("t", s.time), y: .value("v", s.down), series: .value("k", "down"))
-                    .foregroundStyle(active ? Theme.accent : Theme.strokeStrong)
-                    .lineStyle(StrokeStyle(lineWidth: ui(1.6)))
-                    .interpolationMethod(.monotone)
-                LineMark(x: .value("t", s.time), y: .value("v", s.up), series: .value("k", "up"))
-                    .foregroundStyle(active ? Theme.amberFill : Theme.strokeStrong)
-                    .lineStyle(StrokeStyle(lineWidth: ui(1.4)))
-                    .interpolationMethod(.monotone)
-            }
+            RuleMark(y: .value("v", 0)).foregroundStyle(.clear).accessibilityHidden(true) // 看不见；空的 Chart 要 macOS 27 才支持
         }
+        .chartXScale(domain: start ... end)
         .chartYScale(domain: 0 ... peak)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
@@ -384,8 +429,54 @@ private struct TrafficChart: View {
                     .foregroundStyle(Theme.text3)
             }
         }
-        .animation(.easeOut(duration: 0.3), value: samples.last?.id)
+        .chartPlotStyle { plot in
+            plot.overlay {
+                Canvas { ctx, canvas in
+                    // 画布上下各多出一点，贴着底边的线才不会被裁掉一半
+                    let size = CGSize(width: canvas.width, height: canvas.height - 2 * margin)
+                    ctx.translateBy(x: 0, y: margin)
+                    let curve = { (value: KeyPath<TrafficSample, Double>) in
+                        monotoneCurve(samples.map {
+                            CGPoint(
+                                x: size.width * $0.time.timeIntervalSince(start) / end.timeIntervalSince(start),
+                                y: size.height * (1 - $0[keyPath: value] / peak)
+                            )
+                        })
+                    }
+                    let down = curve(\.down)
+                    var area = down
+                    area.addLine(to: CGPoint(x: size.width, y: size.height))
+                    area.addLine(to: CGPoint(x: 0, y: size.height))
+                    area.closeSubpath()
+                    ctx.fill(area, with: .linearGradient(
+                        Gradient(colors: [Theme.accent.opacity(0.28), Theme.accent.opacity(0.02)]),
+                        startPoint: CGPoint(x: 0, y: area.boundingRect.minY), endPoint: CGPoint(x: 0, y: size.height)
+                    ))
+                    ctx.stroke(down, with: .color(active ? Theme.accent : Theme.strokeStrong), lineWidth: ui(1.6))
+                    ctx.stroke(curve(\.up), with: .color(active ? Theme.amberFill : Theme.strokeStrong), lineWidth: ui(1.4))
+                }
+                .padding(.vertical, -margin)
+            }
+        }
     }
+}
+
+/// 单调三次曲线：经过每个点，尖峰两侧不会冲过头。
+private func monotoneCurve(_ pts: [CGPoint]) -> Path {
+    var p = Path()
+    guard pts.count > 1 else { return p }
+    let slopes = zip(pts, pts.dropFirst()).map { a, b in (b.y - a.y) / max(b.x - a.x, 0.001) }
+    // 每个点的切线：两侧斜率的调和平均；一升一降的地方（峰、谷）取水平
+    let tangents = pts.indices.map { i -> CGFloat in
+        let a = slopes[max(i - 1, 0)], b = slopes[min(i, slopes.count - 1)]
+        return a * b > 0 ? 2 * a * b / (a + b) : 0
+    }
+    p.move(to: pts[0])
+    for i in slopes.indices {
+        let a = pts[i], b = pts[i + 1], dx = (b.x - a.x) / 3
+        p.addCurve(to: b, control1: CGPoint(x: a.x + dx, y: a.y + dx * tangents[i]), control2: CGPoint(x: b.x - dx, y: b.y - dx * tangents[i + 1]))
+    }
+    return p
 }
 
 /// 数据小格：图标 + 名称 + 数值。
@@ -652,7 +743,8 @@ private struct IpInfoCard: View {
 /// 两列信息表：左侧名称，右侧数值。
 private struct InfoList: View {
     struct Item: Identifiable {
-        let id = UUID()
+        /// 名称不变就是同一行；用随机值的话每次刷新都会整张重建，选中的文字也会丢
+        var id: String { label }
         let label: String
         let value: AnyView
     }
@@ -684,6 +776,13 @@ private func valueText(_ s: String, mono: Bool = false) -> AnyView {
     )
 }
 
+/// 运行时长每秒都变，单独成一个视图，免得整张卡片跟着重算。
+private struct UptimeText: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View { valueText(model.connected ? Fmt.clock(model.uptime) : "—", mono: true) }
+}
+
 private struct CoreInfoCard: View {
     @Environment(AppModel.self) private var model
 
@@ -696,7 +795,7 @@ private struct CoreInfoCard: View {
                     .init(label: L("home.core_version"), value: valueText(coreVersion)),
                     .init(label: L("home.local_proxy"), value: valueText("127.0.0.1:\(port)", mono: true)),
                     .init(label: L("home.lan_proxy"), value: lanValue(port)),
-                    .init(label: L("home.uptime"), value: valueText(model.connected ? Fmt.clock(model.status?.uptimeSecs ?? 0) : "—", mono: true)),
+                    .init(label: L("home.uptime"), value: AnyView(UptimeText())),
                     .init(label: L("home.rule_count"), value: valueText(ruleCount)),
                 ])
             }
