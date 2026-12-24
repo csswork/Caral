@@ -4,6 +4,7 @@
 //! 下载流量靠配置里的测速通道（隐藏分组 + 一条域名规则，见 `sanitize::SpeedRoute`）走指定节点，
 //! 不影响其他流量。只给出结果，是否切换由用户决定。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -14,7 +15,7 @@ use serde_json::Value;
 
 use caral_profile::Profile;
 use caral_profile::custom::{self, CustomKind, CustomRule, Target};
-use caral_profile::sanitize::multi_group_name;
+use caral_profile::sanitize::{is_anytls, multi_group_name};
 
 use super::{Engine, Inner, MultiRoute, ProxyMode, Settings, SpeedRoute, speed_group_name};
 use crate::controller::Controller;
@@ -23,15 +24,16 @@ use crate::paths::write_private;
 use crate::region::Regions;
 
 const DEFAULT_SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes=4194304";
-/// 每个节点测几轮。出口网络会波动，只测一次容易误判；第二轮倒序，避免总是先测的占便宜
-const ROUNDS: usize = 2;
-/// 每轮最多下载多少字节、下载多久
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
-const MAX_TIME: Duration = Duration::from_secs(2);
+/// 找最快节点时每次下载多少、最多多久。加上复核最多下载 7 次，总共不超过 40 MB
+const TEST_BYTES: u64 = 5_700_000;
+const TEST_TIME: Duration = Duration::from_secs(3);
+/// 自动选路对比时每次下载多少、最多多久。再少就分不清节点是到了上限，还是仍在提速
+const SAMPLE_BYTES: u64 = 4_000_000;
+const SAMPLE_TIME: Duration = Duration::from_millis(3500);
 /// 建立连接到收到响应头的上限
 const HEAD_TIMEOUT: Duration = Duration::from_secs(6);
-/// 丢弃开头这段时间的数据：TCP 还在提速，不代表稳定速度
-const WARMUP: Duration = Duration::from_millis(500);
+/// 速度至少按结束前这么久来算：数据是一批一批到的，看得太短会忽高忽低
+const TAIL: f64 = 0.3;
 /// 测延迟的并发数。同时测全部节点会互相抢带宽，结果偏高
 const SCREEN_WORKERS: usize = 8;
 const SCREEN_TIMEOUT_MS: u32 = 5000;
@@ -51,6 +53,8 @@ pub struct SmartSettings {
     pub failover: bool,
     /// 记住每个网络里最快的节点，重新连接或换网络时直接用
     pub remember: bool,
+    /// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
+    pub keep_idle: bool,
     /// 多节点并行：`parallel_sites` 的连接轮流分给几个节点
     pub parallel: bool,
     /// 使用多节点并行的网站域名（含子域名）
@@ -61,7 +65,7 @@ pub struct SmartSettings {
 
 impl Default for SmartSettings {
     fn default() -> Self {
-        Self { enabled: false, auto_best: true, failover: true, remember: true, parallel: false, parallel_sites: Vec::new(), speed_url: DEFAULT_SPEED_URL.into() }
+        Self { enabled: false, auto_best: true, failover: true, remember: true, keep_idle: true, parallel: false, parallel_sites: Vec::new(), speed_url: DEFAULT_SPEED_URL.into() }
     }
 }
 
@@ -73,6 +77,9 @@ pub struct SpeedNode {
     pub delay_ms: Option<u32>,
     /// 下载速度，字节/秒；失败时为空
     pub speed: Option<u64>,
+    /// 下完时还在提速，没有测到上限：`speed` 只是下限。是当前节点时，说明不用换
+    #[serde(default)]
+    pub at_least: bool,
 }
 
 /// 一次「找最快节点」的结果。
@@ -94,7 +101,7 @@ pub struct SpeedReport {
     pub nodes: Vec<SpeedNode>,
     /// 共下载的字节数
     pub bytes: u64,
-    /// 有节点两轮的速度相差一倍以上：网络波动大，结果仅供参考
+    /// 有节点两次的速度相差一倍以上：网络波动大，结果仅供参考
     #[serde(default)]
     pub unstable: bool,
 }
@@ -134,12 +141,12 @@ impl Runtime {
         Self { busy: AtomicBool::new(false), cancel: AtomicBool::new(false), progress: Mutex::default(), reports: Mutex::new(reports), path }
     }
 
-    /// 24 小时内在这个网络里实测过的下载速度（节点 → 字节/秒），同一节点取最近一次。
-    pub(super) fn recent_speeds(&self, profile: &str, network: &str) -> std::collections::HashMap<String, u64> {
+    /// 24 小时内在这个网络里实测过的下载速度（节点 → 字节/秒、是否只是下限），同一节点取最近一次。
+    pub(super) fn recent_speeds(&self, profile: &str, network: &str) -> std::collections::HashMap<String, (u64, bool)> {
         let since = unix_now() - 86_400;
         let reports = self.reports.lock().unwrap_or_else(|e| e.into_inner());
         let recent = reports.iter().rev().filter(|r| r.profile_id == profile && r.network == network && r.tested_at > since);
-        recent.flat_map(|r| &r.nodes).map(|n| (n.name.clone(), n.speed.unwrap_or(0))).collect()
+        recent.flat_map(|r| &r.nodes).map(|n| (n.name.clone(), (n.speed.unwrap_or(0), n.at_least))).collect()
     }
 
     fn set_progress(&self, p: SpeedProgress) {
@@ -179,6 +186,17 @@ impl Drop for RestoreRoute<'_> {
     }
 }
 
+/// 「保留连接」开着时，AnyTLS 节点的空闲连接保留多久（秒）；None 表示用内核的默认值。
+/// 安卓上短一些：那里的内核不发保活包，移动网络过几分钟就会丢掉没有动静的连接。
+pub(super) fn idle_secs(s: &Settings, android: bool) -> Option<u32> {
+    (s.smart.enabled && s.smart.keep_idle).then_some(if android { 120 } else { 300 })
+}
+
+/// 订阅里的 AnyTLS 节点。
+pub(super) fn anytls_nodes(p: &Profile) -> HashSet<String> {
+    p.seq("proxies").iter().filter(|v| is_anytls(v)).filter_map(|v| v["name"].as_str().map(str::to_owned)).collect()
+}
+
 pub(super) fn unix_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
@@ -200,10 +218,11 @@ impl<'a> SpeedSource<'a> {
         Ok(Self { _restore: RestoreRoute { ctl, route }, _busy: busy, rt, port, url })
     }
 
-    /// 经 `node` 下载一小段（最多 3 MB、3.5 秒），返回其中最快一秒的速度：连接要几秒才能提到满速，取平均会严重低估。
-    pub(super) fn sample(&self, node: &str, stop: &AtomicBool) -> Option<u64> {
+    /// 经 `node` 下载一小段（最多 4 MB、3.5 秒），返回接近结束时的速度。
+    pub(super) fn sample(&self, node: &str, stop: &AtomicBool) -> Option<Measured> {
         self._restore.ctl.select(&self._restore.route.group, node).ok()?;
-        peak_speed(&measure(&self.rt, self.port, self.url, 3 * 1024 * 1024, Duration::from_millis(3500), stop).0)
+        let d = measure(&self.rt, self.port, self.url, SAMPLE_BYTES, SAMPLE_TIME, stop);
+        tail_speed(&d.samples, d.finished)
     }
 }
 
@@ -314,46 +333,69 @@ fn finalists(delays: &[(String, Option<u32>)], current: Option<&str>) -> Vec<(St
     out
 }
 
-/// 合并一个节点各轮的速度：取最好的一轮（短暂拥堵只会拉低速度），并判断是否波动过大。
-fn merge_rounds(rounds: &[Option<u64>]) -> (Option<u64>, bool) {
-    let best = rounds.iter().copied().flatten().max();
-    let unstable = best.is_some_and(|b| rounds.iter().any(|r| r.unwrap_or(0) < b / 2));
+/// 一次下载测出的速度。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Measured {
+    /// 字节/秒
+    pub speed: u64,
+    /// 下完时还在提速：真实的上限更高，`speed` 只是当时达到的速度
+    pub rising: bool,
+}
+
+impl Measured {
+    pub(super) const FAILED: Self = Self { speed: 0, rising: false };
+}
+
+/// 由（距响应头的时间, 累计字节）算下载接近结束时的速度。
+///
+/// 连接刚建立时要好几个来回才能提到满速，全程平均量到的主要是离得多远；而 AnyTLS 会复用已经提过速的连接，
+/// 同一个节点因此能差 8 倍。所以只看后面：从「收到一半」与「结束前 0.3 秒」里较早的时刻算到结束。
+/// 几 MB 不一定够快的节点提到满速，这时再和之前同样长的一段比，明显更快就说明还在提速，没有测到上限。
+///
+/// `finished` 表示下完了要的大小；到了时限才停的，不会是还在提速。
+fn tail_speed(samples: &[(Duration, u64)], finished: bool) -> Option<Measured> {
+    let points: Vec<(f64, f64)> = std::iter::once((0.0, 0.0)).chain(samples.iter().map(|(t, b)| (t.as_secs_f64(), *b as f64))).collect();
+    let &(end, total) = points.last().filter(|(_, b)| *b > 0.0)?;
+    let between = |(x0, y0): (f64, f64), (x1, y1): (f64, f64), x: f64| if x1 > x0 { y0 + (y1 - y0) * (x - x0) / (x1 - x0) } else { y1 };
+    let received = |t: f64| {
+        let i = points.partition_point(|p| p.0 < t).clamp(1, points.len() - 1);
+        between(points[i - 1], points[i], t)
+    };
+    let half = points.iter().position(|p| p.1 >= total / 2.0)?.max(1);
+    let half = between((points[half - 1].1, points[half - 1].0), (points[half].1, points[half].0), total / 2.0);
+    let from = half.min(end - TAIL);
+    if from <= 0.0 {
+        return Some(Measured { speed: (total / end.max(0.001)) as u64, rising: finished });
+    }
+    let speed = (total - received(from)) / (end - from);
+    let before = (2.0 * from - end).max(0.0);
+    let earlier = (received(from) - received(before)) / (from - before);
+    Some(Measured { speed: speed as u64, rising: finished && speed >= earlier * 1.8 })
+}
+
+/// 合并同一个节点的几次结果：取最好的一次（短暂拥堵只会拉低速度），并判断是否波动过大。
+/// 还在提速的不参与判断：那时的速度取决于连接的新旧，不是波动。
+fn merge_visits(visits: &[Option<Measured>]) -> (Option<Measured>, bool) {
+    let best = visits.iter().flatten().max_by_key(|m| m.speed).map(|b| Measured { speed: b.speed, rising: visits.iter().flatten().any(|m| m.rising) });
+    let unstable = best.is_some_and(|b| visits.iter().any(|v| v.is_none_or(|m| !m.rising && m.speed < b.speed / 2)));
     (best, unstable)
 }
 
-/// 由（距响应头的时间, 累计字节）算下载速度。下载够久时丢弃开头的提速阶段。
-fn speed_of(samples: &[(Duration, u64)]) -> Option<u64> {
-    let &(end, total) = samples.last()?;
-    let (from, base) = samples
-        .iter()
-        .copied()
-        .find(|(t, _)| *t >= WARMUP)
-        .filter(|(t, _)| end.saturating_sub(*t) >= WARMUP)
-        .unwrap_or((Duration::ZERO, 0));
-    let secs = (end - from).as_secs_f64();
-    (total > base && secs > 0.0).then(|| ((total - base) as f64 / secs) as u64)
+/// 值不值得从 `current` 换到 `best`。当前节点下载时还在提速，说明它没有拖后腿；
+/// 只有差得很远时才算慢，因为连接新旧、远近造成的差别到不了 3 倍。
+fn worth_switching(current: Option<Measured>, best: Measured) -> bool {
+    current.is_none_or(|c| best.speed as f64 >= c.speed as f64 * if c.rising { 3.0 } else { 1.15 })
 }
 
-/// 下载过程中最快一秒的速度；总共不到一秒时用全程平均。
-fn peak_speed(samples: &[(Duration, u64)]) -> Option<u64> {
-    const SPAN: Duration = Duration::from_millis(1000);
-    let points: Vec<(Duration, u64)> = std::iter::once((Duration::ZERO, 0)).chain(samples.iter().copied()).collect();
-    let mut from = 0;
-    let mut best = 0.0f64;
-    for (i, (t, b)) in points.iter().enumerate() {
-        while from + 1 < i && *t - points[from + 1].0 >= SPAN {
-            from += 1;
+/// Cloudflare 的测速地址可以指定大小：要多少请求多少，免得提前断开时，已经在路上的几 MB 白白用掉。其他地址原样使用。
+fn sized(url: &str, bytes: u64) -> String {
+    match reqwest::Url::parse(url) {
+        Ok(mut u) if u.host_str() == Some("speed.cloudflare.com") && u.path() == "/__down" => {
+            u.set_query(Some(&format!("bytes={bytes}")));
+            u.into()
         }
-        let dt = *t - points[from].0;
-        if dt >= SPAN {
-            best = best.max((b - points[from].1) as f64 / dt.as_secs_f64());
-        }
+        _ => url.to_owned(),
     }
-    if best == 0.0 {
-        let (t, b) = points[points.len() - 1];
-        best = b as f64 / t.as_secs_f64().max(0.001);
-    }
-    (best > 0.0).then_some(best as u64)
 }
 
 impl Engine {
@@ -411,7 +453,8 @@ impl Engine {
         }
         g.auto.invalidate();
         let multi = |s: &SmartSettings| (s.parallel && !s.parallel_sites.is_empty()).then(|| s.parallel_sites.clone());
-        let reload = new.enabled != old.enabled || (new.enabled && (new.speed_url != old.speed_url || multi(&new) != multi(&old)));
+        let idle = new.keep_idle != old.keep_idle && Self::active_profile(&g).is_ok_and(|p| !anytls_nodes(&p).is_empty());
+        let reload = new.enabled != old.enabled || (new.enabled && (new.speed_url != old.speed_url || multi(&new) != multi(&old) || idle));
         g.settings.smart = new.clone();
         Self::save_settings(&g)?;
         if reload {
@@ -482,26 +525,33 @@ impl Engine {
         }
 
         let mut bytes = 0;
-        let mut speeds = vec![Vec::with_capacity(ROUNDS); picked.len()];
+        let mut visits = vec![Vec::with_capacity(2); picked.len()];
+        let current = picked.iter().position(|(n, _)| Some(n) == c.current.as_ref());
         {
             let _restore = RestoreRoute { ctl: &ctl, route: &route };
-            let order = (0..picked.len()).chain((0..picked.len()).rev());
-            for (step, i) in order.enumerate() {
+            // 有当前节点可比时，预留两次复核
+            let total = picked.len() + if current.is_some() && picked.len() > 1 { 2 } else { 0 };
+            let mut order: std::collections::VecDeque<usize> = (0..picked.len()).collect();
+            let mut done = 0;
+            while let Some(i) = order.pop_front() {
                 let name = &picked[i].0;
                 if cancelled() {
                     return Err(CoreError::Cancelled);
                 }
-                self.smart.set_progress(SpeedProgress {
-                    stage: SpeedStage::Downloading,
-                    done: step as u32,
-                    total: (picked.len() * ROUNDS) as u32,
-                    node: name.clone(),
-                });
+                self.smart.set_progress(SpeedProgress { stage: SpeedStage::Downloading, done: done as u32, total: total as u32, node: name.clone() });
                 ctl.select(&route.group, name)?;
-                let (samples, n) = measure(&self.rt, port, &s.smart.speed_url, MAX_BYTES, MAX_TIME, &self.smart.cancel);
-                let speed = speed_of(&samples);
-                bytes += n;
-                speeds[i].push(speed);
+                let d = measure(&self.rt, port, &s.smart.speed_url, TEST_BYTES, TEST_TIME, &self.smart.cancel);
+                bytes += d.bytes;
+                visits[i].push(tail_speed(&d.samples, d.finished));
+                done += 1;
+                // 各测一次之后，要说「有更快的」之前，把最快的和当前的再各测一次，免得被一时的波动骗了
+                if done == picked.len()
+                    && let Some(cur) = current
+                    && let Some((best, speed)) = (0..picked.len()).filter(|i| *i != cur).filter_map(|i| Some((i, visits[i][0]?))).max_by_key(|(_, m)| m.speed)
+                    && worth_switching(visits[cur][0], speed)
+                {
+                    order.extend([best, cur]);
+                }
             }
         }
         if cancelled() {
@@ -510,21 +560,26 @@ impl Engine {
         let mut unstable = false;
         let mut nodes: Vec<SpeedNode> = picked
             .into_iter()
-            .zip(&speeds)
-            .map(|((name, delay), rounds)| {
-                let (speed, shaky) = merge_rounds(rounds);
+            .zip(&visits)
+            .map(|((name, delay), visits)| {
+                let (m, shaky) = merge_visits(visits);
                 unstable |= shaky;
-                SpeedNode { current: c.current.as_ref() == Some(&name), name, delay_ms: Some(delay), speed }
+                SpeedNode { current: c.current.as_ref() == Some(&name), name, delay_ms: Some(delay), speed: m.map(|m| m.speed), at_least: m.is_some_and(|m| m.rising) }
             })
             .collect();
         // 当前节点连不上时也列出来，说明为什么该换
         if let Some(cur) = c.current.filter(|cur| nodes.iter().all(|n| n.name != *cur)) {
-            nodes.push(SpeedNode { name: cur, current: true, delay_ms: None, speed: None });
+            nodes.push(SpeedNode { name: cur, current: true, delay_ms: None, speed: None, at_least: false });
         }
         if nodes.iter().all(|n| n.speed.is_none()) {
             return Err(CoreError::SmartAllFailed);
         }
         nodes.sort_by_key(|n| std::cmp::Reverse(n.speed));
+        // 当前节点还在提速，却比最快的差得很远：仍然算慢
+        let fastest = Measured { speed: nodes[0].speed.unwrap_or(0), rising: false };
+        for n in nodes.iter_mut().filter(|n| n.current && n.at_least) {
+            n.at_least = !worth_switching(n.speed.map(|speed| Measured { speed, rising: true }), fastest);
+        }
         drop(busy);
 
         let report = SpeedReport {
@@ -572,8 +627,18 @@ impl Engine {
     }
 }
 
-/// 经本地代理端口下载，返回（各时刻累计的字节数, 共下载的字节数）。每次新建客户端，不复用上一个节点的连接。
-fn measure(rt: &tokio::runtime::Runtime, port: u16, url: &str, max_bytes: u64, max_time: Duration, stop: &AtomicBool) -> (Vec<(Duration, u64)>, u64) {
+#[derive(Default)]
+struct Download {
+    /// 各时刻（从收到响应头算起）累计的字节数
+    samples: Vec<(Duration, u64)>,
+    bytes: u64,
+    /// 下完了要的大小，而不是到了时限
+    finished: bool,
+}
+
+/// 经本地代理端口下载。每次新建客户端，不复用上一个节点的连接。
+fn measure(rt: &tokio::runtime::Runtime, port: u16, url: &str, max_bytes: u64, max_time: Duration, stop: &AtomicBool) -> Download {
+    let url = sized(url, max_bytes);
     let _rt = rt.enter();
     let client = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).and_then(|p| {
         caral_profile::fetch::client_builder()
@@ -584,16 +649,21 @@ fn measure(rt: &tokio::runtime::Runtime, port: u16, url: &str, max_bytes: u64, m
             .user_agent(concat!("Caral/", env!("CARGO_PKG_VERSION")))
             .build()
     });
-    let Ok(client) = client else { return (Vec::new(), 0) };
+    let Ok(client) = client else { return Download::default() };
     let mut total = 0;
     let mut samples = Vec::new();
+    let mut finished = false;
     rt.block_on(async {
         let Ok(Ok(mut resp)) = tokio::time::timeout(HEAD_TIMEOUT, client.get(url).send()).await else { return };
         if !resp.status().is_success() {
             return;
         }
         let start = Instant::now();
-        while total < max_bytes && !stop.load(Ordering::Relaxed) {
+        while !stop.load(Ordering::Relaxed) {
+            if total >= max_bytes {
+                finished = true;
+                break;
+            }
             let Some(left) = max_time.checked_sub(start.elapsed()) else { break };
             match tokio::time::timeout(left, resp.chunk()).await {
                 Ok(Ok(Some(b))) => {
@@ -605,7 +675,10 @@ fn measure(rt: &tokio::runtime::Runtime, port: u16, url: &str, max_bytes: u64, m
                     samples.push((start.elapsed(), total));
                     break;
                 }
-                Ok(Ok(None)) => break,
+                Ok(Ok(None)) => {
+                    finished = true;
+                    break;
+                }
                 // 下载中途断开：不可靠，按失败算
                 Ok(Err(_)) => {
                     samples.clear();
@@ -614,7 +687,7 @@ fn measure(rt: &tokio::runtime::Runtime, port: u16, url: &str, max_bytes: u64, m
             }
         }
     });
-    (samples, total)
+    Download { samples, bytes: total, finished }
 }
 
 #[cfg(test)]
@@ -682,31 +755,66 @@ pub(super) mod tests {
         assert_eq!(names(finalists(&d, Some("dead"))), ["b", "c", "d", "a"]);
     }
 
-    #[test]
-    fn speed_skips_warmup_and_counts_stalls() {
-        // 前 0.5 秒慢，之后 1000 字节/秒
-        assert_eq!(speed_of(&[(ms(500), 100), (ms(1500), 1100), (ms(2500), 2100)]), Some(1000));
-        // 很快下完：用全程
-        assert_eq!(speed_of(&[(ms(100), 500), (ms(200), 1000)]), Some(5000));
-        // 中途卡住直到超时：等待时间计入
-        assert_eq!(speed_of(&[(ms(500), 1000), (ms(3000), 1000)]), None);
-        assert_eq!(speed_of(&[]), None);
+    /// 模拟一条连接下载 `size` 字节：每个来回能收到的数据从 `first` 开始翻倍，直到 `rate`（字节/秒）。
+    fn download(size: u64, rtt: f64, first: f64, rate: f64) -> Vec<(Duration, u64)> {
+        let (mut t, mut got, mut window) = (0.0, 0.0, first);
+        let mut out = Vec::new();
+        while got < size as f64 {
+            let n = window.min(rate * rtt);
+            for _ in 0..10 {
+                if got >= size as f64 {
+                    break;
+                }
+                t += rtt / 10.0;
+                got += n / 10.0;
+                out.push((Duration::from_secs_f64(t), got as u64));
+            }
+            window *= 2.0;
+        }
+        out
     }
 
     #[test]
-    fn peak_speed_ignores_ramp_up() {
-        let v: Vec<_> = [(500, 50), (1000, 200), (1500, 700), (2000, 1700), (2500, 2700), (3000, 3700)].map(|(t, b)| (ms(t), b)).into();
-        assert_eq!(peak_speed(&v), Some(2000));
-        assert_eq!(peak_speed(&[(ms(250), 500)]), Some(2000));
-        assert_eq!(peak_speed(&[]), None);
+    fn speed_does_not_depend_on_how_warm_the_connection_is() {
+        let mb = |m: Option<Measured>| m.map(|m| ((m.speed as f64 / 1e6).round() as u64, m.rising)).unwrap();
+        // 上限 2 MB/s 的节点：新连接和已经提过速的连接测出来一样，并且知道是到了上限
+        let slow = |first| mb(tail_speed(&download(5_700_000, 0.16, first, 2e6), true));
+        assert_eq!((slow(15e3), slow(4e6)), ((2, false), (2, false)));
+        // 很快的节点：几 MB 不够新连接提到满速，两种结果都标明没有测到上限
+        let fast = |first| mb(tail_speed(&download(5_700_000, 0.16, first, 30e6), true));
+        assert!(fast(15e3).1 && fast(4e6).1, "{:?} {:?}", fast(15e3), fast(4e6));
+        // 自动选路只下 4 MB，也分得清
+        assert_eq!(mb(tail_speed(&download(4_000_000, 0.16, 15e3, 2e6), true)), (2, false));
+        assert!(mb(tail_speed(&download(4_000_000, 0.16, 15e3, 30e6), true)).1);
+        assert!(mb(tail_speed(&download(4_000_000, 0.05, 15e3, 30e6), true)).1);
+        // 到了时限才停的不算还在提速；中途卡住的时间计入
+        assert_eq!(tail_speed(&[(ms(1000), 500_000), (ms(2000), 1_000_000), (ms(3000), 2_000_000)], false).map(|m| (m.speed, m.rising)), Some((1_000_000, false)));
+        assert_eq!(tail_speed(&[(ms(500), 1000), (ms(3000), 1000)], false).map(|m| m.rising), Some(false));
+        assert!(tail_speed(&[(ms(500), 1000), (ms(3000), 1000)], false).unwrap().speed < 400);
+        assert_eq!(tail_speed(&[], false), None);
+        assert_eq!(tail_speed(&[(ms(3000), 0)], false), None);
     }
 
     #[test]
-    fn merges_rounds_and_flags_fluctuation() {
-        assert_eq!(merge_rounds(&[Some(900), Some(1000)]), (Some(1000), false));
-        assert_eq!(merge_rounds(&[Some(1000), Some(400)]), (Some(1000), true));
-        assert_eq!(merge_rounds(&[None, Some(400)]), (Some(400), true));
-        assert_eq!(merge_rounds(&[None, None]), (None, false));
+    fn suggests_switching_only_when_current_node_is_the_limit() {
+        let m = |mb: u64, rising| Measured { speed: mb * 1_000_000, rising };
+        assert!(worth_switching(Some(m(5, false)), m(14, true)));
+        assert!(!worth_switching(Some(m(10, false)), m(11, false)), "相差不到 15%");
+        assert!(!worth_switching(Some(m(14, true)), m(25, true)), "当前节点还在提速，只是连接比较新");
+        assert!(worth_switching(Some(m(2, true)), m(14, true)), "差得太远");
+        assert!(worth_switching(None, m(1, false)), "当前节点下载失败");
+
+        assert_eq!(merge_visits(&[Some(m(3, false)), Some(m(14, true))]), (Some(m(14, true)), true));
+        assert_eq!(merge_visits(&[Some(m(10, false)), Some(m(7, false))]), (Some(m(10, false)), false));
+        assert_eq!(merge_visits(&[Some(m(12, true)), Some(m(30, true))]), (Some(m(30, true)), false), "还在提速时的差别不是波动");
+        assert_eq!(merge_visits(&[None, Some(m(4, false))]), (Some(m(4, false)), true));
+        assert_eq!(merge_visits(&[None]), (None, false));
+    }
+
+    #[test]
+    fn asks_cloudflare_for_exactly_what_is_needed() {
+        assert_eq!(sized(DEFAULT_SPEED_URL, 4_000_000), "https://speed.cloudflare.com/__down?bytes=4000000");
+        assert_eq!(sized("https://dl.example.com/a.bin?bytes=1", 5), "https://dl.example.com/a.bin?bytes=1");
     }
 
     #[test]
@@ -742,11 +850,14 @@ pub(super) mod tests {
         pub rate: AtomicUsize,
         pub delay_ms: AtomicUsize,
         pub dead: AtomicBool,
+        /// 被下载测速了几次
+        pub tested: AtomicUsize,
         /// 同一节点的全部连接共用带宽：下一块数据最早的发送时间
         next: Mutex<Instant>,
     }
 
     /// SOCKS5 服务，不管目标是什么都自己回 HTTP 响应，按给定速度发送。故障时直接断开新连接，已有连接不再有数据。
+    /// `slow.` 开头的网站自己就慢，每秒约 300 KB。
     pub(in crate::engine) fn fake(bytes_per_sec: usize) -> std::sync::Arc<FakeNode> {
         use std::io::{Read, Write};
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -755,6 +866,7 @@ pub(super) mod tests {
             rate: AtomicUsize::new(bytes_per_sec),
             delay_ms: AtomicUsize::new(0),
             dead: AtomicBool::new(false),
+            tested: AtomicUsize::new(0),
             next: Mutex::new(Instant::now()),
         });
         let shared = node.clone();
@@ -786,6 +898,12 @@ pub(super) mod tests {
                             s.write_all(b"HTTP/1.1 204 No Content\r\n\r\n")?;
                         } else {
                             s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000000\r\n\r\n")?;
+                            let req = String::from_utf8_lossy(&req).to_ascii_lowercase();
+                            n.tested.fetch_add(usize::from(req.contains("host: speed.test")), Ordering::SeqCst);
+                            while req.contains("host: slow.") {
+                                std::thread::sleep(ms(20));
+                                s.write_all(&[0u8; 6000])?;
+                            }
                             loop {
                                 if n.dead.load(Ordering::SeqCst) {
                                     std::thread::sleep(ms(20));

@@ -453,6 +453,10 @@
                                 <ToggleSwitch x:Name="FailoverSwitch" Style="{StaticResource CaralToggle}" Toggled="Failover_Toggled" />
                             </c:SettingRow>
                             <c:RowDivider />
+                            <c:SettingRow Icon="link" Title="{caral:Tr Key=smart.keep_idle}" Hint="{caral:Tr Key=smart.keep_idle_hint}">
+                                <ToggleSwitch x:Name="KeepIdleSwitch" Style="{StaticResource CaralToggle}" Toggled="KeepIdle_Toggled" />
+                            </c:SettingRow>
+                            <c:RowDivider />
                             <c:SettingRow Icon="layers" Title="{caral:Tr Key=smart.parallel}" Hint="{caral:Tr Key=smart.parallel_hint}">
                                 <ToggleSwitch x:Name="ParallelSwitch" Style="{StaticResource CaralToggle}" Toggled="Parallel_Toggled" />
                             </c:SettingRow>

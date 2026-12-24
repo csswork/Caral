@@ -39,10 +39,11 @@ public sealed partial class NodesPage
         SmartSwitch.IsOn = Model.Smart.Enabled;
         AutoBestSwitch.IsOn = Model.Smart.AutoBest;
         FailoverSwitch.IsOn = Model.Smart.Failover;
+        KeepIdleSwitch.IsOn = Model.Smart.KeepIdle;
         ParallelSwitch.IsOn = Model.Smart.Parallel;
         RememberSwitch.IsOn = Model.Smart.Remember;
         _syncingSmart = false;
-        SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = ParallelSwitch.IsEnabled = RememberSwitch.IsEnabled = !Model.SavingSmart;
+        SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = KeepIdleSwitch.IsEnabled = ParallelSwitch.IsEnabled = RememberSwitch.IsEnabled = !Model.SavingSmart;
         RememberBox.Visibility = Ui.Show(Model.Smart.AutoBest);
         NetworksText.Text = Model.NetworksText;
         NetworksBox.Visibility = Ui.Show(Model.Smart.Remember && Model.SmartStatus.Networks > 0);
@@ -328,6 +329,11 @@ public sealed partial class NodesPage
     private void Failover_Toggled(object sender, RoutedEventArgs e)
     {
         if (!_syncingSmart) _ = Model.SaveSmart(Model.Smart with { Failover = FailoverSwitch.IsOn });
+    }
+
+    private void KeepIdle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingSmart) _ = Model.SaveSmart(Model.Smart with { KeepIdle = KeepIdleSwitch.IsOn });
     }
 
     private void ClearEvents_Click(object sender, RoutedEventArgs e) => _ = Model.ClearSmartLog();

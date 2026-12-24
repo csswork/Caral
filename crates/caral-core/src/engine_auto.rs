@@ -17,10 +17,10 @@ use caral_profile::Profile;
 use caral_profile::custom;
 use caral_profile::sanitize::MULTI_SLOTS;
 
-use super::smart::{self, SpeedSource};
+use super::smart::{self, Measured, SpeedSource};
 use super::routing::is_region_group;
 use super::{Engine, Inner, MultiRoute, ProxyMode, SpeedRoute, is_internal_group};
-use crate::autoselect::{Budget, Failures, SlowWatch, Streaks, Verdict, judge, much_faster, speed_allows};
+use crate::autoselect::{Budget, Failures, Flow, Slow, SlowWatch, Streaks, Verdict, judge, much_faster, speed_allows};
 use crate::connections::{ConnStore, LiveUse};
 use crate::controller::Controller;
 use crate::error::Result;
@@ -40,6 +40,12 @@ const DRAIN: Duration = Duration::from_secs(300);
 const CONFIRM_TIMEOUT_MS: u32 = 2500;
 /// 一个地区的节点全都不通时，多久再全部测一遍
 const RETRY_ALL: Duration = Duration::from_secs(10);
+/// 电脑睡了这么久，之前的空闲连接就不再用
+const NAP: Duration = Duration::from_secs(60);
+/// 手机睡了这么久，移动网络可能已经丢掉空闲的连接
+const PHONE_NAP: Duration = Duration::from_secs(120);
+/// 检查空闲连接的测试上限。内核等对方应答 3 秒，没有才关掉连接；测试比它先结束的话，失效的连接会被放回去继续用
+const IDLE_TEST_MS: u32 = 4000;
 
 /// 一个分组的自动选路方式（按订阅分别保存）。默认自动，范围为用户所选节点的地区。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +179,8 @@ struct Cfg {
     selections: HashMap<String, String>,
     /// 节点服务器（地址:端口）→ 节点名
     servers: HashMap<String, Vec<String>>,
+    /// 安卓：保留着空闲连接的节点，睡眠较久后要检查。其他平台用热重载清掉，见 [`Engine::set_network`]
+    idle_nodes: HashSet<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -184,8 +192,30 @@ struct Log {
     alive: i64,
 }
 
+/// 换了网络、或电脑睡了一觉之后，内核里空闲的旧连接多半已经失效，再拿来用会白等几秒。
+#[derive(Default)]
+struct IdleWatch {
+    /// 上次有网络时的特征
+    network: String,
+    seen: Option<SystemTime>,
+}
+
+impl IdleWatch {
+    /// 界面层每秒报告一次当前网络（没有网络时为空），返回空闲连接是否该丢掉。
+    fn note(&mut self, id: &str, now: SystemTime) -> bool {
+        let slept = self.seen.replace(now).is_some_and(|t| now.duration_since(t).is_ok_and(|d| d >= NAP));
+        // 断网后又连回同一个网络时，原来的连接还能用
+        let moved = !id.is_empty() && !self.network.is_empty() && self.network != id;
+        if !id.is_empty() {
+            self.network = id.to_owned();
+        }
+        slept || moved
+    }
+}
+
 pub(super) struct Shared {
     cfg: Mutex<Arc<Cfg>>,
+    idle: Mutex<IdleWatch>,
     overlay: Mutex<HashMap<String, Overlay>>,
     log: Mutex<Log>,
     path: PathBuf,
@@ -220,6 +250,7 @@ impl Shared {
         }
         Self {
             cfg: Mutex::default(),
+            idle: Mutex::default(),
             overlay: Mutex::default(),
             log: Mutex::new(log),
             path,
@@ -403,6 +434,7 @@ impl Engine {
             c.selections.insert(group, member);
         }
         c.servers = servers(&p);
+        c.idle_nodes = if cfg!(target_os = "android") && smart::idle_secs(s, true).is_some() { smart::anytls_nodes(&p) } else { HashSet::new() };
         c.profile = id;
         g.auto.touch();
     }
@@ -460,10 +492,38 @@ impl Engine {
     }
 
     /// 界面层告知当前网络的特征（网关等；没有网络时传空）。只保存哈希。
+    /// 电脑上每秒调用一次，据此发现换了网络或刚睡醒；安卓只在网络变化时调用。
     pub fn set_network(&self, id: &str) {
-        let auto = self.lock().auto.clone();
-        if lock(&auto.memory).set_current(id.trim()) {
-            auto.network_changes.fetch_add(1, Ordering::Relaxed);
+        let id = id.trim();
+        let g = self.lock();
+        if lock(&g.auto.memory).set_current(id) {
+            g.auto.network_changes.fetch_add(1, Ordering::Relaxed);
+        }
+        let stale = lock(&g.auto.idle).note(id, SystemTime::now());
+        if stale {
+            self.drop_idle(g);
+        }
+    }
+
+    /// 丢掉内核里空闲的旧连接：按同样的设置热重载，内核会换上全新的节点对象，正在用的连接不受影响。
+    /// 没有「保留连接」时，内核自己很快就会清理。安卓的内核不能热重载，但那里断网时系统会关掉旧网络上的连接，
+    /// 睡眠由后台线程检查（[`Worker::recheck_idle`]）。
+    fn drop_idle(&self, mut g: MutexGuard<'_, Inner>) {
+        let reloadable = g.running.as_ref().is_some_and(|r| r.tun_fd.is_none());
+        let kept = smart::idle_secs(&g.settings, false).is_some() && Self::active_profile(&g).is_ok_and(|p| !smart::anytls_nodes(&p).is_empty());
+        if !reloadable || !kept {
+            return;
+        }
+        match Self::reload_if_running(&mut g) {
+            Ok(false) => crate::applog::log("换了网络或刚唤醒，已清掉空闲的旧连接"),
+            Ok(true) => {
+                drop(g);
+                let _ = self.connect();
+            }
+            Err(e) => {
+                crate::applog::log(format!("清理空闲的旧连接失败：{e}"));
+                Self::sync_auto(&g, g.running.is_some());
+            }
         }
     }
 
@@ -544,8 +604,13 @@ impl Engine {
     }
 
     pub(super) fn spawn_auto(&self, auto: Arc<Shared>, ctl: Controller, stop: Arc<AtomicBool>) {
+        let w = self.auto_worker(auto, ctl, stop);
+        std::thread::Builder::new().name("caral-auto".into()).spawn(move || w.run()).expect("创建自动选路线程失败");
+    }
+
+    fn auto_worker(&self, auto: Arc<Shared>, ctl: Controller, stop: Arc<AtomicBool>) -> Worker {
         let changes = auto.network_changes.load(Ordering::Relaxed);
-        let w = Worker {
+        Worker {
             ctl,
             stop,
             conns: self.conns.clone(),
@@ -563,8 +628,8 @@ impl Engine {
             multi: MultiState::default(),
             network: changes,
             recall: None,
-        };
-        std::thread::Builder::new().name("caral-auto".into()).spawn(move || w.run()).expect("创建自动选路线程失败");
+            polled: None,
+        }
     }
 }
 
@@ -639,7 +704,8 @@ struct GroupState {
     fails: Failures,
     streaks: Streaks,
     slow: SlowWatch,
-    next_slow: Instant,
+    /// 变慢检查用过的最近一次连接数据
+    slow_at: Option<Instant>,
     next_health: Instant,
     next_round: Instant,
     next_confirm: Instant,
@@ -661,7 +727,7 @@ impl GroupState {
             fails: Failures::default(),
             streaks: Streaks::default(),
             slow: SlowWatch::default(),
-            next_slow: now,
+            slow_at: None,
             next_health: now + t.health,
             next_round: now + t.recheck,
             next_confirm: now,
@@ -714,6 +780,8 @@ struct Worker {
     network: u64,
     /// 要用回记住的节点：从什么时候开始等的
     recall: Option<Instant>,
+    /// 最近一次读到连接数据的时间
+    polled: Option<Instant>,
 }
 
 impl Worker {
@@ -724,10 +792,14 @@ impl Worker {
             let wall = SystemTime::now();
             std::thread::sleep(t.tick);
             // 睡眠唤醒、切换网络后的头几秒连接普遍失败，不是节点的问题
-            if wall.elapsed().is_ok_and(|e| e > t.tick + Duration::from_secs(5)) {
+            let slept = wall.elapsed().unwrap_or_default();
+            if slept > t.tick + Duration::from_secs(5) {
                 self.quiet_until = Some(Instant::now() + Duration::from_secs(15));
             }
             let cfg = lock(&self.auto.cfg).clone();
+            if slept > PHONE_NAP && !cfg.idle_nodes.is_empty() {
+                self.recheck_idle(&cfg);
+            }
             let now = Instant::now();
             if !cfg.on {
                 if std::mem::take(&mut self.started) {
@@ -755,6 +827,7 @@ impl Worker {
             }
             let (fails, live) = {
                 let mut c = lock(&self.conns);
+                self.polled = c.polled();
                 (c.take_dial_fails(), c.live_use())
             };
             if !cfg.active {
@@ -790,6 +863,25 @@ impl Worker {
             }
             self.step_multi(&cfg, &live, &t);
         }
+    }
+
+    /// 手机睡了一阵，正在用的节点留着的空闲连接可能已经失效，而内核并不知道。先试一条；
+    /// 不通就同时多占几条，让内核发现并关掉它们，免得应用的请求撞上。
+    fn recheck_idle(&self, cfg: &Cfg) {
+        let live = lock(&self.conns).live_use();
+        let used = live.iter().filter_map(|c| c.chain.last()).chain(self.topo.now.values());
+        let nodes: HashSet<&String> = used.filter(|n| cfg.idle_nodes.contains(*n)).collect();
+        std::thread::scope(|s| {
+            for node in nodes {
+                s.spawn(move || {
+                    let works = |tests: usize| self.delay(cfg, &vec![node.clone(); tests], IDLE_TEST_MS).iter().any(|(_, d)| d.is_some());
+                    if !works(1) {
+                        works(8);
+                        works(1); // 界面上显示的是最近一次结果，别停在「超时」
+                    }
+                });
+            }
+        });
     }
 
     /// 重新读取分组关系与当前节点。
@@ -974,11 +1066,12 @@ impl Worker {
 
         // 用着用着变慢
         let g = self.groups.get_mut(name).unwrap();
-        if now >= g.next_slow {
-            g.next_slow = now + Duration::from_secs(1);
-            let speed = mine.iter().map(|c| c.down_speed).sum();
-            let downloading = mine.iter().any(|c| c.download >= 2 * 1024 * 1024 && c.idle < Duration::from_secs(5));
-            if g.slow.tick(now, speed, downloading) && self.compare(cfg, name, &node, &scope) {
+        if let Some(at) = self.polled.filter(|p| g.slow_at != Some(*p)) {
+            g.slow_at = Some(at);
+            let flows: Vec<Flow> = live.iter().map(|c| Flow { id: &c.id, host: &c.host, down: c.download, up: c.upload, mine: on_node(&c, &node) }).collect();
+            if let Some(slow) = g.slow.tick(at, &flows)
+                && self.compare(cfg, name, &node, &scope, &slow)
+            {
                 return;
             }
         }
@@ -1186,43 +1279,48 @@ impl Worker {
 
     /// 经各节点依次下载一小段，返回速度；`enough` 对第一个节点的结果返回 true 时不再测后面的，省流量。
     /// 次数用完、或用户正在手动测速时返回 None。
-    fn sample(&mut self, cfg: &Cfg, nodes: [&str; 2], enough: impl Fn(u64) -> bool) -> Option<(u64, u64)> {
+    fn sample(&mut self, cfg: &Cfg, nodes: [&str; 2], enough: impl Fn(Measured) -> bool) -> Option<(Measured, Measured)> {
         let now = Instant::now();
         if !self.compares.available(now) {
             return None;
         }
         let src = SpeedSource::open(&self.speed, &self.ctl, cfg.route.as_ref()?, cfg.port, &cfg.speed_url).ok()?;
         self.compares.spend(now);
-        let first = src.sample(nodes[0], &self.stop).unwrap_or(0);
-        let second = if enough(first) { 0 } else { src.sample(nodes[1], &self.stop).unwrap_or(0) };
+        let first = src.sample(nodes[0], &self.stop).unwrap_or(Measured::FAILED);
+        let second = if enough(first) { Measured::FAILED } else { src.sample(nodes[1], &self.stop).unwrap_or(Measured::FAILED) };
         Some((first, second))
     }
 
     /// 怀疑变慢：各下载一小段，备用节点明显更快才换。返回是否切换了。
-    fn compare(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String]) -> bool {
-        let slow = &self.groups[name].slow;
+    fn compare(&mut self, cfg: &Cfg, name: &str, node: &str, scope: &[String], slow: &Slow) -> bool {
         // 当前节点上还有下载在进行，它占用的也是这个节点的能力
-        let (using, peak) = (slow.recent(), slow.peak());
-        // 节点其实还有余力：是对方网站慢
-        let fine = |sampled: u64| using + sampled >= peak * 3 / 5;
-        let result = self.best(scope, node).and_then(|b| Some((self.sample(cfg, [node, &b], fine)?, b)));
+        let using = self.groups[name].slow.speed();
+        // 节点其实还能更快：是对方网站慢
+        let fine = |m: Measured| m.rising || using + m.speed >= slow.before / 5 * 3;
+        let kb = |n: u64| n / 1024;
+        let log = |why: String| crate::applog::log(format!("自动选路：下载从 {} 降到 {} KB/s，{why}", kb(slow.before), kb(slow.now)));
+        let result = match self.best(scope, node) {
+            None => Err("没有可用的备用节点"),
+            Some(b) => self.sample(cfg, [node, &b], fine).map(|r| (r, b)).ok_or("本小时的对比次数已用完，或正在手动测速"),
+        };
         let now = Instant::now();
-        let better = match &result {
-            None => {
-                crate::applog::log("自动选路：怀疑节点变慢，但没有可用的备用节点，或本小时的对比次数已用完");
-                false
+        let backup = match result {
+            Err(why) => {
+                log(format!("但{why}"));
+                None
             }
-            Some(((sampled, _), _)) if fine(*sampled) => {
-                crate::applog::log(format!("自动选路：下载变慢，但节点仍有余力（{} KB/s），不切换", (using + sampled) / 1024));
-                false
+            Ok(((mine, _), _)) if fine(mine) => {
+                log(format!("但节点还能到 {} KB/s，是网站自己慢，不切换", kb(using + mine.speed)));
+                self.groups.get_mut(name).unwrap().slow.accept(now, slow);
+                return false;
             }
-            Some(((sampled, other), _)) => {
-                let better = *other >= (using + sampled) * 3 / 2;
-                crate::applog::log(format!("自动选路：节点变慢，对比 {} / {} KB/s{}", (using + sampled) / 1024, other / 1024, if better { "" } else { "，不切换" }));
-                better
+            Ok(((mine, other), b)) => {
+                let better = other.speed > 0 && other.speed >= (using + mine.speed) / 2 * 3;
+                log(format!("对比当前与备用节点：{} / {} KB/s{}", kb(using + mine.speed), kb(other.speed), if better { "" } else { "，不切换" }));
+                better.then_some(b)
             }
         };
-        let Some((_, backup)) = result.filter(|_| better) else {
+        let Some(backup) = backup else {
             self.groups.get_mut(name).unwrap().slow.postpone(now);
             return false;
         };
@@ -1250,11 +1348,15 @@ impl Worker {
         }
         if let Some(to) = pick
             && g.switches.available(now)
-            // 地区分组没法对比下载速度时（次数用完等），按延迟换
-            && let Some((current, other)) = self.sample(cfg, [node, &to], |_| false).or(cfg.regions.contains(name).then_some((0, 1)))
         {
-            // 延迟低不代表下载快：确认不会更慢再换
-            if other == 0 || other < current * 9 / 10 {
+            // 延迟低不代表下载快：确认不会更慢再换。候选还在提速时没有测到上限，不算慢
+            let slower = match self.sample(cfg, [node, &to], |_| false) {
+                Some((current, other)) => other.speed == 0 || (!other.rising && other.speed < current.speed / 10 * 9),
+                // 没法对比（次数用完等）：地区分组按延迟换，主线路等下一轮
+                None if cfg.regions.contains(name) => false,
+                None => return,
+            };
+            if slower {
                 self.cooldown.insert(to, now + COOLDOWN * 3);
                 return;
             }
@@ -1296,3 +1398,7 @@ impl Worker {
 #[cfg(test)]
 #[path = "engine_auto_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "engine_idle_tests.rs"]
+mod idle_tests;

@@ -99,6 +99,10 @@ fun SmartRoutingPane() {
                     m.saveSmart(m.smart.copy(failover = on))
                 }
                 RowDivider()
+                ToggleRow(IconName.LINK, L("smart.keep_idle"), L("smart.keep_idle_hint"), m.smart.keepIdle, enabled = !m.savingSmart) { on ->
+                    m.saveSmart(m.smart.copy(keepIdle = on))
+                }
+                RowDivider()
                 ToggleRow(IconName.LAYERS, L("smart.parallel"), L("smart.parallel_hint"), m.smart.parallel, enabled = !m.savingSmart) { on ->
                     m.saveSmart(m.smart.copy(parallel = on))
                 }
@@ -314,6 +318,8 @@ private fun Result(r: SpeedReportInfo, now: String?, mode: PickMode) {
     val inUse = best.name == now
     val (verdict, note, ok) = when {
         inUse -> Triple(L("smart.verdict_in_use", name), null, true)
+        // 当前节点下完时还在提速，没有拖后腿：数字上的差别多半来自连接的新旧
+        r.nodes.any { it.current && it.atLeast } -> Triple(L("smart.verdict_fine"), L("smart.verdict_fine_rising"), true)
         g == null -> Triple(L("smart.verdict_best", name), null, false)
         g.isInfinite() -> Triple(L("smart.verdict_current_down", name), null, false)
         g < 0.15 -> Triple(L("smart.verdict_fine"), L("smart.verdict_fine_note", name, (g * 100).roundToInt()), true) // 差距在波动范围内，不值得换
@@ -367,7 +373,7 @@ private fun ResultRow(n: SpeedNodeInfo, best: ULong, inUse: Boolean, action: Str
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             Bar(if (best == 0uL || speed == null) 0f else (speed.toDouble() / best.toDouble()).toFloat(), Modifier.weight(1f))
             Text(
-                speed?.let { Fmt.speed(it) } ?: L("smart.failed"), fontSize = FontSize.footnote, fontWeight = FontWeight.Medium,
+                speed?.let { (if (n.atLeast) "≥ " else "") + Fmt.speed(it) } ?: L("smart.failed"), fontSize = FontSize.footnote, fontWeight = FontWeight.Medium,
                 color = if (speed == null) c.red else c.text, maxLines = 1,
             )
             DelayText(n.delayMs ?: 0u, testing = false)

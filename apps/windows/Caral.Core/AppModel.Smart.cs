@@ -21,7 +21,7 @@ public sealed record SpeedVerdictView(string Text, string Note, bool Good, bool 
 /// <summary>智能选路：总开关与「找最快节点」，对应 macOS 版 SmartRoutingView.swift。</summary>
 public sealed partial class AppModel
 {
-    [ObservableProperty] public partial SmartSettingsInfo Smart { get; private set; } = new(false, true, true, true, false, [], "");
+    [ObservableProperty] public partial SmartSettingsInfo Smart { get; private set; } = new(false, true, true, true, true, false, [], "");
     [ObservableProperty] public partial bool SavingSmart { get; private set; }
     [ObservableProperty] public partial bool FindingFastest { get; private set; }
     [ObservableProperty] public partial SpeedProgressInfo? SpeedProgress { get; private set; }
@@ -268,7 +268,7 @@ public sealed partial class AppModel
                     NodeFlagOf(n.Name) ?? "",
                     Fmt.Delay(delay),
                     QualityOf.Delay(delay),
-                    n.Speed is { } s ? Fmt.Speed(s) : L.T("smart.failed"),
+                    n.Speed is { } s ? (n.AtLeast ? "≥ " : "") + Fmt.Speed(s) : L.T("smart.failed"),
                     best > 0 ? (double)(n.Speed ?? 0) / best : 0,
                     n.Speed is null,
                     n.Name == now);
@@ -299,6 +299,8 @@ public sealed partial class AppModel
         var best = r.Nodes.FirstOrDefault()?.Name ?? "";
         var name = NodeFlag.DisplayName(best);
         if (best == now) return new(L.T("smart.verdict_in_use", name), "", true, false);
+        // 当前节点下完时还在提速，没有拖后腿：数字上的差别多半来自连接的新旧
+        if (r.Nodes.Any(n => n.Current && n.AtLeast)) return new(L.T("smart.verdict_fine"), L.T("smart.verdict_fine_rising"), true, false);
         var note = L.T(auto ? "smart.switch_note" : "smart.pin_note");
         return SpeedGain(r) switch
         {

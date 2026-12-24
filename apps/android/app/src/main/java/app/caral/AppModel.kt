@@ -126,7 +126,7 @@ object AppModel {
 
     /** 智能选路 */
     var nodesPane by mutableStateOf(NodesPane.LIST)
-    var smart by mutableStateOf(SmartSettingsInfo(false, true, true, true, false, emptyList(), ""))
+    var smart by mutableStateOf(SmartSettingsInfo(false, true, true, true, true, false, emptyList(), ""))
     var smartStatus by mutableStateOf(SmartStatusInfo(emptyList(), emptyList(), emptyList(), 0u, emptyList(), 0u))
     private var smartGeneration: ULong? = null
     var savingSmart by mutableStateOf(false)

@@ -52,6 +52,10 @@ struct SmartRoutingView: View {
                         get: { model.smart.failover }, set: { on in model.saveSmart { $0.failover = on } }
                     ))
                     RowDivider()
+                    ToggleRow(icon: .link, title: L("smart.keep_idle"), hint: L("smart.keep_idle_hint"), isOn: Binding(
+                        get: { model.smart.keepIdle }, set: { on in model.saveSmart { $0.keepIdle = on } }
+                    ))
+                    RowDivider()
                     ToggleRow(icon: .layers, title: L("smart.parallel"), hint: L("smart.parallel_hint"), isOn: Binding(
                         get: { model.smart.parallel }, set: { on in model.saveSmart { $0.parallel = on } }
                     ))
@@ -334,6 +338,10 @@ private struct SpeedResult: View {
         guard let best = report.nodes.first else { return Verdict(title: "", ok: true) }
         let name = NodeFlag.displayName(best.name)
         if best.name == now { return Verdict(title: L("smart.verdict_in_use", name), ok: true) }
+        // 当前节点下完时还在提速，没有拖后腿：数字上的差别多半来自连接的新旧
+        if report.nodes.contains(where: { $0.current && $0.atLeast }) {
+            return Verdict(title: L("smart.verdict_fine"), note: L("smart.verdict_fine_rising"), ok: true)
+        }
         let note = L(auto ? "smart.switch_note" : "smart.pin_note")
         guard let gain = report.gain else { return Verdict(title: L("smart.verdict_best", name), note: note) }
         if gain.isInfinite { return Verdict(title: L("smart.verdict_current_down", name), note: note) }
@@ -359,10 +367,10 @@ private struct SpeedResult: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             DelayBadge(ms: n.delayMs ?? 0).frame(width: ui(72), alignment: .trailing)
             SpeedBar(fraction: best > 0 ? Double(n.speed ?? 0) / Double(best) : 0).frame(width: ui(150))
-            Text(n.speed.map(Fmt.speed) ?? L("smart.failed"))
+            Text(n.speed.map { (n.atLeast ? "≥ " : "") + Fmt.speed($0) } ?? L("smart.failed"))
                 .font(Theme.mono)
                 .foregroundStyle(n.speed == nil ? Theme.red : Theme.text)
-                .frame(width: ui(84), alignment: .trailing)
+                .frame(width: ui(98), alignment: .trailing)
             Group {
                 if inUse {
                     Tag(text: L("smart.in_use"), tint: Theme.accentText, background: Theme.accentSoft)

@@ -833,6 +833,7 @@ impl Engine {
             ads: Self::ads_plan(g, tun && tun_fd.is_none(), routing.is_some()),
             routing,
             geo_route: Self::geo_route(&profile),
+            anytls_idle: smart::idle_secs(s, tun_fd.is_some()),
         };
         let (cfg, _report) = build_runtime_config(&profile, &opts);
         Ok(cfg)

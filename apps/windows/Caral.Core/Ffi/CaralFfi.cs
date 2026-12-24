@@ -1067,6 +1067,20 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2007,6 +2021,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_traffic_history(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_tun_params(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2074,6 +2099,72 @@ static class _UniFFILib {
     public static extern
 #endif
      uint uniffi_caral_ffi_fn_method_caralengine_verge_importable(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_caral_ffi_fn_method_caralengine_ads(ulong @ptr,RustBuffer @lang,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_pause_ads(ulong @ptr,uint @secs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_ads(ulong @ptr,sbyte @enabled,sbyte @strong,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_ads_allow(ulong @ptr,RustBuffer @domain,RustBuffer @app,sbyte @allow,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_set_ads_app(ulong @ptr,RustBuffer @app,sbyte @block,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_update_ads_lists(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3855,6 +3946,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_traffic_history(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_tun_params(
     );
 
@@ -3922,6 +4024,72 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_verge_importable(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_ads(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_pause_ads(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_ads(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_ads_allow(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_set_ads_app(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_update_ads_lists(
     );
 
     #if NET8_0_OR_GREATER
@@ -4637,6 +4805,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_traffic_history();
+            if (checksum != 49882) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_traffic_history` checksum `49882`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_tun_params();
             if (checksum != 8307) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_tun_params` checksum `8307`, library returned `{checksum}`");
@@ -4676,6 +4850,42 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_verge_importable();
             if (checksum != 24618) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_verge_importable` checksum `24618`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_ads();
+            if (checksum != 17096) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_ads` checksum `17096`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_pause_ads();
+            if (checksum != 6635) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_pause_ads` checksum `6635`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_ads();
+            if (checksum != 12458) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_ads` checksum `12458`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_ads_allow();
+            if (checksum != 48387) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_ads_allow` checksum `48387`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_set_ads_app();
+            if (checksum != 31285) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_set_ads_app` checksum `31285`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_update_ads_lists();
+            if (checksum != 328) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_update_ads_lists` checksum `328`, library returned `{checksum}`");
             }
         }
         {
@@ -5349,6 +5559,10 @@ public interface ICaralEngine {
     uint TestSite(string @url);
     TrafficInfo Traffic();
     /// <summary>
+    /// 最近几分钟每秒的速度，旧的在前。界面不在前台时不必轮询，回来后用它补上曲线。
+    /// </summary>
+    TrafficPointInfo[] TrafficHistory();
+    /// <summary>
     /// 安卓：建立虚拟网卡前调用，取得网卡地址、DNS 与 MTU。
     /// </summary>
     /// <exception cref="CaralException"></exception>
@@ -5367,6 +5581,32 @@ public interface ICaralEngine {
     /// <exception cref="CaralException"></exception>
     void UseProfile(string @id);
     uint VergeImportable();
+    AdsInfo Ads(string @lang);
+    /// <summary>
+    /// 对所有应用暂停一段时间；0 = 立即恢复。需要已连接，不会中断连接。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void PauseAds(uint @secs);
+    /// <summary>
+    /// 开关与强度，立即生效。要用的名单还没下载时会先下载（最多等 25 秒，下载不到也会开启）。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SetAds(bool @enabled, bool @strong);
+    /// <summary>
+    /// 放行 / 恢复拦截一个域名（含子域名）；`app` 为空时对所有应用。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SetAdsAllow(string @domain, string @app, bool @allow);
+    /// <summary>
+    /// 是否拦截某个应用的广告。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void SetAdsApp(string @app, bool @block);
+    /// <summary>
+    /// 立即检查名单更新。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void UpdateAdsLists();
     /// <summary>
     /// 用域名或网段自己建一个应用，返回它的 ID。
     /// </summary>
@@ -6347,6 +6587,17 @@ public class CaralEngine : ICaralEngine, IDisposable {
     
     
     /// <summary>
+    /// 最近几分钟每秒的速度，旧的在前。界面不在前台时不必轮询，回来后用它补上曲线。
+    /// </summary>
+    public TrafficPointInfo[] TrafficHistory() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeTrafficPointInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_traffic_history(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// 安卓：建立虚拟网卡前调用，取得网卡地址、DNS 与 MTU。
     /// </summary>
     /// <exception cref="CaralException"></exception>
@@ -6414,6 +6665,79 @@ public class CaralEngine : ICaralEngine, IDisposable {
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_verge_importable(thisPtr,  ref _status)
 )));
     }
+    
+    
+    public AdsInfo Ads(string @lang) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAdsInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_ads(thisPtr, FfiConverterString.INSTANCE.Lower(@lang), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 对所有应用暂停一段时间；0 = 立即恢复。需要已连接，不会中断连接。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void PauseAds(uint @secs) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_pause_ads(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@secs), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 开关与强度，立即生效。要用的名单还没下载时会先下载（最多等 25 秒，下载不到也会开启）。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SetAds(bool @enabled, bool @strong) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_ads(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), FfiConverterBoolean.INSTANCE.Lower(@strong), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 放行 / 恢复拦截一个域名（含子域名）；`app` 为空时对所有应用。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SetAdsAllow(string @domain, string @app, bool @allow) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_ads_allow(thisPtr, FfiConverterString.INSTANCE.Lower(@domain), FfiConverterString.INSTANCE.Lower(@app), FfiConverterBoolean.INSTANCE.Lower(@allow), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 是否拦截某个应用的广告。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void SetAdsApp(string @app, bool @block) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_set_ads_app(thisPtr, FfiConverterString.INSTANCE.Lower(@app), FfiConverterBoolean.INSTANCE.Lower(@block), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 立即检查名单更新。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void UpdateAdsLists() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_update_ads_lists(thisPtr,  ref _status)
+));
+    }
+    
     
     
     /// <summary>
@@ -6938,6 +7262,271 @@ class FfiConverterTypeSecretBackend: FfiConverter<SecretBackend, ulong> {
 
     public override void Write(SecretBackend value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// 放行的域名（含子域名）。
+/// </summary>
+/// <param name="App">
+/// 只在这个应用里放行；空 = 所有应用
+/// </param>
+public record AdAllowInfo (
+    string Domain, 
+    /// <summary>
+    /// 只在这个应用里放行；空 = 所有应用
+    /// </summary>
+    string App
+) {
+}
+
+class FfiConverterTypeAdAllowInfo: FfiConverterRustBuffer<AdAllowInfo> {
+    public static FfiConverterTypeAdAllowInfo INSTANCE = new FfiConverterTypeAdAllowInfo();
+
+    public override AdAllowInfo Read(BigEndianStream stream) {
+        return new AdAllowInfo(
+            Domain: FfiConverterString.INSTANCE.Read(stream),
+            App: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AdAllowInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Domain)
+            + FfiConverterString.INSTANCE.AllocationSize(value.App);
+    }
+
+    public override void Write(AdAllowInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Domain, stream);
+            FfiConverterString.INSTANCE.Write(value.App, stream);
+    }
+}
+
+
+
+/// <param name="App">
+/// 包名 / 程序名；空 = 系统没说明来自哪个应用
+/// </param>
+/// <param name="Last">
+/// 最近一次拦截，Unix 秒
+/// </param>
+/// <param name="Off">
+/// 用户设为不拦截
+/// </param>
+public record AdAppInfo (
+    /// <summary>
+    /// 包名 / 程序名；空 = 系统没说明来自哪个应用
+    /// </summary>
+    string App, 
+    uint Count, 
+    /// <summary>
+    /// 最近一次拦截，Unix 秒
+    /// </summary>
+    long Last, 
+    /// <summary>
+    /// 用户设为不拦截
+    /// </summary>
+    bool Off, 
+    AdDomainInfo[] Domains
+) {
+}
+
+class FfiConverterTypeAdAppInfo: FfiConverterRustBuffer<AdAppInfo> {
+    public static FfiConverterTypeAdAppInfo INSTANCE = new FfiConverterTypeAdAppInfo();
+
+    public override AdAppInfo Read(BigEndianStream stream) {
+        return new AdAppInfo(
+            App: FfiConverterString.INSTANCE.Read(stream),
+            Count: FfiConverterUInt32.INSTANCE.Read(stream),
+            Last: FfiConverterInt64.INSTANCE.Read(stream),
+            Off: FfiConverterBoolean.INSTANCE.Read(stream),
+            Domains: FfiConverterSequenceTypeAdDomainInfo.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AdAppInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.App)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Count)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.Last)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Off)
+            + FfiConverterSequenceTypeAdDomainInfo.INSTANCE.AllocationSize(value.Domains);
+    }
+
+    public override void Write(AdAppInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.App, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Count, stream);
+            FfiConverterInt64.INSTANCE.Write(value.Last, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Off, stream);
+            FfiConverterSequenceTypeAdDomainInfo.INSTANCE.Write(value.Domains, stream);
+    }
+}
+
+
+
+/// <param name="Platform">
+/// 广告平台的名字；不认识时为空
+/// </param>
+public record AdDomainInfo (
+    string Domain, 
+    uint Count, 
+    /// <summary>
+    /// 广告平台的名字；不认识时为空
+    /// </summary>
+    string Platform, 
+    bool Allowed
+) {
+}
+
+class FfiConverterTypeAdDomainInfo: FfiConverterRustBuffer<AdDomainInfo> {
+    public static FfiConverterTypeAdDomainInfo INSTANCE = new FfiConverterTypeAdDomainInfo();
+
+    public override AdDomainInfo Read(BigEndianStream stream) {
+        return new AdDomainInfo(
+            Domain: FfiConverterString.INSTANCE.Read(stream),
+            Count: FfiConverterUInt32.INSTANCE.Read(stream),
+            Platform: FfiConverterString.INSTANCE.Read(stream),
+            Allowed: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AdDomainInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Domain)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Count)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Platform)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Allowed);
+    }
+
+    public override void Write(AdDomainInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Domain, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Count, stream);
+            FfiConverterString.INSTANCE.Write(value.Platform, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Allowed, stream);
+    }
+}
+
+
+
+/// <param name="Id">
+/// `builtin`、`awavenue`、`anti-ad`
+/// </param>
+/// <param name="Count">
+/// 条数；0 = 还没下载
+/// </param>
+/// <param name="CheckedAt">
+/// 上次确认是最新的时间；随包的名单为 nil
+/// </param>
+public record AdSourceInfo (
+    /// <summary>
+    /// `builtin`、`awavenue`、`anti-ad`
+    /// </summary>
+    string Id, 
+    /// <summary>
+    /// 条数；0 = 还没下载
+    /// </summary>
+    uint Count, 
+    /// <summary>
+    /// 上次确认是最新的时间；随包的名单为 nil
+    /// </summary>
+    long? CheckedAt, 
+    bool InUse
+) {
+}
+
+class FfiConverterTypeAdSourceInfo: FfiConverterRustBuffer<AdSourceInfo> {
+    public static FfiConverterTypeAdSourceInfo INSTANCE = new FfiConverterTypeAdSourceInfo();
+
+    public override AdSourceInfo Read(BigEndianStream stream) {
+        return new AdSourceInfo(
+            Id: FfiConverterString.INSTANCE.Read(stream),
+            Count: FfiConverterUInt32.INSTANCE.Read(stream),
+            CheckedAt: FfiConverterOptionalInt64.INSTANCE.Read(stream),
+            InUse: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AdSourceInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Id)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Count)
+            + FfiConverterOptionalInt64.INSTANCE.AllocationSize(value.CheckedAt)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.InUse);
+    }
+
+    public override void Write(AdSourceInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Id, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Count, stream);
+            FfiConverterOptionalInt64.INSTANCE.Write(value.CheckedAt, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.InUse, stream);
+    }
+}
+
+
+
+/// <param name="PausedSecs">
+/// 暂停还剩多少秒；0 = 没有暂停
+/// </param>
+/// <param name="Apps">
+/// 今天拦截过的应用，次数多的在前，不清楚来源的在最后
+/// </param>
+public record AdsInfo (
+    bool Enabled, 
+    bool Strong, 
+    /// <summary>
+    /// 暂停还剩多少秒；0 = 没有暂停
+    /// </summary>
+    uint PausedSecs, 
+    uint Today, 
+    /// <summary>
+    /// 今天拦截过的应用，次数多的在前，不清楚来源的在最后
+    /// </summary>
+    AdAppInfo[] Apps, 
+    string[] AppsOff, 
+    AdAllowInfo[] Allow, 
+    AdSourceInfo[] Sources
+) {
+}
+
+class FfiConverterTypeAdsInfo: FfiConverterRustBuffer<AdsInfo> {
+    public static FfiConverterTypeAdsInfo INSTANCE = new FfiConverterTypeAdsInfo();
+
+    public override AdsInfo Read(BigEndianStream stream) {
+        return new AdsInfo(
+            Enabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            Strong: FfiConverterBoolean.INSTANCE.Read(stream),
+            PausedSecs: FfiConverterUInt32.INSTANCE.Read(stream),
+            Today: FfiConverterUInt32.INSTANCE.Read(stream),
+            Apps: FfiConverterSequenceTypeAdAppInfo.INSTANCE.Read(stream),
+            AppsOff: FfiConverterSequenceString.INSTANCE.Read(stream),
+            Allow: FfiConverterSequenceTypeAdAllowInfo.INSTANCE.Read(stream),
+            Sources: FfiConverterSequenceTypeAdSourceInfo.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AdsInfo value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Enabled)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Strong)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.PausedSecs)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Today)
+            + FfiConverterSequenceTypeAdAppInfo.INSTANCE.AllocationSize(value.Apps)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.AppsOff)
+            + FfiConverterSequenceTypeAdAllowInfo.INSTANCE.AllocationSize(value.Allow)
+            + FfiConverterSequenceTypeAdSourceInfo.INSTANCE.AllocationSize(value.Sources);
+    }
+
+    public override void Write(AdsInfo value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.Enabled, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Strong, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.PausedSecs, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Today, stream);
+            FfiConverterSequenceTypeAdAppInfo.INSTANCE.Write(value.Apps, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.AppsOff, stream);
+            FfiConverterSequenceTypeAdAllowInfo.INSTANCE.Write(value.Allow, stream);
+            FfiConverterSequenceTypeAdSourceInfo.INSTANCE.Write(value.Sources, stream);
     }
 }
 
@@ -8934,6 +9523,9 @@ class FfiConverterTypeSmartGroupInfo: FfiConverterRustBuffer<SmartGroupInfo> {
 /// <param name="Remember">
 /// 记住每个网络里最快的节点，重新连接或换网络时直接用
 /// </param>
+/// <param name="KeepIdle">
+/// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
+/// </param>
 /// <param name="Parallel">
 /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
 /// </param>
@@ -8952,6 +9544,10 @@ public record SmartSettingsInfo (
     /// </summary>
     bool Remember, 
     /// <summary>
+    /// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
+    /// </summary>
+    bool KeepIdle, 
+    /// <summary>
     /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
     /// </summary>
     bool Parallel, 
@@ -8969,6 +9565,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             AutoBest: FfiConverterBoolean.INSTANCE.Read(stream),
             Failover: FfiConverterBoolean.INSTANCE.Read(stream),
             Remember: FfiConverterBoolean.INSTANCE.Read(stream),
+            KeepIdle: FfiConverterBoolean.INSTANCE.Read(stream),
             Parallel: FfiConverterBoolean.INSTANCE.Read(stream),
             ParallelSites: FfiConverterSequenceString.INSTANCE.Read(stream),
             SpeedUrl: FfiConverterString.INSTANCE.Read(stream)
@@ -8981,6 +9578,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.AutoBest)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Failover)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Remember)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.KeepIdle)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Parallel)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.ParallelSites)
             + FfiConverterString.INSTANCE.AllocationSize(value.SpeedUrl);
@@ -8991,6 +9589,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             FfiConverterBoolean.INSTANCE.Write(value.AutoBest, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Failover, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Remember, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.KeepIdle, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Parallel, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.ParallelSites, stream);
             FfiConverterString.INSTANCE.Write(value.SpeedUrl, stream);
@@ -9081,6 +9680,9 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
 /// <param name="Speed">
 /// 字节/秒；失败时为空
 /// </param>
+/// <param name="AtLeast">
+/// 下完时还在提速，没有测到上限：`speed` 只是下限。是当前节点时，说明不用换
+/// </param>
 public record SpeedNodeInfo (
     string Name, 
     /// <summary>
@@ -9091,7 +9693,11 @@ public record SpeedNodeInfo (
     /// <summary>
     /// 字节/秒；失败时为空
     /// </summary>
-    ulong? Speed
+    ulong? Speed, 
+    /// <summary>
+    /// 下完时还在提速，没有测到上限：`speed` 只是下限。是当前节点时，说明不用换
+    /// </summary>
+    bool AtLeast
 ) {
 }
 
@@ -9103,7 +9709,8 @@ class FfiConverterTypeSpeedNodeInfo: FfiConverterRustBuffer<SpeedNodeInfo> {
             Name: FfiConverterString.INSTANCE.Read(stream),
             Current: FfiConverterBoolean.INSTANCE.Read(stream),
             DelayMs: FfiConverterOptionalUInt32.INSTANCE.Read(stream),
-            Speed: FfiConverterOptionalUInt64.INSTANCE.Read(stream)
+            Speed: FfiConverterOptionalUInt64.INSTANCE.Read(stream),
+            AtLeast: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -9112,7 +9719,8 @@ class FfiConverterTypeSpeedNodeInfo: FfiConverterRustBuffer<SpeedNodeInfo> {
             + FfiConverterString.INSTANCE.AllocationSize(value.Name)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Current)
             + FfiConverterOptionalUInt32.INSTANCE.AllocationSize(value.DelayMs)
-            + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(value.Speed);
+            + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(value.Speed)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.AtLeast);
     }
 
     public override void Write(SpeedNodeInfo value, BigEndianStream stream) {
@@ -9120,6 +9728,7 @@ class FfiConverterTypeSpeedNodeInfo: FfiConverterRustBuffer<SpeedNodeInfo> {
             FfiConverterBoolean.INSTANCE.Write(value.Current, stream);
             FfiConverterOptionalUInt32.INSTANCE.Write(value.DelayMs, stream);
             FfiConverterOptionalUInt64.INSTANCE.Write(value.Speed, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.AtLeast, stream);
     }
 }
 
@@ -9364,6 +9973,49 @@ class FfiConverterTypeTrafficInfo: FfiConverterRustBuffer<TrafficInfo> {
             FfiConverterUInt64.INSTANCE.Write(value.TotalDown, stream);
             FfiConverterUInt64.INSTANCE.Write(value.Memory, stream);
             FfiConverterUInt32.INSTANCE.Write(value.ActiveConnections, stream);
+    }
+}
+
+
+
+/// <summary>
+/// 某一秒的速度（字节/秒）
+/// </summary>
+/// <param name="At">
+/// Unix 秒
+/// </param>
+public record TrafficPointInfo (
+    /// <summary>
+    /// Unix 秒
+    /// </summary>
+    long At, 
+    ulong Up, 
+    ulong Down
+) {
+}
+
+class FfiConverterTypeTrafficPointInfo: FfiConverterRustBuffer<TrafficPointInfo> {
+    public static FfiConverterTypeTrafficPointInfo INSTANCE = new FfiConverterTypeTrafficPointInfo();
+
+    public override TrafficPointInfo Read(BigEndianStream stream) {
+        return new TrafficPointInfo(
+            At: FfiConverterInt64.INSTANCE.Read(stream),
+            Up: FfiConverterUInt64.INSTANCE.Read(stream),
+            Down: FfiConverterUInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TrafficPointInfo value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.At)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.Up)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.Down);
+    }
+
+    public override void Write(TrafficPointInfo value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.At, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.Up, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.Down, stream);
     }
 }
 
@@ -10422,6 +11074,190 @@ class FfiConverterSequenceString: FfiConverterRustBuffer<string[]> {
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterString.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAdAllowInfo: FfiConverterRustBuffer<AdAllowInfo[]> {
+    public static FfiConverterSequenceTypeAdAllowInfo INSTANCE = new FfiConverterSequenceTypeAdAllowInfo();
+
+    public override AdAllowInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new AdAllowInfo[length];
+        var readFn = FfiConverterTypeAdAllowInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(AdAllowInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAdAllowInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(AdAllowInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeAdAllowInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAdAppInfo: FfiConverterRustBuffer<AdAppInfo[]> {
+    public static FfiConverterSequenceTypeAdAppInfo INSTANCE = new FfiConverterSequenceTypeAdAppInfo();
+
+    public override AdAppInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new AdAppInfo[length];
+        var readFn = FfiConverterTypeAdAppInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(AdAppInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAdAppInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(AdAppInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeAdAppInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAdDomainInfo: FfiConverterRustBuffer<AdDomainInfo[]> {
+    public static FfiConverterSequenceTypeAdDomainInfo INSTANCE = new FfiConverterSequenceTypeAdDomainInfo();
+
+    public override AdDomainInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new AdDomainInfo[length];
+        var readFn = FfiConverterTypeAdDomainInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(AdDomainInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAdDomainInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(AdDomainInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeAdDomainInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAdSourceInfo: FfiConverterRustBuffer<AdSourceInfo[]> {
+    public static FfiConverterSequenceTypeAdSourceInfo INSTANCE = new FfiConverterSequenceTypeAdSourceInfo();
+
+    public override AdSourceInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new AdSourceInfo[length];
+        var readFn = FfiConverterTypeAdSourceInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(AdSourceInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAdSourceInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(AdSourceInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeAdSourceInfo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -11618,6 +12454,52 @@ class FfiConverterSequenceTypeTimelineSegmentInfo: FfiConverterRustBuffer<Timeli
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterTypeTimelineSegmentInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeTrafficPointInfo: FfiConverterRustBuffer<TrafficPointInfo[]> {
+    public static FfiConverterSequenceTypeTrafficPointInfo INSTANCE = new FfiConverterSequenceTypeTrafficPointInfo();
+
+    public override TrafficPointInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new TrafficPointInfo[length];
+        var readFn = FfiConverterTypeTrafficPointInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(TrafficPointInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTrafficPointInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(TrafficPointInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeTrafficPointInfo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

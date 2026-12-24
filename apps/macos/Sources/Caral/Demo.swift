@@ -111,7 +111,7 @@ enum Demo {
     }
 
     private static func smart(_ m: AppModel, _ main: String, _ current: String) {
-        m.smart = SmartSettingsInfo(enabled: true, autoBest: true, failover: true, remember: true, parallel: true, parallelSites: ["huggingface.co", "github.com"], speedUrl: "https://speed.cloudflare.com/__down?bytes=25000000")
+        m.smart = SmartSettingsInfo(enabled: true, autoBest: true, failover: true, remember: true, keepIdle: true, parallel: true, parallelSites: ["huggingface.co", "github.com"], speedUrl: "https://speed.cloudflare.com/__down?bytes=25000000")
         let h: Int64 = 3_600
         m.smartStatus = SmartStatusInfo(
             groups: [SmartGroupInfo(name: main, pinned: false, region: "HK", temporary: false)],
@@ -127,8 +127,8 @@ enum Demo {
             rescued: 2, parallel: [current, node("HK", 1), node("HK", 3)], networks: 3
         )
         m.speedReports = [SpeedReportInfo(group: main, region: "HK", testedAt: now - 2 * h, screened: 4, nodes: [
-            SpeedNodeInfo(name: current, current: true, delayMs: 38, speed: 24_600_000), SpeedNodeInfo(name: node("HK", 1), current: false, delayMs: 42, speed: 19_200_000),
-            SpeedNodeInfo(name: node("HK", 3), current: false, delayMs: 55, speed: 12_800_000), SpeedNodeInfo(name: node("HK", 4), current: false, delayMs: 61, speed: 7_400_000),
+            SpeedNodeInfo(name: current, current: true, delayMs: 38, speed: 24_600_000, atLeast: false), SpeedNodeInfo(name: node("HK", 1), current: false, delayMs: 42, speed: 19_200_000, atLeast: false),
+            SpeedNodeInfo(name: node("HK", 3), current: false, delayMs: 55, speed: 12_800_000, atLeast: false), SpeedNodeInfo(name: node("HK", 4), current: false, delayMs: 61, speed: 7_400_000, atLeast: false),
         ], bytes: 38_000_000, unstable: false)]
     }
 

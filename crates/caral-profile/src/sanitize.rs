@@ -74,6 +74,8 @@ pub struct RuntimeOptions {
     pub ads: Option<crate::ads::AdsPlan>,
     /// 查询节点出口地区的通道，做法同测速通道：隐藏分组 + 一条只匹配查询域名的规则
     pub geo_route: Option<SpeedRoute>,
+    /// AnyTLS 节点的空闲连接保留多久（秒）；None 用内核的默认值（30 秒）
+    pub anytls_idle: Option<u32>,
 }
 
 /// 下载测速通道：一个隐藏的手动分组，加一条只匹配测速域名的规则。
@@ -245,6 +247,9 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
     if !out.contains_key("unified-delay") {
         put(&mut out, "unified-delay", true.into());
     }
+    if let Some(secs) = opts.anytls_idle {
+        keep_anytls_idle(&mut out, secs);
+    }
     // 先于自定义规则插入，所以排在它们之后：用户自己写的规则优先
     if let Some(r) = &opts.multi_route {
         add_multi_route(&mut out, r);
@@ -280,6 +285,22 @@ pub fn build_runtime_config(profile: &Profile, opts: &RuntimeOptions) -> (Mappin
         crate::fakeip::apply(&mut out, opts.fake_ip, &opts.fake_ip_exclude);
     }
     (out, report)
+}
+
+/// 是不是 AnyTLS 节点。这种协议用完一条连接后会留着给下一个请求用，不必重新握手。
+pub fn is_anytls(node: &Value) -> bool {
+    node["type"].as_str() == Some("anytls")
+}
+
+/// 让 AnyTLS 节点的空闲连接多留一会儿。订阅自己写了更长的时间时以订阅为准。
+fn keep_anytls_idle(out: &mut Mapping, secs: u32) {
+    let Some(Value::Sequence(nodes)) = out.get_mut("proxies") else { return };
+    for node in nodes.iter_mut().filter(|n| is_anytls(n)).filter_map(Value::as_mapping_mut) {
+        let own = node.get("idle-session-timeout").and_then(|v| v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()));
+        if own.is_none_or(|t| t < u64::from(secs)) {
+            node.insert("idle-session-timeout".into(), secs.into());
+        }
+    }
 }
 
 fn add_speed_route(out: &mut Mapping, r: &SpeedRoute) {
@@ -622,7 +643,34 @@ mod tests {
             routing: None,
             ads: None,
             geo_route: None,
+            anytls_idle: None,
         }
+    }
+
+    #[test]
+    fn keeps_idle_anytls_connections_only_when_asked() {
+        let p = parse(
+            b"
+proxies:
+  - {name: a, type: anytls, server: s, port: 1, password: p}
+  - {name: short, type: anytls, server: s, port: 1, password: p, idle-session-timeout: 30}
+  - {name: text, type: anytls, server: s, port: 1, password: p, idle-session-timeout: '60'}
+  - {name: long, type: anytls, server: s, port: 1, password: p, idle-session-timeout: 900}
+  - {name: ss, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}
+proxy-groups: [{name: G, type: select, proxies: [a, short, text, long, ss]}]
+rules: ['MATCH,G']
+",
+        )
+        .unwrap();
+        let idle = |cfg: &Mapping| -> Vec<Option<u64>> { cfg["proxies"].as_sequence().unwrap().iter().map(|n| n["idle-session-timeout"].as_u64()).collect() };
+        let (mut cfg, _) = build_runtime_config(&p, &RuntimeOptions { anytls_idle: Some(300), ..opts() });
+        assert_eq!(idle(&cfg), [Some(300), Some(300), Some(300), Some(900), None]);
+        // 虚拟网卡助手只认白名单里的内容，这一项不能被去掉
+        harden_for_root(&mut cfg, "/tmp/root.sock").unwrap();
+        assert_eq!(idle(&cfg)[0], Some(300));
+        // 没有开启时订阅原样保留
+        let (off, _) = build_runtime_config(&p, &opts());
+        assert_eq!(off["proxies"], p.doc["proxies"]);
     }
 
     #[test]

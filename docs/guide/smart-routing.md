@@ -13,7 +13,7 @@ Smart routing lets Caral watch your nodes for you. It switches when one slows do
 
 ## Get started
 
-1. Open **Routes → Smart routing** and turn on the switch at the top. The first time, Auto-select best node, Remember each network and Failover turn on with it.
+1. Open **Routes → Smart routing** and turn on the switch at the top. The first time, Auto-select best node, Remember each network, Failover and Keep connections open turn on with it.
 2. Under **Range**, choose the country or region Caral may use. The default is the current region, meaning the region of the node you picked.
 3. Use your computer or phone as usual. An “Auto” tag next to the current node on the home page means Caral is choosing it.
 
@@ -25,7 +25,7 @@ Parallel nodes has no effect until you add a site. Smart routing works only in *
 |---|---|---|
 | **The node is down** | After several failed connections in a short time, it tests the current node and 3 backups together | Switches to the fastest backup only if the current node fails and a backup works |
 | **You are offline** | The current node and all backups fail | Stays put until your connection returns |
-| **The node slowed down** | During a sustained download, speed drops below 40% of the best level in the last 10 minutes | Compares real downloads and switches only if a backup is at least 50% faster |
+| **The node slowed down** | A download from one site stays below 40% of the speed it had before, or of what the node just reached | Compares real downloads and switches only if a backup is at least 50% faster. If the site itself is slow, it stays put |
 | **Another node is faster** | Compares every 10 minutes while in use; the same node must be clearly faster 3 rounds in a row | Confirms with a download that it is no slower, then switches |
 
 To avoid jumping back and forth:
@@ -62,8 +62,11 @@ If a pinned node fails, Failover moves to a backup temporarily and returns once 
 Low latency does not always mean fast downloads. When you select **Test now**, Caral:
 
 1. Checks the latency of every node in range and keeps the lowest few.
-2. Downloads through them and the current node in two rounds, reversing the order in the second to reduce chance differences.
-3. Shows each node's latency and download speed, and leaves the choice to you.
+2. Downloads a few MB through each of them and the current node, and measures the speed near the end of the download.
+3. If one looks clearly faster, tests it and the current node once more to rule out chance differences.
+4. Shows each node's latency and download speed, and leaves the choice to you.
+
+A “≥” before a speed means the node was still speeding up when the download ended, so its limit was not reached. If your current node shows this, it is not holding you back and there is no need to switch.
 
 One test uses up to 40 MB. The default test address is provided by Cloudflare, which sees the node's exit IP. You can use your own address instead.
 
@@ -73,6 +76,14 @@ The same node can perform very differently at home, at work and on mobile data. 
 
 - Wi-Fi names are never read. Only a salted hash of the network's characteristics is stored, on your device.
 - Up to 30 networks are kept. Entries not confirmed for 30 days are ignored, and you can clear them at any time.
+
+## Keep connections open
+
+If you read a page for a while and then open the next one, an AnyTLS node often has to set up its connection again. With this on, Caral keeps finished connections for a few more minutes (5 on computers, 2 on Android) and reuses them. In a test on a US node, opening something after 5 idle minutes took about 180 ms instead of about 500 ms.
+
+- It only affects AnyTLS nodes. The node list shows each node's protocol.
+- Web pages and small files benefit most. Large downloads barely change.
+- After you change networks or wake the computer, old connections are cleared automatically. Downloads in progress are not interrupted.
 
 ## Parallel nodes
 

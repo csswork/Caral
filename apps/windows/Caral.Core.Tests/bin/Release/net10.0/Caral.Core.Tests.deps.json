@@ -6,9 +6,9 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "Caral.Core.Tests/1.0.0": {
+      "Caral.Core.Tests/1.1.0": {
         "dependencies": {
-          "Caral.Core": "1.0.0",
+          "Caral.Core": "1.1.0",
           "xunit.v3": "4.0.4"
         },
         "runtime": {
@@ -284,21 +284,21 @@
           }
         }
       },
-      "Caral.Core/1.0.0": {
+      "Caral.Core/1.1.0": {
         "dependencies": {
           "CommunityToolkit.Mvvm": "8.4.2"
         },
         "runtime": {
           "Caral.Core.dll": {
-            "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.0.0.0"
+            "assemblyVersion": "1.1.0.0",
+            "fileVersion": "1.1.0.0"
           }
         }
       }
     }
   },
   "libraries": {
-    "Caral.Core.Tests/1.0.0": {
+    "Caral.Core.Tests/1.1.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
@@ -408,7 +408,7 @@
       "path": "xunit.v3.runner.inproc.console/4.0.4",
       "hashPath": "xunit.v3.runner.inproc.console.4.0.4.nupkg.sha512"
     },
-    "Caral.Core/1.0.0": {
+    "Caral.Core/1.1.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

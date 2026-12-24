@@ -422,7 +422,7 @@
           }
         }
       },
-      "Caral.Core/1.0.0": {
+      "Caral.Core/1.1.0": {
         "type": "project",
         "framework": ".NETCoreApp,Version=v10.0",
         "dependencies": {
@@ -1018,7 +1018,7 @@
         "xunit.v3.runner.inproc.console.nuspec"
       ]
     },
-    "Caral.Core/1.0.0": {
+    "Caral.Core/1.1.0": {
       "type": "project",
       "path": "../Caral.Core/Caral.Core.csproj",
       "msbuildProject": "../Caral.Core/Caral.Core.csproj"
@@ -1026,7 +1026,7 @@
   },
   "projectFileDependencyGroups": {
     "net10.0": [
-      "Caral.Core >= 1.0.0",
+      "Caral.Core >= 1.1.0",
       "xunit.v3 >= 4.0.4"
     ]
   },
@@ -1034,7 +1034,7 @@
     "/Users/haibo/.nuget/packages/": {}
   },
   "project": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "restore": {
       "projectUniqueName": "/Users/haibo/dev/Caral/apps/windows/Caral.Core.Tests/Caral.Core.Tests.csproj",
       "projectName": "Caral.Core.Tests",

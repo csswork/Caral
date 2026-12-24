@@ -148,6 +148,8 @@ pub struct ConnStore {
     dial_fails: VecDeque<DialFail>,
     /// 活动连接 → （首次看到, 最近一次有数据）
     activity: HashMap<String, (Instant, Instant)>,
+    /// 最近一次读到连接数据的时间
+    polled: Option<Instant>,
 }
 
 impl ConnStore {
@@ -156,7 +158,13 @@ impl ConnStore {
         self.apply_snapshot_at(v, Instant::now());
     }
 
+    /// 最近一次读到连接数据的时间：两次之间 [`Self::live_use`] 的流量不会变。
+    pub fn polled(&self) -> Option<Instant> {
+        self.polled
+    }
+
     fn apply_snapshot_at(&mut self, v: &Value, now: Instant) {
+        self.polled = Some(now);
         let secs = self.last_poll.map_or(1.0, |t| now.duration_since(t).as_secs_f64().max(0.2));
         self.last_poll = Some(now);
 

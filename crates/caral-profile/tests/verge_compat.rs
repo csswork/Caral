@@ -70,6 +70,7 @@ fn opts(work: &Path) -> RuntimeOptions {
         routing: None,
         ads: None,
         geo_route: None,
+        anytls_idle: None,
     }
 }
 

@@ -198,6 +198,30 @@ fn leaves_node_that_became_slow_without_breaking_download() {
     assert!(reader.join().unwrap());
 }
 
+/// 网站自己慢：查一次就知道不是节点的问题，不切换，之后也不再反复下载对比。
+#[test]
+fn slow_site_is_not_blamed_on_the_node() {
+    let Some(r) = Rig::new(17878, SmartSettings::default(), failures_only()) else { return };
+    let download = |host: &'static str| {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (mut s, stop2) = (Rig::open(r.port, host).unwrap(), stop.clone());
+        std::thread::spawn(move || {
+            let mut b = vec![0; 65536];
+            while !stop2.load(Ordering::Relaxed) && s.read(&mut b).is_ok_and(|n| n > 0) {}
+        });
+        stop
+    };
+    let fast = download("big.test");
+    std::thread::sleep(ms(14_000));
+    fast.store(true, Ordering::Relaxed);
+    let slow = download("slow.test");
+    std::thread::sleep(ms(26_000));
+    slow.store(true, Ordering::Relaxed);
+    assert_eq!((r.now().as_str(), r.reasons().len()), ("香港 01", 0));
+    let tested: Vec<_> = r.nodes.iter().map(|n| n.tested.load(Ordering::SeqCst)).collect();
+    assert_eq!(tested, [1, 0, 0, 0], "只对当前节点查一次，不用测备用节点");
+}
+
 #[test]
 fn moves_to_consistently_faster_node_and_follows_region_choice() {
     let timing = Timing { round: ms(1000), recheck: ms(500), ..failures_only() };

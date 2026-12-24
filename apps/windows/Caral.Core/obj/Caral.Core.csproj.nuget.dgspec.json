@@ -5,7 +5,7 @@
   },
   "projects": {
     "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "restore": {
         "projectUniqueName": "/Users/haibo/dev/Caral/apps/windows/Caral.Core/Caral.Core.csproj",
         "projectName": "Caral.Core",

@@ -113,7 +113,7 @@ final class AppModel {
     var testingNodes: Set<String> = []
 
     /// 智能选路
-    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, remember: true, parallel: false, parallelSites: [], speedUrl: "")
+    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, remember: true, keepIdle: true, parallel: false, parallelSites: [], speedUrl: "")
     var smartStatus = SmartStatusInfo(groups: [], events: [], timeline: [], rescued: 0, parallel: [], networks: 0)
     private var smartGeneration: UInt64?
     var savingSmart = false

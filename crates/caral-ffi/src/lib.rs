@@ -463,6 +463,8 @@ pub struct SmartSettingsInfo {
     pub failover: bool,
     /// 记住每个网络里最快的节点，重新连接或换网络时直接用
     pub remember: bool,
+    /// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
+    pub keep_idle: bool,
     /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
     pub parallel: bool,
     pub parallel_sites: Vec<String>,
@@ -477,6 +479,8 @@ pub struct SpeedNodeInfo {
     pub delay_ms: Option<u32>,
     /// 字节/秒；失败时为空
     pub speed: Option<u64>,
+    /// 下完时还在提速，没有测到上限：`speed` 只是下限。是当前节点时，说明不用换
+    pub at_least: bool,
 }
 
 /// 一次「找最快节点」的结果，`nodes` 按速度从快到慢。
@@ -579,7 +583,7 @@ fn reason_out(r: core::SwitchReason) -> SwitchReason {
 }
 
 fn smart_out(s: core::SmartSettings) -> SmartSettingsInfo {
-    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, remember: s.remember, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
+    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, remember: s.remember, keep_idle: s.keep_idle, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
 }
 
 fn report_out(r: core::SpeedReport) -> SpeedReportInfo {
@@ -591,7 +595,7 @@ fn report_out(r: core::SpeedReport) -> SpeedReportInfo {
         nodes: r
             .nodes
             .into_iter()
-            .map(|n| SpeedNodeInfo { name: n.name, current: n.current, delay_ms: n.delay_ms, speed: n.speed })
+            .map(|n| SpeedNodeInfo { name: n.name, current: n.current, delay_ms: n.delay_ms, speed: n.speed, at_least: n.at_least })
             .collect(),
         bytes: r.bytes,
         unstable: r.unstable,
@@ -1138,6 +1142,7 @@ impl CaralEngine {
             auto_best: settings.auto_best,
             failover: settings.failover,
             remember: settings.remember,
+            keep_idle: settings.keep_idle,
             parallel: settings.parallel,
             parallel_sites: settings.parallel_sites,
             speed_url: settings.speed_url,

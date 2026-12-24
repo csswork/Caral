@@ -195,8 +195,8 @@ public sealed class EngineTests : IDisposable
     {
         Localizer.Load([Path.Combine(AppContext.BaseDirectory, "i18n")], "zh-Hans");
         static SpeedReportInfo R(params SpeedNodeInfo[] nodes) => new("G", "HK", 0, 3, nodes, 0, false);
-        var fast = new SpeedNodeInfo("香港 快", false, 50, 2_000_000);
-        var faster = R(fast, new("香港 慢", true, 40, 1_000_000));
+        var fast = new SpeedNodeInfo("香港 快", false, 50, 2_000_000, false);
+        var faster = R(fast, new("香港 慢", true, 40, 1_000_000, false));
         Assert.Equal(1.0, AppModel.SpeedGain(faster));
         var v = AppModel.SpeedVerdict(faster, "香港 慢", auto: true);
         Assert.Contains("100%", v.Text);
@@ -209,11 +209,14 @@ public sealed class EngineTests : IDisposable
         Assert.True(inUse.Good);
         Assert.False(inUse.CanSwitch);
         // 差距在波动范围内：不用换
-        var fine = AppModel.SpeedVerdict(R(fast, new("b", true, 40, 1_900_000)), "b", auto: true);
+        var fine = AppModel.SpeedVerdict(R(fast, new("b", true, 40, 1_900_000, false)), "b", auto: true);
         Assert.Equal(L.T("smart.verdict_fine"), fine.Text);
         Assert.Equal(L.T("smart.verdict_fine_note", "香港 快", 5), fine.Note);
         Assert.False(fine.CanSwitch);
-        Assert.Equal(L.T("smart.verdict_current_down", "香港 快"), AppModel.SpeedVerdict(R(fast, new("b", true, null, null)), "b", true).Text);
+        // 当前节点没有测到上限：数字差得再多也不用换
+        var rising = AppModel.SpeedVerdict(R(fast with { AtLeast = true }, new("b", true, 40, 1_000_000, true)), "b", auto: true);
+        Assert.Equal((L.T("smart.verdict_fine"), L.T("smart.verdict_fine_rising"), false), (rising.Text, rising.Note, rising.CanSwitch));
+        Assert.Equal(L.T("smart.verdict_current_down", "香港 快"), AppModel.SpeedVerdict(R(fast, new("b", true, null, null, false)), "b", true).Text);
         Assert.Equal(L.T("smart.verdict_best", "香港 快"), AppModel.SpeedVerdict(R(fast), null, true).Text);
         Assert.Equal(L.T("smart.switch_to"), AppModel.SwitchLabel(true));
         Assert.Equal(L.T("smart.pin_to"), AppModel.SwitchLabel(false));

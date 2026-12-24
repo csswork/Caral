@@ -125,7 +125,7 @@ object Demo {
 
     private fun smart(m: AppModel, main: String, current: String) {
         val h = 3_600L
-        m.smart = SmartSettingsInfo(true, true, true, true, false, emptyList(), "https://speed.cloudflare.com/__down?bytes=25000000")
+        m.smart = SmartSettingsInfo(true, true, true, true, true, false, emptyList(), "https://speed.cloudflare.com/__down?bytes=25000000")
         m.smartStatus = SmartStatusInfo(
             listOf(SmartGroupInfo(main, false, "HK", false)),
             listOf(SwitchEventInfo(now - 2 * h, main, node("HK", 1), current, SwitchReason.FASTER), SwitchEventInfo(now - 7 * h, main, node("HK", 3), node("HK", 1), SwitchReason.FAILED)),
