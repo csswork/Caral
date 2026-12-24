@@ -56,6 +56,11 @@ struct SmartRoutingView: View {
                         get: { model.smart.keepIdle }, set: { on in model.saveSmart { $0.keepIdle = on } }
                     ))
                     RowDivider()
+                    ToggleRow(icon: .gauge, title: L("smart.slow_direct"), hint: L("smart.slow_direct_hint"), isOn: Binding(
+                        get: { model.smart.slowDirect }, set: { on in model.saveSmart { $0.slowDirect = on } }
+                    ))
+                    if model.smart.slowDirect { SlowSites() }
+                    RowDivider()
                     ToggleRow(icon: .layers, title: L("smart.parallel"), hint: L("smart.parallel_hint"), isOn: Binding(
                         get: { model.smart.parallel }, set: { on in model.saveSmart { $0.parallel = on } }
                     ))
@@ -410,6 +415,53 @@ private struct SpeedBar: View {
         .frame(height: ui(6))
         .animation(.easeOut(duration: 0.25), value: fraction)
         .accessibilityHidden(true)
+    }
+}
+
+/// 走直连却很慢的网站：只列出来，要不要改走代理由用户决定。
+private struct SlowSites: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let sites = model.smartStatus.slowSites
+        VStack(alignment: .leading, spacing: Space.m) {
+            if sites.isEmpty {
+                Text(L("smart.slow_empty")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+            }
+            ForEach(sites, id: \.domain) { s in
+                HStack(spacing: Space.m) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
+                        Text(s.domain).font(.system(size: FontSize.body)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                        Text(detail(s)).font(.system(size: FontSize.footnote)).foregroundStyle(s.switched ? Theme.accentText : Theme.text3).lineLimit(1)
+                    }
+                    Spacer(minLength: Space.m)
+                    if s.switched {
+                        Button(L("smart.slow_back")) { model.setDomainRoute(s.domain, app: "", route: nil) }.buttonStyle(LinkButtonStyle())
+                    } else {
+                        Button(L("smart.slow_switch")) { model.setDomainRoute(s.domain, app: "", route: .main) }.buttonStyle(SecondaryButtonStyle(compact: true))
+                    }
+                    Button { model.ignoreSlowSite(s.domain) } label: { Icon(.close, size: IconSize.s) }
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.tag))
+                        .help(L("smart.slow_ignore"))
+                        .accessibilityLabel(L("smart.slow_ignore"))
+                }
+                .padding(.horizontal, Space.l)
+                .padding(.vertical, Space.m)
+                .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            }
+            if !sites.isEmpty {
+                Text(L("smart.slow_note")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+            }
+        }
+        .padding(.leading, Space.xl + ControlHeight.regular + Space.l)
+        .padding(.trailing, Space.xl)
+        .padding(.bottom, Space.l)
+        .disabled(model.savingRouting)
+    }
+
+    private func detail(_ s: SlowSiteInfo) -> String {
+        if let p = s.proxied { return L("smart.slow_compare", Fmt.speed(s.direct), Fmt.speed(p)) }
+        return s.switched ? L("smart.slow_switched") : L("smart.slow_speed", Fmt.speed(s.direct), Fmt.relative(s.at))
     }
 }
 

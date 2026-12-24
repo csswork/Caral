@@ -13,7 +13,7 @@ Smart routing lets Caral watch your nodes for you. It switches when one slows do
 
 ## Get started
 
-1. Open **Routes → Smart routing** and turn on the switch at the top. The first time, Auto-select best node, Remember each network, Failover and Keep connections open turn on with it.
+1. Open **Routes → Smart routing** and turn on the switch at the top. The first time, Auto-select best node, Remember each network, Failover, Keep connections open and Flag slow direct sites turn on with it.
 2. Under **Range**, choose the country or region Caral may use. The default is the current region, meaning the region of the node you picked.
 3. Use your computer or phone as usual. An “Auto” tag next to the current node on the home page means Caral is choosing it.
 
@@ -84,6 +84,17 @@ If you read a page for a while and then open the next one, an AnyTLS node often 
 - It only affects AnyTLS nodes. The node list shows each node's protocol.
 - Web pages and small files benefit most. Large downloads barely change.
 - After you change networks or wake the computer, old connections are cleared automatically. Downloads in progress are not interrupted.
+
+## Flag slow direct sites
+
+Subscriptions set some overseas sites to connect directly, but on your network that can be very slow. When Caral notices a download that keeps crawling over a direct connection, it lists the site under this switch with its speed, and you decide whether to use the proxy.
+
+- **Nothing changes by itself**: a site moves only when you select **Use proxy**, and you can go back to direct at any time.
+- **No extra data**: it only watches your normal downloads and runs no speed tests.
+- **You can see the effect**: after you download again through the proxy, the direct and proxy speeds are shown side by side.
+- Sites in China are never listed, because the proxy would not make them faster.
+
+Using the proxy counts toward your plan's data and changes your IP. Check your plan before moving very large downloads such as games. Downloads in progress will stop and need to be restarted.
 
 ## Parallel nodes
 

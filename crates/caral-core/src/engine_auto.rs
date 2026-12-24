@@ -19,7 +19,7 @@ use caral_profile::sanitize::MULTI_SLOTS;
 
 use super::smart::{self, Measured, SpeedSource};
 use super::routing::is_region_group;
-use super::{Engine, Inner, MultiRoute, ProxyMode, SpeedRoute, is_internal_group};
+use super::{Engine, Inner, MultiRoute, ProxyMode, SlowSiteStatus, SpeedRoute, is_internal_group};
 use crate::autoselect::{Budget, Failures, Flow, Slow, SlowWatch, Streaks, Verdict, judge, much_faster, speed_allows};
 use crate::connections::{ConnStore, LiveUse};
 use crate::controller::Controller;
@@ -122,6 +122,8 @@ pub struct SmartStatus {
     pub parallel: Vec<String>,
     /// 记住了多少个网络
     pub networks: u32,
+    /// 走直连却很慢的网站
+    pub slow_sites: Vec<SlowSiteStatus>,
 }
 
 #[derive(Debug, Clone)]
@@ -405,6 +407,7 @@ impl Engine {
     /// 把当前设置交给自动选路线程。
     pub(super) fn sync_auto(g: &Inner, running: bool) {
         let s = &g.settings;
+        g.slow.set_on(running && s.smart.enabled && s.smart.slow_direct && s.mode == ProxyMode::Rule);
         let profile = g.store.current_id().and_then(|id| Some((id.to_owned(), Self::active_profile(g).ok()?)));
         let mut c = lock(&g.auto.cfg);
         let c = Arc::make_mut(&mut c);
@@ -558,7 +561,7 @@ impl Engine {
     }
 
     pub fn smart_status(&self) -> SmartStatus {
-        let (auto, groups) = {
+        let (auto, groups, slow_sites) = {
             let g = self.lock();
             let policies = g.store.current_id().and_then(|id| g.settings.smart_groups.get(id).cloned()).unwrap_or_default();
             let profile = Self::active_profile(&g).ok();
@@ -572,7 +575,7 @@ impl Engine {
                     })
                     .collect()
             });
-            (g.auto.clone(), groups.unwrap_or_default())
+            (g.auto.clone(), groups.unwrap_or_default(), Self::slow_sites(&g))
         };
         let log = lock(&auto.log);
         let now = smart::unix_now();
@@ -584,6 +587,7 @@ impl Engine {
             rescued: log.events.iter().filter(|e| e.at > now - DAY && matches!(e.reason, Failed | Slow)).count() as u32,
             parallel: lock(&auto.parallel).clone(),
             networks: lock(&auto.memory).count() as u32,
+            slow_sites,
         }
     }
 

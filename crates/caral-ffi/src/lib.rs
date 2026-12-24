@@ -465,6 +465,8 @@ pub struct SmartSettingsInfo {
     pub remember: bool,
     /// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
     pub keep_idle: bool,
+    /// 列出走直连却很慢的网站，由用户决定要不要改走代理
+    pub slow_direct: bool,
     /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
     pub parallel: bool,
     pub parallel_sites: Vec<String>,
@@ -567,6 +569,23 @@ pub struct SmartStatusInfo {
     pub parallel: Vec<String>,
     /// 记住了多少个网络
     pub networks: u32,
+    /// 走直连却很慢的网站，还没处理的在前
+    pub slow_sites: Vec<SlowSiteInfo>,
+}
+
+/// 走直连却很慢的网站。改走代理用 `set_domain_route`，不再提示用 `ignore_slow_site`。
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SlowSiteInfo {
+    /// 域名，含子域名
+    pub domain: String,
+    /// 直连的速度（字节/秒）
+    pub direct: u64,
+    /// 改走代理之后的速度；还没下载过时为空
+    pub proxied: Option<u64>,
+    /// 用户已经让它走代理
+    pub switched: bool,
+    /// 最近一次发现直连很慢的时间（Unix 秒）
+    pub at: i64,
 }
 
 fn reason_out(r: core::SwitchReason) -> SwitchReason {
@@ -583,7 +602,7 @@ fn reason_out(r: core::SwitchReason) -> SwitchReason {
 }
 
 fn smart_out(s: core::SmartSettings) -> SmartSettingsInfo {
-    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, remember: s.remember, keep_idle: s.keep_idle, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
+    SmartSettingsInfo { enabled: s.enabled, auto_best: s.auto_best, failover: s.failover, remember: s.remember, keep_idle: s.keep_idle, slow_direct: s.slow_direct, parallel: s.parallel, parallel_sites: s.parallel_sites, speed_url: s.speed_url }
 }
 
 fn report_out(r: core::SpeedReport) -> SpeedReportInfo {
@@ -1143,6 +1162,7 @@ impl CaralEngine {
             failover: settings.failover,
             remember: settings.remember,
             keep_idle: settings.keep_idle,
+            slow_direct: settings.slow_direct,
             parallel: settings.parallel,
             parallel_sites: settings.parallel_sites,
             speed_url: settings.speed_url,
@@ -1176,7 +1196,17 @@ impl CaralEngine {
             rescued: s.rescued,
             parallel: s.parallel,
             networks: s.networks,
+            slow_sites: s
+                .slow_sites
+                .into_iter()
+                .map(|x| SlowSiteInfo { domain: x.domain, direct: x.direct, proxied: x.proxied, switched: x.switched, at: x.at })
+                .collect(),
         }
+    }
+
+    /// 不再提示这个直连很慢的网站。已经改走代理的，线路不变。
+    pub fn ignore_slow_site(&self, domain: String) {
+        self.engine.ignore_slow_site(&domain);
     }
 
     /// 让分组自动选择（可指定国家），或固定在用户所选的节点。

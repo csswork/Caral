@@ -60,6 +60,7 @@ import app.caral.ui.Space
 import app.caral.ui.Tag
 import app.caral.ui.Theme
 import app.caral.ui.ToggleRow
+import uniffi.caral_ffi.AppRoute
 import uniffi.caral_ffi.SmartGroupInfo
 import uniffi.caral_ffi.SpeedNodeInfo
 import uniffi.caral_ffi.SpeedReportInfo
@@ -103,6 +104,11 @@ fun SmartRoutingPane() {
                     m.saveSmart(m.smart.copy(keepIdle = on))
                 }
                 RowDivider()
+                ToggleRow(IconName.GAUGE, L("smart.slow_direct"), L("smart.slow_direct_hint"), m.smart.slowDirect, enabled = !m.savingSmart) { on ->
+                    m.saveSmart(m.smart.copy(slowDirect = on))
+                }
+                if (m.smart.slowDirect) SlowSites()
+                RowDivider()
                 ToggleRow(IconName.LAYERS, L("smart.parallel"), L("smart.parallel_hint"), m.smart.parallel, enabled = !m.savingSmart) { on ->
                     m.saveSmart(m.smart.copy(parallel = on))
                 }
@@ -121,6 +127,41 @@ fun SmartRoutingPane() {
 @Composable
 private fun Panel(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(Theme.colors.surface)) { content() }
+}
+
+/** 走直连却很慢的网站：只列出来，要不要改走代理由用户决定。 */
+@Composable
+private fun SlowSites() {
+    val c = Theme.colors
+    val m = AppModel
+    val sites = m.smartStatus.slowSites
+    Column(Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        if (sites.isEmpty()) Text(L("smart.slow_empty"), fontSize = FontSize.footnote, color = c.text3)
+        sites.forEach { s ->
+            val proxied = s.proxied
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(c.inset).padding(start = Space.l, top = Space.s, bottom = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.domain, fontSize = FontSize.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            proxied != null -> L("smart.slow_compare", Fmt.speed(s.direct), Fmt.speed(proxied))
+                            s.switched -> L("smart.slow_switched")
+                            else -> L("smart.slow_speed", Fmt.speed(s.direct), Fmt.relative(s.at))
+                        },
+                        fontSize = FontSize.footnote, color = if (s.switched) c.accentText else c.text3,
+                    )
+                }
+                LinkButton(L(if (s.switched) "smart.slow_back" else "smart.slow_switch")) {
+                    m.setDomainRoute(s.domain, "", if (s.switched) null else AppRoute.Main)
+                }
+                IconAction(IconName.CLOSE, enabled = !m.savingRouting) { m.ignoreSlowSite(s.domain) }
+            }
+        }
+        if (sites.isNotEmpty()) Text(L("smart.slow_note"), fontSize = FontSize.footnote, color = c.text3)
+    }
 }
 
 /** 可能用得上多节点并行的下载网站，点一下添加 */

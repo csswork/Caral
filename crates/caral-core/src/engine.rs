@@ -336,6 +336,8 @@ struct Inner {
     geo: Mutex<Option<Arc<crate::geosite::GeoIndex>>>,
     /// 拦截广告与后台线程共用的状态
     ads: Arc<ads::Shared>,
+    /// 走直连却很慢的网站
+    slow: Arc<slow::Shared>,
 }
 
 pub struct Engine {
@@ -389,6 +391,10 @@ pub use routing::{CatalogItem, RegionChoice, Route, Routing, RoutingApp, Routing
 mod ads;
 pub use ads::{AdAllow, AdApp, AdDomain, AdSettings, AdSource, AdsView};
 pub(crate) use ads::is_blocked;
+
+#[path = "engine_slow.rs"]
+mod slow;
+pub use slow::SlowSiteStatus;
 
 #[path = "engine_merge.rs"]
 mod merge;
@@ -541,6 +547,7 @@ impl Engine {
             conns.load_ads(s);
         }
         let ads = Arc::new(ads::Shared::load(&paths.root, &paths.run(), &settings.ads));
+        let slow = Arc::new(slow::Shared::load(&paths.root, &paths.run()));
 
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -561,6 +568,7 @@ impl Engine {
                 auto,
                 geo: Mutex::default(),
                 ads,
+                slow,
             }),
             traffic: Arc::default(),
             conns: Arc::new(Mutex::new(conns)),
@@ -703,7 +711,7 @@ impl Engine {
             self.spawn_guard(port, stop.clone());
         }
         self.spawn_traffic(core.controller().clone(), stop.clone());
-        self.spawn_connections(core.controller().clone(), stop.clone());
+        self.spawn_connections(core.controller().clone(), stop.clone(), g.slow.clone(), g.auto.clone());
         self.spawn_auto(g.auto.clone(), core.controller().clone(), stop.clone());
         Self::spawn_ads(g.ads.clone(), core.controller().clone(), port, stop.clone());
         crate::applog::log(format!("已连接：接管方式 {take:?}，内核 {version}"));
@@ -885,7 +893,7 @@ impl Engine {
     }
 
     /// 连接记录：每秒轮询活动连接，同时订阅日志补上短连接、捕获拨号失败。内核停止时把活动连接转为已结束。
-    fn spawn_connections(&self, ctl: Controller, stop: Arc<AtomicBool>) {
+    fn spawn_connections(&self, ctl: Controller, stop: Arc<AtomicBool>, slow: Arc<slow::Shared>, auto: Arc<auto::Shared>) {
         let store = self.conns.clone();
         let fallback_path = self.fallback_path.clone();
         let (poll_ctl, poll_stop) = (ctl.clone(), stop.clone());
@@ -896,6 +904,9 @@ impl Engine {
                 while !poll_stop.load(Ordering::Relaxed) {
                     if let Ok(v) = poll_ctl.connections() {
                         store.lock().unwrap_or_else(|e| e.into_inner()).apply_snapshot(&v);
+                        if slow.observe(&store) {
+                            auto.touch();
+                        }
                     }
                     tick += 1;
                     if tick.is_multiple_of(FALLBACK_SAVE_SECS) {

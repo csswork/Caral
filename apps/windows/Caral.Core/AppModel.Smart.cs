@@ -18,10 +18,13 @@ public sealed record SwitchRow(string Title, string Detail, SwitchReason Reason)
 /// <summary>测速结论：一句话、下面的补充说明、是否不用换（显示对勾）、是否给出切换按钮。</summary>
 public sealed record SpeedVerdictView(string Text, string Note, bool Good, bool CanSwitch);
 
+/// <summary>走直连却很慢的网站的一行。</summary>
+public sealed record SlowSiteRow(string Domain, string Detail, bool Switched);
+
 /// <summary>智能选路：总开关与「找最快节点」，对应 macOS 版 SmartRoutingView.swift。</summary>
 public sealed partial class AppModel
 {
-    [ObservableProperty] public partial SmartSettingsInfo Smart { get; private set; } = new(false, true, true, true, true, false, [], "");
+    [ObservableProperty] public partial SmartSettingsInfo Smart { get; private set; } = new(false, true, true, true, true, true, false, [], "");
     [ObservableProperty] public partial bool SavingSmart { get; private set; }
     [ObservableProperty] public partial bool FindingFastest { get; private set; }
     [ObservableProperty] public partial SpeedProgressInfo? SpeedProgress { get; private set; }
@@ -74,7 +77,7 @@ public sealed partial class AppModel
         return rows;
     }
 
-    [ObservableProperty] public partial SmartStatusInfo SmartStatus { get; private set; } = new([], [], [], 0, [], 0);
+    [ObservableProperty] public partial SmartStatusInfo SmartStatus { get; private set; } = new([], [], [], 0, [], 0, []);
     private ulong? _smartGeneration;
 
     /// <summary>自动优选是否生效（总开关与功能开关都开着）。</summary>
@@ -107,6 +110,22 @@ public sealed partial class AppModel
     public Task ClearNetworkMemory() => Perform(e => { e.ClearNetworkMemory(); return e.SmartStatus(); }, s => SmartStatus = s);
 
     public string NetworksText => SmartStatus.Networks == 0 ? "" : L.T("smart.remembered", SmartStatus.Networks);
+
+    /// <summary>走直连却很慢的网站，还没处理的在前。</summary>
+    public IReadOnlyList<SlowSiteRow> SlowSites => SmartStatus.SlowSites
+        .Select(s => new SlowSiteRow(
+            s.Domain,
+            s.Proxied is { } p ? L.T("smart.slow_compare", Fmt.Speed(s.Direct), Fmt.Speed(p))
+                : s.Switched ? L.T("smart.slow_switched")
+                : L.T("smart.slow_speed", Fmt.Speed(s.Direct), Fmt.Relative(s.At)),
+            s.Switched))
+        .ToList();
+
+    /// <summary>让这个网站走代理，或恢复跟随订阅。</summary>
+    public Task SwitchSlowSite(string domain, bool proxy) => SetDomainRoute(domain, "", proxy ? new AppRoute.Main() : null);
+
+    /// <summary>不再提示这个网站。已经改走代理的，线路不变。</summary>
+    public Task IgnoreSlowSite(string domain) => Perform(e => { e.IgnoreSlowSite(domain); return e.SmartStatus(); }, s => SmartStatus = s);
 
     public Task ClearSmartLog() => Perform(e => { e.ClearSmartLog(); return e.SmartStatus(); }, s => SmartStatus = s);
 

@@ -94,6 +94,31 @@ impl GeoIndex {
     }
 }
 
+/// 域名（小写）是否属于一个大分类，如 `CN`。这些分类没有建索引，每次都要读一遍文件（几十毫秒），只适合偶尔查一次。
+pub fn belongs(path: &Path, code: &str, domain: &str) -> bool {
+    let Ok(buf) = std::fs::read(path) else { return false };
+    let site = Fields(&buf).flatten().find_map(|f| match f {
+        Field::Bytes(1, site) if Fields(site).flatten().any(|f| matches!(f, Field::Bytes(1, n) if n.eq_ignore_ascii_case(code.as_bytes()))) => Some(site),
+        _ => None,
+    });
+    Fields(site.unwrap_or_default()).flatten().any(|f| {
+        let Field::Bytes(2, d) = f else { return false };
+        let (mut kind, mut value) = (0, &[][..]);
+        for f in Fields(d).flatten() {
+            match f {
+                Field::Int(1, v) => kind = v,
+                Field::Bytes(2, v) => value = v,
+                _ => {}
+            }
+        }
+        match (kind, std::str::from_utf8(value)) {
+            (2, Ok(v)) => crate::slowdirect::covers(v, domain),
+            (3, Ok(v)) => v == domain,
+            _ => false,
+        }
+    })
+}
+
 fn hash(s: &[u8], full: bool) -> u64 {
     let seed = if full { 0x9E37_79B9_7F4A_7C15 } else { 0xcbf2_9ce4_8422_2325u64 };
     s.iter().fold(seed, |h, b| (h ^ u64::from(b.to_ascii_lowercase())).wrapping_mul(0x100_0000_01b3))

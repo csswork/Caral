@@ -26,6 +26,7 @@ public sealed partial class NodesPage
     private IReadOnlyList<RegionRow>? _ranges;
     private IReadOnlyList<SwitchRow>? _switchRows;
     private string[]? _parallelSites;
+    private IReadOnlyList<SlowSiteRow>? _slowSites;
 
     private void RefreshSmart()
     {
@@ -40,14 +41,16 @@ public sealed partial class NodesPage
         AutoBestSwitch.IsOn = Model.Smart.AutoBest;
         FailoverSwitch.IsOn = Model.Smart.Failover;
         KeepIdleSwitch.IsOn = Model.Smart.KeepIdle;
+        SlowDirectSwitch.IsOn = Model.Smart.SlowDirect;
         ParallelSwitch.IsOn = Model.Smart.Parallel;
         RememberSwitch.IsOn = Model.Smart.Remember;
         _syncingSmart = false;
-        SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = KeepIdleSwitch.IsEnabled = ParallelSwitch.IsEnabled = RememberSwitch.IsEnabled = !Model.SavingSmart;
+        SmartSwitch.IsEnabled = AutoBestSwitch.IsEnabled = FailoverSwitch.IsEnabled = KeepIdleSwitch.IsEnabled = SlowDirectSwitch.IsEnabled = ParallelSwitch.IsEnabled = RememberSwitch.IsEnabled = !Model.SavingSmart;
         RememberBox.Visibility = Ui.Show(Model.Smart.AutoBest);
         NetworksText.Text = Model.NetworksText;
         NetworksBox.Visibility = Ui.Show(Model.Smart.Remember && Model.SmartStatus.Networks > 0);
         SmartFeatures.Visibility = Ui.Show(Model.Smart.Enabled);
+        RefreshSlowSites();
         RefreshParallel();
         RefreshCurrent();
         SmartRow.Hint = L.T(Model.Smart.Enabled ? "smart.on_hint" : "smart.off_hint");
@@ -258,6 +261,57 @@ public sealed partial class NodesPage
     private void Auto_Click(object sender, RoutedEventArgs e)
     {
         if (Model.AutoRow is { On: false } r) _ = Model.SetGroupPolicy(r.Group, false, r.Region);
+    }
+
+    /// <summary>走直连却很慢的网站：只列出来，要不要改走代理由用户决定。</summary>
+    private void RefreshSlowSites()
+    {
+        SlowBox.Visibility = Ui.Show(Model.Smart.SlowDirect);
+        var sites = Model.SlowSites;
+        if (_slowSites is not null && _slowSites.SequenceEqual(sites)) return;
+        _slowSites = sites;
+        SlowEmpty.Visibility = Ui.Show(sites.Count == 0);
+        SlowNote.Visibility = Ui.Show(sites.Count > 0);
+        SlowList.Children.Clear();
+        foreach (var site in sites)
+        {
+            var row = new Grid { Padding = new Thickness(12, 6, 4, 6), ColumnSpacing = 8, CornerRadius = new CornerRadius(8), Background = Ui.Brush("CaralInset") };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = site.Domain, Style = Ui.Style("CaralBody"), TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = site.Detail, Style = Ui.Style(site.Switched ? "CaralFootnote2" : "CaralFootnote"), TextTrimming = TextTrimming.CharacterEllipsis });
+            row.Children.Add(text);
+            var change = new Button
+            {
+                Style = Ui.Style(site.Switched ? "CaralLinkButton" : "CaralSecondaryCompactButton"),
+                Content = L.T(site.Switched ? "smart.slow_back" : "smart.slow_switch"),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            change.Click += (_, _) => _ = Model.SwitchSlowSite(site.Domain, !site.Switched);
+            Grid.SetColumn(change, 1);
+            row.Children.Add(change);
+            var ignore = new Button
+            {
+                Style = Ui.Style("CaralIconButton"),
+                Content = new CaralIcon { Icon = "close", Size = 12 },
+                Width = 24,
+                Height = 24,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            ToolTipService.SetToolTip(ignore, L.T("smart.slow_ignore"));
+            AutomationProperties.SetName(ignore, $"{L.T("smart.slow_ignore")} {site.Domain}");
+            ignore.Click += (_, _) => _ = Model.IgnoreSlowSite(site.Domain);
+            Grid.SetColumn(ignore, 2);
+            row.Children.Add(ignore);
+            SlowList.Children.Add(row);
+        }
+    }
+
+    private void SlowDirect_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingSmart) _ = Model.SaveSmart(Model.Smart with { SlowDirect = SlowDirectSwitch.IsOn });
     }
 
     /// <summary>多节点并行用于哪些网站。</summary>

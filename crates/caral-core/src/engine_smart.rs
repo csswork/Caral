@@ -55,6 +55,8 @@ pub struct SmartSettings {
     pub remember: bool,
     /// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
     pub keep_idle: bool,
+    /// 列出走直连却很慢的网站，由用户决定要不要改走代理
+    pub slow_direct: bool,
     /// 多节点并行：`parallel_sites` 的连接轮流分给几个节点
     pub parallel: bool,
     /// 使用多节点并行的网站域名（含子域名）
@@ -65,7 +67,7 @@ pub struct SmartSettings {
 
 impl Default for SmartSettings {
     fn default() -> Self {
-        Self { enabled: false, auto_best: true, failover: true, remember: true, keep_idle: true, parallel: false, parallel_sites: Vec::new(), speed_url: DEFAULT_SPEED_URL.into() }
+        Self { enabled: false, auto_best: true, failover: true, remember: true, keep_idle: true, slow_direct: true, parallel: false, parallel_sites: Vec::new(), speed_url: DEFAULT_SPEED_URL.into() }
     }
 }
 

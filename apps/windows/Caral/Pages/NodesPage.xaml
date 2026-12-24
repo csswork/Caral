@@ -457,6 +457,15 @@
                                 <ToggleSwitch x:Name="KeepIdleSwitch" Style="{StaticResource CaralToggle}" Toggled="KeepIdle_Toggled" />
                             </c:SettingRow>
                             <c:RowDivider />
+                            <c:SettingRow Icon="gauge" Title="{caral:Tr Key=smart.slow_direct}" Hint="{caral:Tr Key=smart.slow_direct_hint}">
+                                <ToggleSwitch x:Name="SlowDirectSwitch" Style="{StaticResource CaralToggle}" Toggled="SlowDirect_Toggled" />
+                            </c:SettingRow>
+                            <StackPanel x:Name="SlowBox" Spacing="8" Padding="60,0,16,12" Visibility="Collapsed">
+                                <TextBlock x:Name="SlowEmpty" Text="{caral:Tr Key=smart.slow_empty}" Style="{StaticResource CaralFootnote}" />
+                                <StackPanel x:Name="SlowList" Spacing="6" />
+                                <TextBlock x:Name="SlowNote" Text="{caral:Tr Key=smart.slow_note}" Style="{StaticResource CaralFootnote}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <c:RowDivider />
                             <c:SettingRow Icon="layers" Title="{caral:Tr Key=smart.parallel}" Hint="{caral:Tr Key=smart.parallel_hint}">
                                 <ToggleSwitch x:Name="ParallelSwitch" Style="{StaticResource CaralToggle}" Toggled="Parallel_Toggled" />
                             </c:SettingRow>

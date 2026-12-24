@@ -111,7 +111,7 @@ enum Demo {
     }
 
     private static func smart(_ m: AppModel, _ main: String, _ current: String) {
-        m.smart = SmartSettingsInfo(enabled: true, autoBest: true, failover: true, remember: true, keepIdle: true, parallel: true, parallelSites: ["huggingface.co", "github.com"], speedUrl: "https://speed.cloudflare.com/__down?bytes=25000000")
+        m.smart = SmartSettingsInfo(enabled: true, autoBest: true, failover: true, remember: true, keepIdle: true, slowDirect: true, parallel: true, parallelSites: ["huggingface.co", "github.com"], speedUrl: "https://speed.cloudflare.com/__down?bytes=25000000")
         let h: Int64 = 3_600
         m.smartStatus = SmartStatusInfo(
             groups: [SmartGroupInfo(name: main, pinned: false, region: "HK", temporary: false)],
@@ -124,7 +124,8 @@ enum Demo {
                 TimelineSegmentInfo(node: current, start: now - 24 * h, end: now - 13 * h, rescued: false), TimelineSegmentInfo(node: node("HK", 3), start: now - 13 * h, end: now - 7 * h, rescued: true),
                 TimelineSegmentInfo(node: node("HK", 1), start: now - 7 * h, end: now - 2 * h, rescued: true), TimelineSegmentInfo(node: current, start: now - 2 * h, end: now, rescued: false),
             ],
-            rescued: 2, parallel: [current, node("HK", 1), node("HK", 3)], networks: 3
+            rescued: 2, parallel: [current, node("HK", 1), node("HK", 3)], networks: 3,
+            slowSites: [SlowSiteInfo(domain: "downloads.example.com", direct: 52_000, proxied: nil, switched: false, at: now - 3 * h)]
         )
         m.speedReports = [SpeedReportInfo(group: main, region: "HK", testedAt: now - 2 * h, screened: 4, nodes: [
             SpeedNodeInfo(name: current, current: true, delayMs: 38, speed: 24_600_000, atLeast: false), SpeedNodeInfo(name: node("HK", 1), current: false, delayMs: 42, speed: 19_200_000, atLeast: false),

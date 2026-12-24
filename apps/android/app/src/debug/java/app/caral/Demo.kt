@@ -125,12 +125,12 @@ object Demo {
 
     private fun smart(m: AppModel, main: String, current: String) {
         val h = 3_600L
-        m.smart = SmartSettingsInfo(true, true, true, true, true, false, emptyList(), "https://speed.cloudflare.com/__down?bytes=25000000")
+        m.smart = SmartSettingsInfo(true, true, true, true, true, true, false, emptyList(), "https://speed.cloudflare.com/__down?bytes=25000000")
         m.smartStatus = SmartStatusInfo(
             listOf(SmartGroupInfo(main, false, "HK", false)),
             listOf(SwitchEventInfo(now - 2 * h, main, node("HK", 1), current, SwitchReason.FASTER), SwitchEventInfo(now - 7 * h, main, node("HK", 3), node("HK", 1), SwitchReason.FAILED)),
             listOf(TimelineSegmentInfo(current, now - 24 * h, now - 13 * h, false), TimelineSegmentInfo(node("HK", 3), now - 13 * h, now - 7 * h, true), TimelineSegmentInfo(node("HK", 1), now - 7 * h, now - 2 * h, true), TimelineSegmentInfo(current, now - 2 * h, now, false)),
-            2u, emptyList(), 3u,
+            2u, emptyList(), 3u, emptyList(),
         )
     }
 }

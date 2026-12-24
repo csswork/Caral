@@ -113,8 +113,8 @@ final class AppModel {
     var testingNodes: Set<String> = []
 
     /// 智能选路
-    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, remember: true, keepIdle: true, parallel: false, parallelSites: [], speedUrl: "")
-    var smartStatus = SmartStatusInfo(groups: [], events: [], timeline: [], rescued: 0, parallel: [], networks: 0)
+    var smart = SmartSettingsInfo(enabled: false, autoBest: true, failover: true, remember: true, keepIdle: true, slowDirect: true, parallel: false, parallelSites: [], speedUrl: "")
+    var smartStatus = SmartStatusInfo(groups: [], events: [], timeline: [], rescued: 0, parallel: [], networks: 0, slowSites: [])
     private var smartGeneration: UInt64?
     var savingSmart = false
     /// 节点页当前显示的标签
@@ -469,6 +469,11 @@ final class AppModel {
 
     func refreshSmartStatus() {
         perform({ $0.smartStatus() }) { self.smartStatus = $0 }
+    }
+
+    /// 不再提示这个直连很慢的网站。已经改走代理的，线路不变。
+    func ignoreSlowSite(_ domain: String) {
+        perform({ e in e.ignoreSlowSite(domain: domain); return e.smartStatus() }) { self.smartStatus = $0 }
     }
 
     /// 自动优选是否生效（总开关与功能开关都开着）

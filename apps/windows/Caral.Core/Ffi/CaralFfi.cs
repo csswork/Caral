@@ -1081,6 +1081,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1527,6 +1529,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_hosts_state(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_ignore_slow_site(ulong @ptr,RustBuffer @domain,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3462,6 +3475,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_ignore_slow_site(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_import_from_verge(
     );
 
@@ -4541,6 +4565,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_ignore_slow_site();
+            if (checksum != 58917) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_ignore_slow_site` checksum `58917`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_import_from_verge();
             if (checksum != 5416) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_import_from_verge` checksum `5416`, library returned `{checksum}`");
@@ -5422,6 +5452,10 @@ public interface ICaralEngine {
     /// <exception cref="CaralException"></exception>
     void HostsSetEnabled(string @id, bool @enabled);
     HostsStateInfo HostsState();
+    /// <summary>
+    /// 不再提示这个直连很慢的网站。已经改走代理的，线路不变。
+    /// </summary>
+    void IgnoreSlowSite(string @domain);
     /// <exception cref="CaralException"></exception>
     uint ImportFromVerge();
     /// <summary>
@@ -6125,6 +6159,18 @@ public class CaralEngine : ICaralEngine, IDisposable {
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_hosts_state(thisPtr,  ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// 不再提示这个直连很慢的网站。已经改走代理的，线路不变。
+    /// </summary>
+    public void IgnoreSlowSite(string @domain) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_ignore_slow_site(thisPtr, FfiConverterString.INSTANCE.Lower(@domain), ref _status)
+));
+    }
+    
     
     
     /// <exception cref="CaralException"></exception>
@@ -9453,6 +9499,81 @@ class FfiConverterTypeSeenDomainInfo: FfiConverterRustBuffer<SeenDomainInfo> {
 
 
 /// <summary>
+/// 走直连却很慢的网站。改走代理用 `set_domain_route`，不再提示用 `ignore_slow_site`。
+/// </summary>
+/// <param name="Domain">
+/// 域名，含子域名
+/// </param>
+/// <param name="Direct">
+/// 直连的速度（字节/秒）
+/// </param>
+/// <param name="Proxied">
+/// 改走代理之后的速度；还没下载过时为空
+/// </param>
+/// <param name="Switched">
+/// 用户已经让它走代理
+/// </param>
+/// <param name="At">
+/// 最近一次发现直连很慢的时间（Unix 秒）
+/// </param>
+public record SlowSiteInfo (
+    /// <summary>
+    /// 域名，含子域名
+    /// </summary>
+    string Domain, 
+    /// <summary>
+    /// 直连的速度（字节/秒）
+    /// </summary>
+    ulong Direct, 
+    /// <summary>
+    /// 改走代理之后的速度；还没下载过时为空
+    /// </summary>
+    ulong? Proxied, 
+    /// <summary>
+    /// 用户已经让它走代理
+    /// </summary>
+    bool Switched, 
+    /// <summary>
+    /// 最近一次发现直连很慢的时间（Unix 秒）
+    /// </summary>
+    long At
+) {
+}
+
+class FfiConverterTypeSlowSiteInfo: FfiConverterRustBuffer<SlowSiteInfo> {
+    public static FfiConverterTypeSlowSiteInfo INSTANCE = new FfiConverterTypeSlowSiteInfo();
+
+    public override SlowSiteInfo Read(BigEndianStream stream) {
+        return new SlowSiteInfo(
+            Domain: FfiConverterString.INSTANCE.Read(stream),
+            Direct: FfiConverterUInt64.INSTANCE.Read(stream),
+            Proxied: FfiConverterOptionalUInt64.INSTANCE.Read(stream),
+            Switched: FfiConverterBoolean.INSTANCE.Read(stream),
+            At: FfiConverterInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SlowSiteInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Domain)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.Direct)
+            + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(value.Proxied)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Switched)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.At);
+    }
+
+    public override void Write(SlowSiteInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Domain, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.Direct, stream);
+            FfiConverterOptionalUInt64.INSTANCE.Write(value.Proxied, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Switched, stream);
+            FfiConverterInt64.INSTANCE.Write(value.At, stream);
+    }
+}
+
+
+
+/// <summary>
 /// 一个手动分组的自动选路状态。
 /// </summary>
 /// <param name="Pinned">
@@ -9526,6 +9647,9 @@ class FfiConverterTypeSmartGroupInfo: FfiConverterRustBuffer<SmartGroupInfo> {
 /// <param name="KeepIdle">
 /// 保留连接：AnyTLS 节点的空闲连接多留几分钟，停一会儿再打开网页时不用重新握手
 /// </param>
+/// <param name="SlowDirect">
+/// 列出走直连却很慢的网站，由用户决定要不要改走代理
+/// </param>
 /// <param name="Parallel">
 /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
 /// </param>
@@ -9548,6 +9672,10 @@ public record SmartSettingsInfo (
     /// </summary>
     bool KeepIdle, 
     /// <summary>
+    /// 列出走直连却很慢的网站，由用户决定要不要改走代理
+    /// </summary>
+    bool SlowDirect, 
+    /// <summary>
     /// 多节点并行：`parallel_sites`（域名，含子域名）的连接轮流分给几个节点
     /// </summary>
     bool Parallel, 
@@ -9566,6 +9694,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             Failover: FfiConverterBoolean.INSTANCE.Read(stream),
             Remember: FfiConverterBoolean.INSTANCE.Read(stream),
             KeepIdle: FfiConverterBoolean.INSTANCE.Read(stream),
+            SlowDirect: FfiConverterBoolean.INSTANCE.Read(stream),
             Parallel: FfiConverterBoolean.INSTANCE.Read(stream),
             ParallelSites: FfiConverterSequenceString.INSTANCE.Read(stream),
             SpeedUrl: FfiConverterString.INSTANCE.Read(stream)
@@ -9579,6 +9708,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Failover)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Remember)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.KeepIdle)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.SlowDirect)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Parallel)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.ParallelSites)
             + FfiConverterString.INSTANCE.AllocationSize(value.SpeedUrl);
@@ -9590,6 +9720,7 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
             FfiConverterBoolean.INSTANCE.Write(value.Failover, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Remember, stream);
             FfiConverterBoolean.INSTANCE.Write(value.KeepIdle, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.SlowDirect, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Parallel, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.ParallelSites, stream);
             FfiConverterString.INSTANCE.Write(value.SpeedUrl, stream);
@@ -9613,6 +9744,9 @@ class FfiConverterTypeSmartSettingsInfo: FfiConverterRustBuffer<SmartSettingsInf
 /// <param name="Networks">
 /// 记住了多少个网络
 /// </param>
+/// <param name="SlowSites">
+/// 走直连却很慢的网站，还没处理的在前
+/// </param>
 public record SmartStatusInfo (
     SmartGroupInfo[] Groups, 
     /// <summary>
@@ -9634,7 +9768,11 @@ public record SmartStatusInfo (
     /// <summary>
     /// 记住了多少个网络
     /// </summary>
-    uint Networks
+    uint Networks, 
+    /// <summary>
+    /// 走直连却很慢的网站，还没处理的在前
+    /// </summary>
+    SlowSiteInfo[] SlowSites
 ) {
 }
 
@@ -9648,7 +9786,8 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
             Timeline: FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.Read(stream),
             Rescued: FfiConverterUInt32.INSTANCE.Read(stream),
             Parallel: FfiConverterSequenceString.INSTANCE.Read(stream),
-            Networks: FfiConverterUInt32.INSTANCE.Read(stream)
+            Networks: FfiConverterUInt32.INSTANCE.Read(stream),
+            SlowSites: FfiConverterSequenceTypeSlowSiteInfo.INSTANCE.Read(stream)
         );
     }
 
@@ -9659,7 +9798,8 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
             + FfiConverterSequenceTypeTimelineSegmentInfo.INSTANCE.AllocationSize(value.Timeline)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.Rescued)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Parallel)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Networks);
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Networks)
+            + FfiConverterSequenceTypeSlowSiteInfo.INSTANCE.AllocationSize(value.SlowSites);
     }
 
     public override void Write(SmartStatusInfo value, BigEndianStream stream) {
@@ -9669,6 +9809,7 @@ class FfiConverterTypeSmartStatusInfo: FfiConverterRustBuffer<SmartStatusInfo> {
             FfiConverterUInt32.INSTANCE.Write(value.Rescued, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.Parallel, stream);
             FfiConverterUInt32.INSTANCE.Write(value.Networks, stream);
+            FfiConverterSequenceTypeSlowSiteInfo.INSTANCE.Write(value.SlowSites, stream);
     }
 }
 
@@ -12224,6 +12365,52 @@ class FfiConverterSequenceTypeSeenDomainInfo: FfiConverterRustBuffer<SeenDomainI
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterTypeSeenDomainInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSlowSiteInfo: FfiConverterRustBuffer<SlowSiteInfo[]> {
+    public static FfiConverterSequenceTypeSlowSiteInfo INSTANCE = new FfiConverterSequenceTypeSlowSiteInfo();
+
+    public override SlowSiteInfo[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new SlowSiteInfo[length];
+        var readFn = FfiConverterTypeSlowSiteInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(SlowSiteInfo[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSlowSiteInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(SlowSiteInfo[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeSlowSiteInfo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
