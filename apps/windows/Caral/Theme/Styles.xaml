@@ -108,7 +108,7 @@
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Foreground" Value="{ThemeResource CaralText3}" />
     </Style>
-    <!-- 等宽：地址、端口、设备 ID、配对码 -->
+    <!-- 等宽：地址、端口、设备 ID -->
     <Style x:Key="CaralMono" TargetType="TextBlock" BasedOn="{StaticResource CaralTextBase}">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
@@ -129,7 +129,7 @@
     <Style x:Key="CaralListCard" TargetType="Border" BasedOn="{StaticResource CaralCard}">
         <Setter Property="Padding" Value="0" />
     </Style>
-    <!-- 卡片里的浅色底块（统计格子、配对码框） -->
+    <!-- 卡片里的浅色底块（统计格子） -->
     <Style x:Key="CaralInsetBox" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource CaralInset}" />
         <Setter Property="CornerRadius" Value="10" />

@@ -29,8 +29,12 @@ const LAN_CONFIG: &str = "lan.json";
 const LAN_STATE: &str = "lan-state.bin";
 const KEY_DEVICE: &str = "device-key";
 const KEY_STATE: &str = "state-key";
-/// 配对码有效期
-const PAIRING_SECS: u64 = 120;
+/// 开启配对后持续多久
+const PAIRING_SECS: u64 = 300;
+/// 配对成功后再等一会儿就结束，让同时开启配对的其他设备也能连上
+const PAIRING_LINGER_SECS: u64 = 60;
+/// 配对期间，多久尝试一次附近还没配对的设备
+const PAIRING_RETRY: Duration = Duration::from_millis(1500);
 /// 本地配置（没有订阅链接）直接同步内容：单个超过这个大小的不同步
 const MAX_LOCAL_PROFILE: usize = 2 << 20;
 /// 所有本地配置内容合计的上限（一次同步的消息最多 8 MB）
@@ -55,13 +59,22 @@ pub struct Peer {
     pub last_sync: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct LanConfig {
+    /// 互传总开关：发现、配对与监听
     enabled: bool,
     device_name: String,
+    /// 同步配置（订阅、规则等），互传的子功能
+    sync_config: bool,
     share_ai_key: bool,
     peers: Vec<Peer>,
+}
+
+impl Default for LanConfig {
+    fn default() -> Self {
+        LanConfig { enabled: false, device_name: String::new(), sync_config: true, share_ai_key: false, peers: vec![] }
+    }
 }
 
 struct Nearby {
@@ -69,17 +82,18 @@ struct Nearby {
     addrs: Vec<SocketAddr>,
 }
 
-struct Pairing {
-    code: String,
-    expires: Instant,
-}
-
 pub(super) struct Runtime {
     config: LanConfig,
     keys: Option<Keypair>,
     nearby: HashMap<String, Nearby>,
-    pairing: Option<Pairing>,
-    pairing_failed: bool,
+    /// 正在配对时为截止时间
+    pairing: Option<Instant>,
+    /// 每次开启配对加一，旧的配对线程据此退出
+    pairing_round: u64,
+    /// 正在尝试配对的设备
+    joining: HashSet<String>,
+    /// 对方关闭了「同步配置」：设备 ID → 得知的时间
+    config_off: HashMap<String, Instant>,
     just_paired: Option<String>,
     service: Option<Service>,
     ticker_stop: Option<Arc<AtomicBool>>,
@@ -104,7 +118,9 @@ impl Runtime {
             keys: None,
             nearby: HashMap::new(),
             pairing: None,
-            pairing_failed: false,
+            pairing_round: 0,
+            joining: HashSet::new(),
+            config_off: HashMap::new(),
             just_paired: None,
             service: None,
             ticker_stop: None,
@@ -122,6 +138,15 @@ impl Runtime {
         Ok(())
     }
 
+    fn pairing_now(&self) -> bool {
+        self.pairing.is_some_and(|t| t > Instant::now())
+    }
+
+    /// 刚得知对方关闭了「同步配置」：先不去打扰它，对方重新打开时会主动来同步
+    fn config_paused(&self, id: &str) -> bool {
+        self.config_off.get(id).is_some_and(|t| t.elapsed() < Duration::from_secs(RESYNC_SECS as u64))
+    }
+
     fn peer(&self, id: &str) -> Option<&Peer> {
         self.config.peers.iter().find(|p| p.id == id)
     }
@@ -134,11 +159,11 @@ pub struct LanInfo {
     pub device_id: String,
     pub device_name: String,
     pub share_ai_key: bool,
-    /// 正在等待对方输入的配对码
-    pub pairing_code: Option<String>,
+    /// 同步配置（订阅、规则等）
+    pub sync_config: bool,
+    /// 正在配对：与附近同样开启了配对的设备自动连上
+    pub pairing: bool,
     pub pairing_secs_left: u32,
-    /// 上一次配对尝试失败（配对码已作废）
-    pub pairing_failed: bool,
     /// 刚刚配对成功的设备名
     pub just_paired: Option<String>,
     /// 远端改动应用到本机的次数，变化时界面需重新读取数据
@@ -154,6 +179,8 @@ pub struct LanDevice {
     pub online: bool,
     pub syncing: bool,
     pub last_sync: Option<i64>,
+    /// 对方关闭了「同步配置」
+    pub config_off: bool,
     pub error_code: Option<String>,
     pub error_detail: String,
 }
@@ -166,10 +193,20 @@ struct Hello {
 }
 
 #[derive(Serialize, Deserialize)]
+struct JoinReply {
+    accept: bool,
+    name: String,
+    port: u16,
+}
+
+#[derive(Serialize, Deserialize)]
 struct SyncMsg {
     v: u32,
     port: u16,
     entries: Entries,
+    /// 本方关闭了「同步配置」，entries 为空
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    off: bool,
 }
 
 /// 连到一台已配对设备所需的信息
@@ -234,18 +271,6 @@ fn local_sub_key(body: &str) -> String {
 fn rule_key(r: &CustomRule) -> String {
     let kind = serde_json::to_value(r.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
     format!("rule:{kind}:{}", r.value.trim().to_lowercase())
-}
-
-/// 6 位数字配对码（拒绝采样，避免取模偏差）。
-fn pairing_code() -> String {
-    loop {
-        let mut b = [0u8; 4];
-        getrandom::fill(&mut b).expect("系统随机数不可用");
-        let n = u32::from_le_bytes(b);
-        if n < 4_294_000_000 {
-            return format!("{:06}", n % 1_000_000);
-        }
-    }
 }
 
 pub(super) fn connect_any(addrs: &[SocketAddr]) -> Result<TcpStream> {
@@ -358,7 +383,7 @@ impl Engine {
         let enabled = self.lan().config.enabled;
         let device_id = if enabled { self.lan_keys().map(|k| device_id(&k.public)).unwrap_or_default() } else { String::new() };
         let mut l = self.lan();
-        if l.pairing.as_ref().is_some_and(|p| p.expires <= Instant::now()) {
+        if !l.pairing_now() {
             l.pairing = None;
         }
         let mut devices: Vec<LanDevice> = l
@@ -372,6 +397,7 @@ impl Engine {
                 online: l.nearby.contains_key(&p.id),
                 syncing: l.syncing.contains(&p.id),
                 last_sync: p.last_sync,
+                config_off: l.config_off.contains_key(&p.id),
                 error_code: l.errors.get(&p.id).map(|e| e.0.clone()),
                 error_detail: l.errors.get(&p.id).map(|e| e.1.clone()).unwrap_or_default(),
             })
@@ -387,6 +413,7 @@ impl Engine {
                 online: true,
                 syncing: false,
                 last_sync: None,
+                config_off: false,
                 error_code: l.errors.get(id).map(|e| e.0.clone()),
                 error_detail: l.errors.get(id).map(|e| e.1.clone()).unwrap_or_default(),
             })
@@ -398,19 +425,16 @@ impl Engine {
             device_id,
             device_name: l.config.device_name.clone(),
             share_ai_key: l.config.share_ai_key,
-            pairing_code: l.pairing.as_ref().map(|p| p.code.clone()),
-            pairing_secs_left: l
-                .pairing
-                .as_ref()
-                .map_or(0, |p| p.expires.saturating_duration_since(Instant::now()).as_secs() as u32),
-            pairing_failed: l.pairing_failed,
+            sync_config: l.config.sync_config,
+            pairing: l.pairing.is_some(),
+            pairing_secs_left: l.pairing.map_or(0, |t| t.saturating_duration_since(Instant::now()).as_secs() as u32),
             just_paired: l.just_paired.clone(),
             generation: l.generation,
             devices,
         }
     }
 
-    /// 开启或关闭局域网同步。`device_name` 是给其他设备看的名字。
+    /// 开启或关闭互传。`device_name` 是给其他设备看的名字。还没有配对过设备时，开启后直接进入配对。
     pub fn lan_set_enabled(self: &Arc<Self>, enabled: bool, device_name: &str) -> Result<LanInfo> {
         {
             let mut l = self.lan();
@@ -421,7 +445,11 @@ impl Engine {
             l.save_config()?;
         }
         if enabled {
+            let fresh = !self.lan_running() && self.lan().config.peers.is_empty();
             self.lan_start()?;
+            if fresh {
+                self.lan_begin_pairing()?;
+            }
         } else {
             self.lan_stop();
         }
@@ -509,30 +537,74 @@ impl Engine {
         Ok(())
     }
 
-    /// 生成配对码，在 2 分钟内等待另一台设备输入。只接受一次尝试。
-    pub fn lan_begin_pairing(&self) -> Result<String> {
-        let mut l = self.lan();
-        if l.service.is_none() {
-            return Err(CoreError::LanDisabled);
+    /// 开启或关闭「同步配置」。打开后立即与在线设备同步一次。
+    pub fn lan_set_sync_config(self: &Arc<Self>, on: bool) -> Result<()> {
+        {
+            let mut l = self.lan();
+            l.config.sync_config = on;
+            l.config_off.clear();
+            l.save_config()?;
         }
-        let code = pairing_code();
-        l.pairing = Some(Pairing { code: code.clone(), expires: Instant::now() + Duration::from_secs(PAIRING_SECS) });
-        l.pairing_failed = false;
-        l.just_paired = None;
-        Ok(code)
+        if on && self.lan_running() {
+            let e = self.clone();
+            std::thread::spawn(move || e.lan_sync(None));
+        }
+        Ok(())
+    }
+
+    /// 开启配对：几分钟内，与附近同样开启了配对的设备自动连上，不需要验证码。
+    /// 双方都要开启才会互相接受，所以平时附近的陌生设备连不进来。
+    pub fn lan_begin_pairing(self: &Arc<Self>) -> Result<()> {
+        let round = {
+            let mut l = self.lan();
+            if l.service.is_none() {
+                return Err(CoreError::LanDisabled);
+            }
+            l.pairing = Some(Instant::now() + Duration::from_secs(PAIRING_SECS));
+            l.just_paired = None;
+            l.pairing_round += 1;
+            l.pairing_round
+        };
+        let w = Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("caral-lan-pair".into())
+            .spawn(move || {
+                while let Some(e) = w.upgrade() {
+                    let ids: Vec<String> = {
+                        let mut l = e.lan();
+                        if l.pairing_round != round || !l.pairing_now() || l.service.is_none() {
+                            return;
+                        }
+                        let ids: Vec<String> = l.nearby.keys().filter(|id| l.peer(id).is_none() && !l.joining.contains(*id)).cloned().collect();
+                        l.joining.extend(ids.iter().cloned());
+                        ids
+                    };
+                    // 每台设备各用一个线程：连不上的那台不会拖慢其他的
+                    for id in ids {
+                        let e = e.clone();
+                        std::thread::spawn(move || {
+                            let r = e.lan_join(&id);
+                            e.lan().joining.remove(&id);
+                            if matches!(r, Ok(true)) {
+                                e.lan_first_sync(&id);
+                            }
+                        });
+                    }
+                    drop(e);
+                    std::thread::sleep(PAIRING_RETRY);
+                }
+            })
+            .map_err(|e| CoreError::Lan(e.to_string()))?;
+        Ok(())
     }
 
     pub fn lan_cancel_pairing(&self) {
         self.lan().pairing = None;
     }
 
-    /// 用对方显示的配对码与它配对，成功后立即同步一次。
-    pub fn lan_pair(&self, id: &str, code: &str) -> Result<()> {
-        let code: String = code.chars().filter(char::is_ascii_digit).collect();
-        if code.len() != 6 {
-            return Err(CoreError::LanBadCode);
-        }
-        let (addrs, my_name, port) = {
+    /// 向一台附近的设备请求配对。对方没有开启配对时返回 false，稍后再试。
+    fn lan_join(&self, id: &str) -> Result<bool> {
+        let (addrs, name, port) = {
             let l = self.lan();
             let svc = l.service.as_ref().ok_or(CoreError::LanDisabled)?;
             let addrs = l.nearby.get(id).map(|n| n.addrs.clone()).ok_or(CoreError::LanUnknownDevice)?;
@@ -540,36 +612,48 @@ impl Engine {
         };
         let keys = self.lan_keys()?;
         let stream = connect_any(&addrs)?;
-        let peer_ip = stream.peer_addr().ok().map(|a| a.ip());
-        let result = (|| -> Result<(Vec<u8>, Hello)> {
-            let mut ch = wire::pair_initiator(stream, &keys, &code).map_err(|e| match e {
-                WireError::Io(_) => CoreError::LanOffline,
-                _ => CoreError::LanBadCode,
-            })?;
-            ch.send_json(&Hello { name: my_name, port }).map_err(|_| CoreError::LanBadCode)?;
-            // 配对码不对时，这里会解密失败或连接被对方关闭
-            let hello: Hello = ch.recv_json().map_err(|_| CoreError::LanBadCode)?;
-            Ok((ch.remote_static(), hello))
-        })();
-        let (pk, hello) = match result {
-            Ok(r) => r,
-            Err(e) => {
-                self.lan().errors.insert(id.to_owned(), (e.code().to_owned(), e.detail()));
-                return Err(e);
-            }
-        };
-        let pid = device_id(&pk);
-        if pid != id {
+        let ip = stream.peer_addr().ok().map(|a| a.ip());
+        let mut ch = wire::pair_initiator(stream, &keys).map_err(wire_err)?;
+        let pk = ch.remote_static();
+        if device_id(&pk) != id {
             return Err(CoreError::LanUntrusted);
         }
-        self.lan_add_peer(&pid, &hello, &pk, peer_ip)?;
-        self.lan_sync(Some(&pid))
+        ch.send_json(&Hello { name, port }).map_err(wire_err)?;
+        let reply: JoinReply = ch.recv_json().map_err(wire_err)?;
+        // 等待期间用户可能已经停止配对
+        let wanted = {
+            let l = self.lan();
+            l.pairing_now() || l.peer(id).is_some()
+        };
+        if !reply.accept || !wanted {
+            return Ok(false);
+        }
+        self.lan_add_peer(id, &Hello { name: reply.name, port: reply.port }, &pk, ip)?;
+        Ok(true)
+    }
+
+    /// 配对后的首次同步。双方可能同时配对成功：编号大的一方先等一下，对方已经同步过就不再重复。
+    fn lan_first_sync(&self, id: &str) {
+        let mine = self.lan_keys().map(|k| device_id(&k.public)).unwrap_or_default();
+        if mine.as_str() > id {
+            std::thread::sleep(Duration::from_secs(2));
+            if self.lan().peer(id).is_none_or(|p| p.last_sync.is_some()) {
+                return;
+            }
+        }
+        let _ = self.lan_sync(Some(id));
     }
 
     fn lan_add_peer(&self, id: &str, hello: &Hello, pk: &[u8], ip: Option<std::net::IpAddr>) -> Result<()> {
         let mut l = self.lan();
         let name = hello.name.chars().take(60).collect::<String>();
-        l.config.peers.retain(|p| p.id != id);
+        if let Some(t) = l.pairing {
+            l.pairing = Some(t.min(Instant::now() + Duration::from_secs(PAIRING_LINGER_SECS)));
+        }
+        if l.peer(id).is_some() {
+            return Ok(()); // 双方同时发起，另一条连接已经配好
+        }
+        l.just_paired = Some(name.clone());
         l.config.peers.push(Peer {
             id: id.to_owned(),
             name: if name.trim().is_empty() { id.to_owned() } else { name.clone() },
@@ -595,15 +679,20 @@ impl Engine {
         let mut l = self.lan();
         l.config.peers.retain(|p| p.id != id);
         l.errors.remove(id);
+        l.config_off.remove(id);
+        l.pairing = None; // 否则正在配对时会马上又连上
         l.save_config()
     }
 
-    /// 与一台（或全部在线的）已配对设备同步。
+    /// 与一台（或全部在线的）已配对设备同步配置。「同步配置」关着时什么都不做。
     pub fn lan_sync(&self, id: Option<&str>) -> Result<()> {
         let peers: Vec<Peer> = {
             let l = self.lan();
             if l.service.is_none() {
                 return Err(CoreError::LanDisabled);
+            }
+            if !l.config.sync_config {
+                return Ok(());
             }
             match id {
                 Some(id) => vec![l.peer(id).cloned().ok_or(CoreError::LanUnknownDevice)?],
@@ -641,7 +730,7 @@ impl Engine {
             if hex(&ch.remote_static()) != peer.public_key {
                 return Err(CoreError::LanUntrusted);
             }
-            self.lan_session(&mut ch, true, port).map(|_| ())
+            self.lan_session(&mut ch, &peer.id, true, port).map(|_| ())
         })();
         self.lan_finish(&peer.id, &r);
         r
@@ -653,6 +742,9 @@ impl Engine {
         match r {
             Ok(()) => {
                 l.errors.remove(id);
+                if l.config_off.contains_key(id) {
+                    return; // 对方没有参与同步
+                }
                 if let Some(p) = l.config.peers.iter_mut().find(|p| p.id == id) {
                     p.last_sync = Some(now_ms() / 1000);
                 }
@@ -665,12 +757,12 @@ impl Engine {
     }
 
     /// 一次同步会话（调用方持有同步锁）：对账本机 → 交换条目 → 合并 → 应用 → 保存。返回对方告知的监听端口。
-    fn lan_session<S: Read + Write>(&self, ch: &mut Channel<S>, initiator: bool, my_port: u16) -> Result<u16> {
+    fn lan_session<S: Read + Write>(&self, ch: &mut Channel<S>, peer: &str, initiator: bool, my_port: u16) -> Result<u16> {
         let mut st = self.lan_load_state()?;
         let local = self.lan_export();
         st.absorb_local(&local.items, |k| local.in_scope(k), now_ms());
         let share = |k: &str| k != "ai:key" || local.share_ai_key;
-        let out = |st: &SyncState| SyncMsg { v: 1, port: my_port, entries: st.outgoing(share) };
+        let out = |st: &SyncState| SyncMsg { v: 1, port: my_port, entries: st.outgoing(share), off: false };
 
         let theirs: SyncMsg = if initiator {
             ch.send_json(&out(&st)).map_err(wire_err)?;
@@ -678,6 +770,11 @@ impl Engine {
         } else {
             ch.recv_json().map_err(wire_err)?
         };
+        if theirs.off {
+            self.lan().config_off.insert(peer.to_owned(), Instant::now());
+            return Ok(theirs.port);
+        }
+        self.lan().config_off.remove(peer);
         let mut remote = theirs.entries;
         if remote.len() > MAX_ENTRIES || remote.keys().any(|k| k.len() > 512) {
             return Err(CoreError::Lan("对方发送的数据过多".into()));
@@ -711,28 +808,19 @@ impl Engine {
             (l.config.device_name.clone(), l.service.as_ref().map_or(0, |s| s.port))
         };
         if mode == wire::MODE_PAIR {
-            // 每个配对码只接受一次尝试，失败即作废，防止在线猜码
-            let code = {
-                let mut l = self.lan();
-                match l.pairing.take() {
-                    Some(p) if p.expires > Instant::now() => p.code,
-                    _ => return,
-                }
+            let Ok(mut ch) = wire::pair_responder(s, &keys) else { return };
+            let Ok(hello) = ch.recv_json::<Hello>() else { return };
+            let pk = ch.remote_static();
+            let id = device_id(&pk);
+            // 本机没有开启配对时只接受已经配对过的设备（对方取消过配对，现在重新连上）
+            let accept = {
+                let l = self.lan();
+                l.pairing_now() || l.peer(&id).is_some()
             };
-            let r = (|| -> std::result::Result<(Vec<u8>, Hello), WireError> {
-                let mut ch = wire::pair_responder(s, &keys, &code)?;
-                let hello: Hello = ch.recv_json()?;
-                ch.send_json(&Hello { name: my_name, port: my_port })?;
-                Ok((ch.remote_static(), hello))
-            })();
-            match r {
-                Ok((pk, hello)) => {
-                    let id = device_id(&pk);
-                    let _ = self.lan_add_peer(&id, &hello, &pk, peer_ip);
-                    self.lan().just_paired = Some(hello.name);
-                }
-                Err(_) => self.lan().pairing_failed = true,
+            if accept && self.lan_add_peer(&id, &hello, &pk, peer_ip).is_err() {
+                return;
             }
+            let _ = ch.send_json(&JoinReply { accept, name: my_name, port: my_port });
             return;
         }
 
@@ -749,6 +837,12 @@ impl Engine {
             }
             return;
         }
+        if !self.lan().config.sync_config {
+            if ch.recv_json::<SyncMsg>().is_ok() {
+                let _ = ch.send_json(&SyncMsg { v: 1, port: my_port, entries: Entries::new(), off: true });
+            }
+            return;
+        }
         // 对方可能同时在向本机发起同步；等不到锁就放弃，稍后由定时任务重试
         let deadline = Instant::now() + Duration::from_secs(3);
         let op = loop {
@@ -761,7 +855,7 @@ impl Engine {
         };
         let Some(_op) = op else { return };
         self.lan().syncing.insert(peer.id.clone());
-        let r = self.lan_session(&mut ch, false, my_port);
+        let r = self.lan_session(&mut ch, &peer.id, false, my_port);
         if let Ok(port) = &r {
             self.lan_learn_addr(&peer, peer_ip, *port);
         }
@@ -773,7 +867,7 @@ impl Engine {
         let due = {
             let mut l = self.lan();
             l.nearby.insert(f.id, Nearby { name: f.name, addrs: f.addrs });
-            !l.syncing.contains(&id) && l.peer(&id).is_some_and(|p| p.last_sync.is_none_or(|t| now_ms() / 1000 - t > 30))
+            l.config.sync_config && !l.config_paused(&id) && !l.syncing.contains(&id) && l.peer(&id).is_some_and(|p| p.last_sync.is_none_or(|t| now_ms() / 1000 - t > 30))
         };
         if due {
             // 已配对的设备上线：稍等片刻再同步（对方可能也刚启动）
@@ -812,6 +906,9 @@ impl Engine {
 
     /// 定时：本机有改动，或与某台在线设备很久没对账了，就同步。
     fn lan_tick(&self) {
+        if !self.lan().config.sync_config {
+            return;
+        }
         let changed = {
             let _op = self.lan_op.lock().unwrap_or_else(|e| e.into_inner());
             let Ok(mut st) = self.lan_load_state() else { return };
@@ -828,7 +925,7 @@ impl Engine {
             l.config
                 .peers
                 .iter()
-                .filter(|p| l.nearby.contains_key(&p.id))
+                .filter(|p| l.nearby.contains_key(&p.id) && !l.config_paused(&p.id))
                 .filter(|p| changed || p.last_sync.is_none_or(|t| now - t > RESYNC_SECS))
                 .cloned()
                 .collect()
@@ -1026,15 +1123,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pairing_codes_are_six_digits() {
-        for _ in 0..200 {
-            let c = pairing_code();
-            assert_eq!(c.len(), 6);
-            assert!(c.bytes().all(|b| b.is_ascii_digit()));
-        }
-    }
-
-    #[test]
     fn device_ids_are_valid_for_discovery() {
         let k = Keypair::generate();
         assert!(crate::sync::service::valid_id(&device_id(&k.public)));
@@ -1057,27 +1145,98 @@ mod tests {
         b.lan_add_nearby(&ia.device_id, &ia.device_name, SocketAddr::from(([127, 0, 0, 1], a.lan_port())));
     }
 
+    fn wait_for(what: &str, ok: impl Fn() -> bool) {
+        let start = Instant::now();
+        while !ok() {
+            assert!(start.elapsed() < Duration::from_secs(15), "等不到：{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn paired(e: &Engine) -> Vec<String> {
+        let mut v: Vec<String> = e.lan_info().devices.into_iter().filter(|d| d.paired).map(|d| d.name).collect();
+        v.sort();
+        v
+    }
+
+    /// 两边都开启配对，等到配对和首次同步完成
+    fn pair(a: &Arc<Engine>, b: &Arc<Engine>) {
+        introduce(a, b);
+        a.lan_begin_pairing().unwrap();
+        b.lan_begin_pairing().unwrap();
+        let ida = a.lan_info().device_id;
+        wait_for("配对和首次同步", || b.lan_info().devices.iter().any(|d| d.id == ida && d.paired && d.last_sync.is_some() && !d.syncing));
+        wait_for("对方也完成", || a.lan_info().devices.iter().all(|d| !d.syncing));
+        a.lan_cancel_pairing();
+        b.lan_cancel_pairing();
+    }
+
+    #[test]
+    fn devices_pair_only_while_both_are_pairing() {
+        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let (a, b, c) = (engine(dirs[0].path(), "Mac"), engine(dirs[1].path(), "PC"), engine(dirs[2].path(), "手机"));
+        assert!(a.lan_info().pairing, "第一次开启就直接进入配对");
+        for e in [&a, &b, &c] {
+            e.lan_cancel_pairing();
+        }
+        introduce(&a, &b);
+        introduce(&a, &c);
+        introduce(&b, &c);
+
+        // 只有一边开启：连不上，对方不受影响
+        b.lan_begin_pairing().unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(paired(&a).is_empty() && paired(&b).is_empty());
+
+        // 另外两台也开启：三台自动两两连上
+        a.lan_begin_pairing().unwrap();
+        c.lan_begin_pairing().unwrap();
+        wait_for("三台互相配对", || [&a, &b, &c].iter().all(|e| paired(e).len() == 2));
+        assert_eq!(paired(&a), ["PC", "手机"]);
+        assert!(a.lan_info().just_paired.is_some());
+        assert!(a.lan_info().pairing_secs_left <= PAIRING_LINGER_SECS as u32, "配上之后很快结束配对");
+
+        // 取消配对会同时结束配对状态，不会马上又连上；对方仍认得本机，重新开启配对即可恢复
+        let ida = a.lan_info().device_id;
+        b.lan_unpair(&ida).unwrap();
+        assert!(!b.lan_info().pairing);
+        a.lan_cancel_pairing();
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(paired(&b), ["手机"]);
+        b.lan_begin_pairing().unwrap();
+        wait_for("重新配对", || paired(&b).len() == 2);
+    }
+
+    #[test]
+    fn config_sync_can_be_switched_off_on_either_side() {
+        let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (engine(da.path(), "A"), engine(db.path(), "B"));
+        pair(&a, &b);
+        let ida = a.lan_info().device_id;
+        a.lan_set_sync_config(false).unwrap();
+        b.set_custom_rules(vec![rule("example.com", custom::Target::Direct)]).unwrap();
+        let before = b.lan_info().devices[0].last_sync;
+        b.lan_sync(None).unwrap();
+        assert!(a.custom_rules().rules.is_empty(), "A 关闭后不接收");
+        let d = b.lan_info().devices.into_iter().find(|d| d.id == ida).unwrap();
+        assert!(d.config_off && d.error_code.is_none() && d.last_sync == before);
+        // 互传的其他子功能不受影响
+        b.share_send_text("hi", None).unwrap();
+        assert_eq!(a.share_wait(Duration::from_secs(10)).unwrap()[0].text, "hi");
+        // 重新打开后自动补上
+        a.lan_set_sync_config(true).unwrap();
+        wait_for("重新打开后同步", || a.custom_rules().rules.len() == 1);
+        wait_for("B 得知 A 已打开", || !b.lan_info().devices[0].config_off);
+    }
+
     #[test]
     fn pair_and_sync_both_ways() {
         let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (a, b) = (engine(da.path(), "Mac A"), engine(db.path(), "Mac B"));
-        introduce(&a, &b);
         let id_a = a.lan_info().device_id;
-
-        // 配对码错误：失败，且这个配对码随即作废
-        let code = a.lan_begin_pairing().unwrap();
-        let wrong = format!("{:06}", (code.parse::<u32>().unwrap() + 1) % 1_000_000);
-        assert!(matches!(b.lan_pair(&id_a, &wrong), Err(CoreError::LanBadCode)));
-        std::thread::sleep(Duration::from_millis(200));
-        assert!(a.lan_info().pairing_failed);
-        assert!(a.lan_info().pairing_code.is_none());
-        assert!(b.lan_pair(&id_a, &code).is_err(), "作废的配对码不能再用");
-        assert!(a.lan_info().devices.iter().all(|d| !d.paired));
-
         // A 上先有规则，配对成功后立即同步到 B
         a.set_custom_rules(vec![rule("example.com", custom::Target::Direct)]).unwrap();
-        let code = a.lan_begin_pairing().unwrap();
-        b.lan_pair(&id_a, &code).unwrap();
+        pair(&a, &b);
         assert_eq!(a.lan_info().just_paired.as_deref(), Some("Mac B"));
         assert!(a.lan_info().devices.iter().any(|d| d.paired && d.name == "Mac B"));
         assert_eq!(b.custom_rules().rules, vec![rule("example.com", custom::Target::Direct)]);
@@ -1117,7 +1276,7 @@ mod tests {
         let stranger = Keypair::generate();
         let s = TcpStream::connect(("127.0.0.1", a.lan_port())).unwrap();
         let mut ch = wire::sync_initiator(s, &stranger).unwrap();
-        let _ = ch.send_json(&SyncMsg { v: 1, port: 0, entries: Entries::new() });
+        let _ = ch.send_json(&SyncMsg { v: 1, port: 0, entries: Entries::new(), off: false });
         assert!(ch.recv().is_err());
 
         a.lan_set_enabled(false, "").unwrap();
@@ -1129,15 +1288,12 @@ mod tests {
         const BODY: &str = "proxies: [{name: a, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p}]\nproxy-groups: [{name: G, type: select, proxies: [a]}]\nrules: ['MATCH,G']\n";
         let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (a, b) = (engine(da.path(), "Mac"), engine(db.path(), "PC"));
-        introduce(&a, &b);
-        let id_a = a.lan_info().device_id;
         // A 上有一个没有订阅链接的本地配置（比如从配置文件导入的），而且不是当前订阅
         a.lan_add_local_profile(BODY, "vps-tokyo").unwrap();
         a.lan_add_local_profile(&BODY.replace("server: s", "server: t"), "备用").unwrap();
         a.use_profile(&a.profiles()[0].id).unwrap();
 
-        let code = a.lan_begin_pairing().unwrap();
-        b.lan_pair(&id_a, &code).unwrap();
+        pair(&a, &b);
         let names = |e: &Engine| {
             let mut v: Vec<String> = e.profiles().into_iter().map(|p| p.name).collect();
             v.sort();
@@ -1175,6 +1331,8 @@ mod tests {
         let b = Arc::new(Engine::new_ephemeral(db.path().to_path_buf(), None).unwrap());
         a.lan_set_enabled(true, "发现测试 A").unwrap();
         b.lan_set_enabled(true, "发现测试 B").unwrap();
+        a.lan_cancel_pairing();
+        b.lan_cancel_pairing();
         let id_a = a.lan_info().device_id;
         let deadline = Instant::now() + Duration::from_secs(20);
         while !b.lan_info().devices.iter().any(|d| d.id == id_a) {
@@ -1184,8 +1342,9 @@ mod tests {
         let found = b.lan_info().devices.into_iter().find(|d| d.id == id_a).unwrap();
         println!("B 发现了 A：{} ({})", found.name, found.id);
         a.set_custom_rules(vec![rule("mdns.example", custom::Target::Direct)]).unwrap();
-        let code = a.lan_begin_pairing().unwrap();
-        b.lan_pair(&id_a, &code).unwrap();
+        a.lan_begin_pairing().unwrap();
+        b.lan_begin_pairing().unwrap();
+        wait_for("配对并同步", || !b.custom_rules().rules.is_empty());
         assert_eq!(b.custom_rules().rules, vec![rule("mdns.example", custom::Target::Direct)]);
         println!("配对并同步成功");
     }

@@ -176,12 +176,12 @@ impl CaralEngine {
 - `hosts_apply()` 在安卓上改为触发热重载，不再调用 `helper::write_hosts`。
 - 「系统 hosts」展示区在安卓上隐藏（`/system/etc/hosts` 只有 localhost 一条，没有参考价值）。
 
-### 4.7 局域网同步
+### 4.7 互传（配对、收发、剪贴板、同步配置）
 
 - 申请 `WifiManager.MulticastLock`（权限 `CHANGE_WIFI_MULTICAST_STATE`），只在同步功能开启且 App 处于前台时持有。
 - 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`ACCESS_WIFI_STATE`、`CHANGE_WIFI_MULTICAST_STATE`。mDNS 发现**不需要**定位权限（待验证：Android 13+ 是否需要 `NEARBY_WIFI_DEVICES`）。
 - 因为 App 自身被排除在 VPN 之外（§3.2），同步流量直接走 Wi-Fi，不会被代理。
-- 配对码输入界面针对手机重新设计；也可以加一个扫描二维码的配对方式（桌面端显示二维码），手机上更方便。
+- 配对不用验证码（2026-12-30 起）：双方都在「互传」页开启配对（限时 5 分钟）就自动连上，协议见 `engine_lan.rs` 的 `lan_begin_pairing`。
 
 互传（文字、图片、文件、剪贴板，2026-12-30）建立在同一套配对之上，协议在 `engine_share.rs`，安卓部分在 `ShareBridge.kt`：
 
@@ -204,7 +204,7 @@ impl CaralEngine {
 | 规则 / 自定义规则 / 规则测试 / 兜底域名 / AI | `RulesView.swift` 等 | 结构与桌面端一致 |
 | hosts | `HostsView.swift` | 编辑器换成等宽字体的多行输入框 |
 | 设置 | `SettingsView.swift` | 去掉系统代理、助手、界面缩放；加上分应用代理、电池优化引导、始终开启 VPN 的说明 |
-| 局域网同步 | `LanSyncSection.swift` | 加二维码配对 |
+| 互传 | `ShareView.swift` | 从首页右上角或设置进入 |
 
 - **多语言**：直接读取 `apps/macos/Sources/Caral/i18n/*.json`（构建时复制到 `assets/i18n/`），用一个 Kotlin 版的 `L10n` 实现同样的 `{0}` 参数和 `#one` 复数规则。不转成 Android 的 `strings.xml`，两端共用一份文案。
 - **主题**：Material 3，跟随系统深浅色；品牌色取自 `Theme.swift`。

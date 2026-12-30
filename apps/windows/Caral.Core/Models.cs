@@ -84,7 +84,8 @@ public sealed class ConnRow(ConnectionInfo info, string title, string route, str
     public override int GetHashCode() => HashCode.Combine(Id, Title, Route, Traffic, Time, State);
 }
 
-public sealed record LanDeviceRow(LanDeviceInfo Info, string Detail, bool Busy)
+/// <summary>设备列表的一行。CanSync：显示「立即同步」（已配对且开着同步配置）。</summary>
+public sealed record LanDeviceRow(LanDeviceInfo Info, string Detail, bool Busy, bool Failed, bool CanSync)
 {
     public string Id => Info.Id;
     public string Name => Info.Name;

@@ -1,7 +1,7 @@
 //! 局域网互传：把文字、图片、文件和剪贴板直接发给已配对的设备。
 //!
 //! 建立在局域网同步之上：同样的发现、配对和设备密钥，另开一条加密连接传内容，不经过任何服务器。
-//! 两个开关：「互传」（主动发送与接收，默认开）和「同步剪贴板」（自动，默认关，双方都打开才生效）。
+//! 两个独立的开关：「收发文字和文件」（默认开）和「同步剪贴板」（自动，默认关，双方都打开才生效）。
 //!
 //! 一次传输：发起方报出内容清单 → 接收方同意或拒绝 → 依次传每个文件的内容 → 接收方确认收完。
 //! 每一块都由 Noise 通道加密并校验，中途断开时接收方丢弃已收到的部分。
@@ -416,7 +416,7 @@ impl Engine {
     /// 把一条已有的记录（发出的或收到的）再发一次。
     pub fn share_resend(self: &Arc<Self>, id: &str, target: Option<&str>) -> Result<()> {
         let item = self.share().item(id).cloned().ok_or(CoreError::ShareEmpty)?;
-        let targets = self.share_targets(target)?;
+        let targets = self.share_targets(target, false)?;
         {
             // 发给原来那台设备：沿用这条记录，不另起一条
             let mut s = self.share();
@@ -486,8 +486,8 @@ impl Engine {
     }
 
     /// 目标设备：(ID, 名字)
-    fn share_targets(&self, target: Option<&str>) -> Result<Vec<(String, String)>> {
-        if !self.share().config.enabled {
+    fn share_targets(&self, target: Option<&str>, clipboard: bool) -> Result<Vec<(String, String)>> {
+        if !clipboard && !self.share().config.enabled {
             return Err(CoreError::ShareOff);
         }
         let online = self.lan_online_peers()?;
@@ -497,7 +497,7 @@ impl Engine {
 
     fn share_send(self: &Arc<Self>, c: &Content, target: Option<&str>, clipboard: bool) -> Result<()> {
         self.share_load();
-        let targets = self.share_targets(target)?;
+        let targets = self.share_targets(target, clipboard)?;
         let mut item = ShareItem {
             id: random_hex(8),
             kind: ShareKind::Text,
@@ -719,7 +719,7 @@ impl Engine {
             Some(port)
         };
         let config = self.share().config.clone();
-        if !config.enabled {
+        if !offer.clipboard && !config.enabled {
             return refuse(ch, "off");
         }
         if offer.clipboard && !config.clipboard {
@@ -910,8 +910,15 @@ mod tests {
 
     fn pair(a: &Dev, b: &Dev) {
         b.e.lan_add_nearby(&a.id, &a.e.lan_info().device_name, SocketAddr::from(([127, 0, 0, 1], a.e.lan_port())));
-        let code = a.e.lan_begin_pairing().unwrap();
-        b.e.lan_pair(&a.id, &code).unwrap();
+        a.e.lan_begin_pairing().unwrap();
+        b.e.lan_begin_pairing().unwrap();
+        let start = Instant::now();
+        while ![a, b].iter().all(|d| d.e.lan_info().devices.iter().any(|x| x.paired)) {
+            assert!(start.elapsed() < WAIT, "没有自动配对");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        a.e.lan_cancel_pairing();
+        b.e.lan_cancel_pairing();
     }
 
     fn pair_of() -> (Dev, Dev) {
@@ -1009,6 +1016,11 @@ mod tests {
         assert!(b.e.share_clip_text("B 复制的").unwrap());
         assert_eq!(a.e.share_wait(WAIT).unwrap()[0].text, "B 复制的");
         assert!(a.e.share_clip_text("复制的内容").unwrap(), "中间换过内容，可以再发");
+        b.e.share_wait(WAIT).unwrap();
+        // 与「收发文字和文件」互不影响
+        b.e.share_set_enabled(false).unwrap();
+        assert!(a.e.share_clip_text("只开剪贴板").unwrap());
+        assert_eq!(b.e.share_wait(WAIT).unwrap()[0].text, "只开剪贴板");
     }
 
     #[test]

@@ -12,9 +12,9 @@
  "welcome.p2_title": "One switch for all traffic",
  "welcome.p2_detail": "Covers every app through the system VPN",
  "welcome.p3_title": "Syncs with your Mac",
- "welcome.p3_detail": "Turn on LAN sync to share subscriptions and rules",
+ "welcome.p3_detail": "Turn on Share and set up subscriptions and rules once",
  "home.site_hint_direct": "Actual time without the proxy. Touch and hold to delete.",
  "lan.enable_hint": "Sync rules, subscriptions and settings directly with other Carals on the same network, without a server",
  "error.secret": "Keychain error: {0}",
- "welcome.lan_hint": "Already using Caral on your Mac? Pair under Settings → LAN sync to bring your subscriptions over."
+ "welcome.lan_hint": "Already using Caral on your Mac? Pair under Settings → Share to bring your subscriptions over."
 }

@@ -17,7 +17,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private readonly CaralEngine? _engine;
     private readonly Prefs _prefs;
     private readonly HashSet<string> _testingNodes = [];
-    private readonly HashSet<string> _lanBusy = [];
+    private bool _lanSyncing;
     private readonly Dictionary<string, (string Text, Quality Quality, bool Testing)> _siteResults = [];
     private CancellationTokenSource? _ticker;
     private bool _ticking;
@@ -157,7 +157,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         Probing = false;
         UpdatingId = null;
         SavingSmart = false;
-        _lanBusy.Clear();
+        _lanSyncing = false;
     }
 
     /// <summary>后台执行；出错时复位所有进行中的标记并显示错误。</summary>
@@ -221,7 +221,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         try
         {
             var wantConnections = Tab == Tab.Connections;
-            var wantLan = LanInfo?.Enabled == true || Tab is Tab.Settings or Tab.Share;
+            var wantLan = LanInfo?.Enabled == true || Tab == Tab.Share;
             if (wantLan) _ = RefreshShare();
             var (s, t, c, lan, generation) = await Task.Run(() =>
             {
@@ -698,28 +698,28 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public IReadOnlyList<string> LanAddresses() => _engine?.LanAddresses() ?? [];
 
-    // ---------- 局域网同步 ----------
+    // ---------- 互传：设备、配对与同步配置 ----------
 
-    public IReadOnlyList<LanDeviceRow> LanDeviceRows => (LanInfo?.Devices ?? []).Select(d =>
+    public IReadOnlyList<LanDeviceRow> LanDeviceRows => LanInfo is not { } info ? [] : info.Devices.Select(d =>
     {
-        // 与 macOS 版相同的优先级：进行中 > 错误 > 未配对的操作提示 > 上次同步
-        var busy = d.Syncing || _lanBusy.Contains(d.Id);
+        // 与 macOS 版相同的优先级：进行中 > 未配对的操作提示 > 错误（只有同步配置会留下错误）> 在线状态与上次同步
+        var busy = d.Syncing || (_lanSyncing && d.Paired && d.Online);
+        var failed = !busy && d.Paired && info.SyncConfig && d.ErrorCode is not null;
+        var state = L.T(d.Online ? "lan.online" : "lan.offline");
         string detail;
-        if (busy) detail = L.T(d.Paired ? "lan.syncing" : "lan.pairing");
-        else if (d.ErrorCode is { } code)
-            detail = Localizer.Shared.Has($"error.{code}") ? L.T($"error.{code}", d.ErrorDetail) : d.ErrorDetail;
-        else if (!d.Paired) detail = L.T("lan.nearby_hint");
-        else
-        {
-            var last = d.LastSync is { } t ? L.T("lan.last_sync", Fmt.Relative(t)) : L.T("lan.never_synced");
-            detail = d.Online ? last : $"{L.T("lan.offline")} · {last}";
-        }
-        return new LanDeviceRow(d, detail, busy);
+        if (busy) detail = L.T("lan.syncing");
+        else if (!d.Paired) detail = L.T(info.Pairing ? "lan.nearby_waiting" : "lan.nearby_hint");
+        else if (failed) detail = Localizer.Shared.Has($"error.{d.ErrorCode}") ? L.T($"error.{d.ErrorCode}", d.ErrorDetail) : d.ErrorDetail;
+        else if (!info.SyncConfig) detail = state;
+        else if (d.ConfigOff) detail = $"{state} · {L.T("lan.config_off")}";
+        else detail = $"{state} · {(d.LastSync is { } t ? L.T("lan.last_sync", Fmt.Relative(t)) : L.T("lan.never_synced"))}";
+        return new LanDeviceRow(d, detail, busy, failed, d.Paired && info.SyncConfig);
     }).ToList();
 
     private void ApplyLan(LanSyncInfo info)
     {
         var gen = _lanGeneration;
+        if (LanInfo is { } old && info.JustPaired is { } name && old.JustPaired != name) Message = L.T("lan.paired_with", name);
         LanInfo = info;
         _lanGeneration = info.Generation;
         OnPropertyChanged(nameof(LanDeviceRows));
@@ -737,30 +737,21 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public Task BeginLanPairing() => Perform(e => { e.LanBeginPairing(); return e.LanInfo(); }, ApplyLan);
     public Task CancelLanPairing() => Perform(e => { e.LanCancelPairing(); return e.LanInfo(); }, ApplyLan);
 
-    public Task PairLan(string id, string code)
+    /// <summary>立即与所有在线设备同步一次配置。</summary>
+    public Task SyncLan()
     {
-        _lanBusy.Add(id);
+        _lanSyncing = true;
         OnPropertyChanged(nameof(LanDeviceRows));
-        return Perform(e => { e.LanPair(id, code.Trim()); return e.LanInfo(); }, info =>
+        return Perform(e => { e.LanSync(null); return e.LanInfo(); }, info =>
         {
-            _lanBusy.Remove(id);
-            ApplyLan(info);
-            Message = L.T("lan.paired_ok");
-            _ = ReloadAll();
-        });
-    }
-
-    public Task SyncLan(string? id)
-    {
-        if (id is not null) _lanBusy.Add(id);
-        OnPropertyChanged(nameof(LanDeviceRows));
-        return Perform(e => { e.LanSync(id); return e.LanInfo(); }, info =>
-        {
-            if (id is not null) _lanBusy.Remove(id);
+            _lanSyncing = false;
             ApplyLan(info);
             Message = L.T("lan.synced");
         });
     }
+
+    public Task SetSyncConfig(bool on) => Perform(e => { e.LanSetSyncConfig(on); return e.LanInfo(); }, ApplyLan);
+    public Task SetLanShareAiKey(bool on) => Perform(e => { e.LanSetShareAiKey(on); return e.LanInfo(); }, ApplyLan);
 
     public Task UnpairLan(string id) => Perform(e => { e.LanUnpair(id); return e.LanInfo(); }, ApplyLan);
 }

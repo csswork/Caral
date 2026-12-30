@@ -166,10 +166,10 @@ enum Demo {
             system: "##\n# Host Database\n##\n127.0.0.1 localhost\n", appliedAt: now - 1_800, pending: false, conflicts: [], activeHosts: 3, switchhostsAvailable: false, tookOverSwitchhosts: false, hostsDirect: true
         )
         m.lanInfo = LanSyncInfo(
-            enabled: true, deviceId: "c4a4210f90739167", deviceName: "MacBook Pro", shareAiKey: false, pairingCode: nil, pairingSecsLeft: 0, pairingFailed: false, justPaired: nil, generation: 0,
+            enabled: true, deviceId: "c4a4210f90739167", deviceName: "MacBook Pro", shareAiKey: false, syncConfig: true, pairing: false, pairingSecsLeft: 0, justPaired: nil, generation: 0,
             devices: [
-                LanDeviceInfo(id: "1f2e3d4c5b6a7980", name: t("我的安卓手机", "My Android phone"), paired: true, online: true, syncing: false, lastSync: now - 180, errorCode: nil, errorDetail: ""),
-                LanDeviceInfo(id: "aa11bb22cc33dd44", name: "Windows PC", paired: true, online: true, syncing: false, lastSync: now - 640, errorCode: nil, errorDetail: ""),
+                LanDeviceInfo(id: "1f2e3d4c5b6a7980", name: t("我的安卓手机", "My Android phone"), paired: true, online: true, syncing: false, lastSync: now - 180, configOff: false, errorCode: nil, errorDetail: ""),
+                LanDeviceInfo(id: "aa11bb22cc33dd44", name: "Windows PC", paired: true, online: true, syncing: false, lastSync: now - 640, configOff: false, errorCode: nil, errorDetail: ""),
             ]
         )
     }

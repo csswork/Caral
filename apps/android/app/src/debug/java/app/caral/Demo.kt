@@ -89,7 +89,7 @@ object Demo {
             conn(0, "api.anthropic.com", "GEOSITE", "category-ai-!cn", listOf(node("JP", 2)), 1_840_000u, 96_000u), conn(1, "github.com", "MATCH", "", listOf(main, current), 38_400_000u, 1_200_000u),
             conn(2, "www.apple.com", "DOMAIN-SUFFIX", "apple.com", listOf("DIRECT"), 920_000u, 0u), conn(3, "www.netflix.com", "GEOSITE", "netflix", listOf("Netflix", node("SG", 1)), 12_700_000u, 640_000u),
         )
-        m.lanInfo = LanSyncInfo(true, "c4a4210f90739167", t("我的安卓手机", "My Android phone"), false, null, 0u, false, null, 0u, listOf(LanDeviceInfo("1f2e3d4c5b6a7980", "MacBook Pro", true, true, false, now - 180, null, "")))
+        m.lanInfo = LanSyncInfo(true, "c4a4210f90739167", t("我的安卓手机", "My Android phone"), false, true, false, 0u, null, 0u, listOf(LanDeviceInfo("1f2e3d4c5b6a7980", "MacBook Pro", true, true, false, now - 180, false, null, "")))
         m.nodesPane = if (page == "smart") NodesPane.SMART else NodesPane.LIST
         m.tab = when (page) {
             "nodes", "smart" -> Tab.NODES

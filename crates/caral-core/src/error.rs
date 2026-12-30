@@ -52,19 +52,17 @@ pub enum CoreError {
     AiBadUrl,
     #[error("AI 服务请求失败：{0}")]
     Ai(String),
-    #[error("局域网同步未开启")]
+    #[error("互传未开启")]
     LanDisabled,
-    #[error("找不到这台设备，请确认它在同一网络并已开启局域网同步")]
+    #[error("找不到这台设备，请确认它在同一网络并已开启互传")]
     LanUnknownDevice,
     #[error("无法连接到对方设备")]
     LanOffline,
-    #[error("配对码不正确或已失效，请在对方设备上重新生成")]
-    LanBadCode,
     #[error("对方设备的身份与配对时不一致，已拒绝同步")]
     LanUntrusted,
     #[error("同步失败：{0}")]
     Lan(String),
-    #[error("局域网互传未开启")]
+    #[error("收发文字和文件未开启")]
     ShareOff,
     #[error("没有在线的已配对设备")]
     ShareNoDevice,
@@ -76,7 +74,7 @@ pub enum CoreError {
     ShareOutdated,
     #[error("对方没有接受，请确认它仍与本机配对")]
     ShareRefused,
-    #[error("对方关闭了互传")]
+    #[error("对方关闭了收发文字和文件")]
     SharePeerOff,
     #[error("对方没有打开「同步剪贴板」")]
     ShareClipOff,
@@ -140,7 +138,6 @@ impl CoreError {
             CoreError::LanDisabled => "lan_disabled",
             CoreError::LanUnknownDevice => "lan_unknown_device",
             CoreError::LanOffline => "lan_offline",
-            CoreError::LanBadCode => "lan_bad_code",
             CoreError::LanUntrusted => "lan_untrusted",
             CoreError::Lan(_) => "lan_failed",
             CoreError::ShareOff => "share_off",

@@ -14,9 +14,6 @@ public sealed partial class SettingsPage : CaralPage
 {
     /// <summary>把模型状态写回控件时为 true，期间控件的变化事件不再写回模型。</summary>
     private bool _syncing = true;
-    private string? _shownPaired;
-    /// <summary>点「输入配对码」后、还不能直接输入时的说明（没发现设备 / 发现了多台）。</summary>
-    private string? _enterHint;
     /// <summary>本次编辑已提交的端口（回车后再失去焦点时不重复保存；重新获得焦点时清空）。</summary>
     private ushort? _portSent;
     private bool? _narrow;
@@ -44,7 +41,7 @@ public sealed partial class SettingsPage : CaralPage
 
     protected override void OnModelChanged(string property)
     {
-        if (property is nameof(AppModel.Settings) or nameof(AppModel.Status) or nameof(AppModel.LanInfo) or nameof(AppModel.LanDeviceRows))
+        if (property is nameof(AppModel.Settings) or nameof(AppModel.Status))
             Refresh();
     }
 
@@ -71,54 +68,8 @@ public sealed partial class SettingsPage : CaralPage
         }
         CoreVersion.Text = Model.Status is { CoreVersion.Length: > 0 } st ? $"mihomo {st.CoreVersion}" : L.T("settings.core_idle");
 
-        RefreshLan();
         _syncing = false;
     }
-
-    private void RefreshLan()
-    {
-        var info = Model.LanInfo;
-        LanSwitch.IsOn = info?.Enabled == true;
-        LanPanel.Visibility = Ui.Show(info?.Enabled == true);
-        if (info is null) return;
-
-        ThisDeviceName.Text = L.T("lan.this_device", info.DeviceName);
-        ThisDeviceId.Text = L.T("lan.device_id", Grouped(info.DeviceId));
-
-        // 配对码框 / 配对失败 / 刚配对成功，同一时间只显示一种（与 macOS 版相同的优先级）
-        var code = info.PairingCode;
-        PairButtons.Visibility = Ui.Show(code is null);
-        CodeBox.Visibility = Ui.Show(code is not null);
-        if (code is not null)
-        {
-            CodeText.Text = code.Length == 6 ? $"{code[..3]} {code[3..]}" : code;
-            CodeHint.Text = L.T("lan.code_hint", info.PairingSecsLeft);
-            _enterHint = null;
-        }
-        PairFailedNotice.Visibility = Ui.Show(code is null && info.PairingFailed);
-        PairedNotice.Visibility = Ui.Show(code is null && !info.PairingFailed && info.JustPaired is not null);
-        PairedNotice.Text = info.JustPaired is { } paired ? L.T("lan.paired_with", paired) : "";
-        if (info.JustPaired is { } name && name != _shownPaired) Model.Message = L.T("lan.paired_with", name);
-        _shownPaired = info.JustPaired;
-
-        // 说明是「没发现设备 / 发现了多台」时写的：附近正好剩一台未配对的设备后就过时了
-        if (_enterHint is not null && info.Devices.Count(d => !d.Paired && d.Online) == 1) _enterHint = null;
-        UpdateEnterHint();
-
-        var rows = Model.LanDeviceRows;
-        DeviceList.ItemsSource = rows.Select((r, i) => new LanDeviceItem(r, i > 0)).ToList();
-        LanSearching.Visibility = Ui.Show(rows.Count == 0);
-        SearchingRing.IsActive = rows.Count == 0;
-    }
-
-    private void UpdateEnterHint()
-    {
-        EnterHintNotice.Text = _enterHint ?? "";
-        EnterHintNotice.Visibility = Ui.Show(_enterHint is not null && Model.LanInfo?.PairingCode is null);
-    }
-
-    /// <summary>设备 ID 每 4 位一组，方便两台设备上核对。</summary>
-    private static string Grouped(string id) => string.Join(" ", id.Chunk(4).Select(c => new string(c)));
 
     private static void SetTake(SelectCard card, IconTile tile, bool selected)
     {
@@ -244,107 +195,7 @@ public sealed partial class SettingsPage : CaralPage
         _ = Model.SaveSettings(p, lan, t, auto);
     }
 
-    // ---------- 局域网同步 ----------
-
-    private void Lan_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (!_syncing) _ = Model.SetLanEnabled(LanSwitch.IsOn);
-    }
-
-    private void PairNew_Click(object sender, RoutedEventArgs e)
-    {
-        _enterHint = null;
-        UpdateEnterHint();
-        _ = Model.BeginLanPairing();
-    }
-
-    private void CancelPairing_Click(object sender, RoutedEventArgs e) => _ = Model.CancelLanPairing();
-
-    /// 「输入配对码」：附近只有一台未配对的设备时直接输入；否则说明下一步怎么做
-    private async void EnterCode_Click(object sender, RoutedEventArgs e)
-    {
-        var candidates = Model.LanInfo?.Devices.Where(d => !d.Paired && d.Online).ToList() ?? [];
-        if (candidates.Count == 1)
-        {
-            _enterHint = null;
-            UpdateEnterHint();
-            await EnterCodeFor(candidates[0]);
-            return;
-        }
-        _enterHint = L.T(candidates.Count == 0 ? "lan.enter_code_none" : "lan.enter_code_choose");
-        UpdateEnterHint();
-    }
-
-    private async Task EnterCodeFor(LanDeviceInfo d)
-    {
-        var code = await Prompt($"{L.T("lan.pair")} · {d.Name}", "", L.T("lan.enter_code"));
-        var digits = new string((code ?? "").Where(char.IsAsciiDigit).ToArray());
-        if (digits.Length > 0) _ = Model.PairLan(d.Id, digits);
-    }
-
-    private static string? IdOf(object sender) => (sender as FrameworkElement)?.Tag as string;
-
-    private async void Pair_Click(object sender, RoutedEventArgs e)
-    {
-        if (IdOf(sender) is not { } id || Model.LanInfo?.Devices.FirstOrDefault(d => d.Id == id) is not { } d) return;
-        _enterHint = null;
-        UpdateEnterHint();
-        await EnterCodeFor(d);
-    }
-
-    private void Sync_Click(object sender, RoutedEventArgs e)
-    {
-        if (IdOf(sender) is { } id) _ = Model.SyncLan(id);
-    }
-
-    private async void Unpair_Click(object sender, RoutedEventArgs e)
-    {
-        if (IdOf(sender) is not { } id || Model.LanInfo?.Devices.FirstOrDefault(d => d.Id == id) is not { } d) return;
-        if (await Confirm(L.T("lan.unpair_confirm", d.Name), L.T("lan.unpair_hint"), L.T("lan.unpair"), destructive: true))
-            _ = Model.UnpairLan(id);
-    }
-
     // ---------- 高级 ----------
 
     private void Reveal_Click(object sender, RoutedEventArgs e) => Ui.OpenFolder(_dataDir);
-}
-
-/// <summary>
-/// 设备列表的一行（x:Bind 用，只读属性）：在 <see cref="LanDeviceRow"/> 之上算好显示用的颜色与可见性。
-/// 主题切换时页面会重新加载，所以颜色在创建时取一次即可。
-/// </summary>
-public sealed partial class LanDeviceItem
-{
-    public LanDeviceItem(LanDeviceRow row, bool divider)
-    {
-        var d = row.Info;
-        Id = d.Id;
-        Name = d.Name;
-        Detail = row.Detail;
-        Busy = row.Busy;
-        Online = d.Online;
-        DividerVisibility = Ui.Show(divider);
-        PairedBadgeVisibility = Ui.Show(d.Paired);
-        BusyVisibility = Ui.Show(row.Busy);
-        // 未配对、在线的设备可以输入配对码；已配对的可以立即同步或取消配对；进行中只显示转圈
-        PairVisibility = Ui.Show(!row.Busy && !d.Paired && d.Online);
-        PairedActionsVisibility = Ui.Show(!row.Busy && d.Paired);
-        DotFill = Ui.Brush(d.Online ? "CaralMint" : "CaralText3");
-        DotOpacity = d.Online ? 1 : 0.5;
-        DetailForeground = Ui.Brush(d.ErrorCode is not null && !row.Busy ? "CaralRed" : "CaralText3");
-    }
-
-    public string Id { get; }
-    public string Name { get; }
-    public string Detail { get; }
-    public bool Busy { get; }
-    public bool Online { get; }
-    public Visibility DividerVisibility { get; }
-    public Visibility PairedBadgeVisibility { get; }
-    public Visibility BusyVisibility { get; }
-    public Visibility PairVisibility { get; }
-    public Visibility PairedActionsVisibility { get; }
-    public Brush DotFill { get; }
-    public double DotOpacity { get; }
-    public Brush DetailForeground { get; }
 }

@@ -53,7 +53,7 @@ fun WelcomeScreen() {
         }
         Spacer(Modifier.height(Space.l))
         Text(L("welcome.lan_hint"), fontSize = FontSize.caption, color = c.text3)
-        LinkButton(L("lan.section") + " →") { AppModel.tab = Tab.SETTINGS }
+        LinkButton(L("share.title") + " →") { AppModel.tab = Tab.SHARE }
     }
 }
 

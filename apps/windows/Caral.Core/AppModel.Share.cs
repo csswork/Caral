@@ -39,7 +39,7 @@ public sealed partial class AppModel
 
     public bool HasPairedDevice => LanInfo is { Enabled: true } i && i.Devices.Any(d => d.Paired);
 
-    public bool ClipboardSyncOn => LanInfo?.Enabled == true && Share is { Enabled: true, Clipboard: true };
+    public bool ClipboardSyncOn => LanInfo?.Enabled == true && Share is { Clipboard: true };
 
     public IReadOnlyList<ShareRow> ShareRows => (Share?.Items ?? []).Select(RowOf).ToList();
 

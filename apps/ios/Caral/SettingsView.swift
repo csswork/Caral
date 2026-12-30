@@ -2,8 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var pairing: LanDeviceInfo?
-    @State private var code = ""
 
     var body: some View {
         @Bindable var model = model
@@ -28,11 +26,6 @@ struct SettingsView: View {
             }
             .listStyling()
             .navigationTitle(L("settings.title"))
-            .alert(L("lan.enter_code"), isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } }), presenting: pairing) { d in
-                TextField("000000", text: $code).keyboardType(.numberPad)
-                Button(L("lan.pair")) { model.pair(d.id, code: code.filter(\.isNumber)) }
-                Button(L("common.cancel"), role: .cancel) {}
-            } message: { Text($0.name) }
         }
     }
 
@@ -42,16 +35,14 @@ struct SettingsView: View {
             toggle(L("lan.enable"), L("lan.enable_hint"), info?.enabled ?? false) { model.setLan($0) }.disabled(model.lanBusy || info == nil)
             if let info, info.enabled {
                 Text(L("lan.this_device", info.deviceName)).font(.footnote).foregroundStyle(Theme.text2)
-                if let c = info.pairingCode {
-                    VStack(spacing: Space.m) {
-                        Text(c).font(.system(.largeTitle, design: .monospaced).weight(.semibold)).kerning(6).foregroundStyle(Theme.accentText)
-                        Text(L("lan.code_hint", info.pairingSecsLeft)).font(.caption).foregroundStyle(Theme.text2)
-                        Button(L("common.cancel")) { model.cancelPairing() }.font(.footnote)
+                if info.pairing {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(L("lan.pair_wait", Fmt.clock(UInt64(info.pairingSecsLeft)))).monospacedDigit().foregroundStyle(Theme.accentText)
+                        Text(L("lan.pair_wait_hint")).font(.caption).foregroundStyle(Theme.text2)
                     }
-                    .frame(maxWidth: .infinity)
+                    Button(L("lan.pair_stop")) { model.cancelPairing() }.disabled(model.lanBusy)
                 } else {
                     Button(L("lan.pair_new"), systemImage: "plus") { model.beginPairing() }.disabled(model.lanBusy)
-                    if info.pairingFailed { Text(L("lan.pair_failed_here")).font(.footnote).foregroundStyle(Theme.red) }
                     if let n = info.justPaired { Text(L("lan.paired_with", n)).font(.footnote).foregroundStyle(Theme.mint) }
                 }
                 if info.devices.isEmpty {
@@ -59,7 +50,7 @@ struct SettingsView: View {
                 }
                 ForEach(info.devices, id: \.id, content: device)
             }
-        } header: { Text(L("lan.section")) } footer: { if info?.enabled == true { Text(L("lan.privacy")) } }
+        } header: { Text(L("share.title")) } footer: { if info?.enabled == true { Text(L("lan.privacy")) } }
             .listRowBackground(Theme.surface)
     }
 
@@ -76,15 +67,13 @@ struct SettingsView: View {
                     Button(L("lan.unpair"), systemImage: "xmark", role: .destructive) { model.unpair(d.id) }
                 } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
                 .accessibilityLabel(L("common.more"))
-            } else {
-                Button(L("lan.pair")) { code = ""; pairing = d }.buttonStyle(.bordered).disabled(model.lanBusy)
             }
         }
     }
 
     private func status(_ d: LanDeviceInfo) -> String {
         if let c = d.errorCode { return L("error.\(c)", d.errorDetail) }
-        if !d.paired { return L("lan.nearby_hint") }
+        if !d.paired { return L(model.lan?.pairing == true ? "lan.nearby_waiting" : "lan.nearby_hint") }
         if !d.online { return L("lan.offline") }
         return d.lastSync.map { L("lan.last_sync", Fmt.relative($0)) } ?? L("lan.never_synced")
     }

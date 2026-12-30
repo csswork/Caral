@@ -3,16 +3,21 @@ using Caral.Core;
 using Caral.Ffi;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Caral.Pages;
 
-/// <summary>互传：在已配对的设备之间直接传文字、图片和文件，以及同步剪贴板。</summary>
+/// <summary>
+/// 互传：自己的设备在同一网络里直接连起来（自动配对，不用验证码），下面有三个各自独立的子功能：
+/// 收发文字和文件、同步剪贴板、同步配置。
+/// </summary>
 public sealed partial class SharePage : CaralPage
 {
     /// <summary>正在用代码更新开关，不当作用户操作</summary>
     private bool _syncing;
     private IReadOnlyList<ShareRow> _shown = [];
+    private IReadOnlyList<LanDeviceRow> _shownDevices = [];
 
     public SharePage() => InitializeComponent();
 
@@ -20,22 +25,23 @@ public sealed partial class SharePage : CaralPage
 
     protected override void OnModelChanged(string property)
     {
-        if (property is nameof(AppModel.Share) or nameof(AppModel.LanInfo) or nameof(AppModel.ShareTarget)) Refresh();
+        if (property is nameof(AppModel.Share) or nameof(AppModel.LanInfo) or nameof(AppModel.LanDeviceRows) or nameof(AppModel.ShareTarget)) Refresh();
     }
 
     protected override void Refresh()
     {
+        RefreshDevices();
+        var on = Model.LanInfo?.Enabled == true;
         var paired = Model.HasPairedDevice;
-        NeedPair.Visibility = Ui.Show(Model.LanInfo is not null && !paired);
-        Main.Visibility = Ui.Show(paired && Model.Share is not null);
+        FeaturePanel.Visibility = Ui.Show(on && Model.Share is not null);
+        Composer.Visibility = Ui.Show(paired && Model.Share?.Enabled == true);
+        HistoryPanel.Visibility = Ui.Show(on && Model.Share is { } h && (paired || h.Items.Length > 0));
         if (Model.Share is not { } s) return;
 
         _syncing = true;
         ShareSwitch.IsOn = s.Enabled;
         ClipSwitch.IsOn = s.Clipboard;
         _syncing = false;
-        Composer.Visibility = Ui.Show(s.Enabled);
-        ClipPanel.Visibility = Ui.Show(s.Enabled);
         ClipOffNotice.Text = L.T("share.clip_off", string.Join("、", s.ClipOff));
         ClipOffNotice.Visibility = Ui.Show(s.Clipboard && s.ClipOff.Length > 0);
 
@@ -61,7 +67,52 @@ public sealed partial class SharePage : CaralPage
 
     private void UpdateSend() => SendButton.IsEnabled = Model.ShareDevices.Count > 0 && !string.IsNullOrWhiteSpace(TextInput.Text);
 
-    private void OpenPairing_Click(object sender, RoutedEventArgs e) => Go(Tab.Settings);
+    // ---------- 设备与配对 ----------
+
+    private void RefreshDevices()
+    {
+        var info = Model.LanInfo;
+        _syncing = true;
+        LanSwitch.IsOn = info?.Enabled == true;
+        ConfigSwitch.IsOn = info?.SyncConfig == true;
+        AiKeySwitch.IsOn = info?.ShareAiKey == true;
+        _syncing = false;
+        LanPanel.Visibility = Ui.Show(info?.Enabled == true);
+        if (info is null) return;
+        AiKeyPanel.Visibility = Ui.Show(info.SyncConfig);
+
+        PairTitle.Text = info.Pairing
+            ? L.T("lan.pair_wait", $"{info.PairingSecsLeft / 60}:{info.PairingSecsLeft % 60:00}")
+            : L.T("lan.this_device", info.DeviceName);
+        PairTitle.Foreground = Ui.Brush(info.Pairing ? "CaralAccentText" : "CaralText");
+        PairHint.Text = L.T(info.Pairing ? "lan.pair_wait_hint" : "lan.pair_new_help");
+        PairRing.IsActive = info.Pairing;
+        PairButton.Content = L.T(info.Pairing ? "lan.pair_stop" : "lan.pair_new");
+        // 还没有配对过设备时，配对是这一页的主要操作
+        PairButton.Style = Ui.Style(!info.Pairing && !Model.HasPairedDevice ? "CaralPrimaryButton" : "CaralSecondaryButton");
+
+        var rows = Model.LanDeviceRows;
+        LanSearching.Visibility = Ui.Show(rows.Count == 0);
+        if (rows.SequenceEqual(_shownDevices)) return;
+        _shownDevices = rows;
+        DeviceList.ItemsSource = rows.Select((r, i) => new LanDeviceItem(r, i > 0)).ToList();
+    }
+
+    private void Lan_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncing) _ = Model.SetLanEnabled(LanSwitch.IsOn);
+    }
+
+    private void Pair_Click(object sender, RoutedEventArgs e) =>
+        _ = Model.LanInfo?.Pairing == true ? Model.CancelLanPairing() : Model.BeginLanPairing();
+
+    private void Sync_Click(object sender, RoutedEventArgs e) => _ = Model.SyncLan();
+
+    private async void Unpair_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string id || Model.LanInfo?.Devices.FirstOrDefault(d => d.Id == id) is not { } d) return;
+        if (await Confirm(L.T("lan.unpair_confirm", d.Name), L.T("lan.unpair_hint"), L.T("lan.unpair"), destructive: true)) await Model.UnpairLan(id);
+    }
 
     // ---------- 发送 ----------
 
@@ -153,6 +204,16 @@ public sealed partial class SharePage : CaralPage
         if (!_syncing) _ = Model.SetShareClipboard(ClipSwitch.IsOn);
     }
 
+    private void Config_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncing) _ = Model.SetSyncConfig(ConfigSwitch.IsOn);
+    }
+
+    private void AiKey_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncing) _ = Model.SetLanShareAiKey(AiKeySwitch.IsOn);
+    }
+
     // ---------- 记录 ----------
 
     private ShareItemInfo? ItemOf(object sender) =>
@@ -197,6 +258,40 @@ public sealed partial class SharePage : CaralPage
     {
         if (await Confirm(L.T("share.clear"), L.T("share.clear_hint"), L.T("share.clear"), destructive: true)) await Model.ClearShare();
     }
+}
+
+/// <summary>设备列表的一行（x:Bind 用，只读属性）。主题切换时页面会重新加载，所以颜色在创建时取一次即可。</summary>
+public sealed partial class LanDeviceItem
+{
+    public LanDeviceItem(LanDeviceRow row, bool divider)
+    {
+        var d = row.Info;
+        Id = d.Id;
+        Name = d.Name;
+        Detail = row.Detail;
+        Busy = row.Busy;
+        Online = d.Online;
+        DividerVisibility = Ui.Show(divider);
+        PairedVisibility = Ui.Show(d.Paired);
+        BusyVisibility = Ui.Show(row.Busy);
+        SyncVisibility = Ui.Show(row.CanSync && !row.Busy);
+        DotFill = Ui.Brush(d.Online ? "CaralMint" : "CaralText3");
+        DotOpacity = d.Online ? 1 : 0.5;
+        DetailForeground = Ui.Brush(row.Failed ? "CaralRed" : "CaralText3");
+    }
+
+    public string Id { get; }
+    public string Name { get; }
+    public string Detail { get; }
+    public bool Busy { get; }
+    public bool Online { get; }
+    public Visibility DividerVisibility { get; }
+    public Visibility PairedVisibility { get; }
+    public Visibility BusyVisibility { get; }
+    public Visibility SyncVisibility { get; }
+    public Brush DotFill { get; }
+    public double DotOpacity { get; }
+    public Brush DetailForeground { get; }
 }
 
 /// <summary>记录列表的一行（x:Bind 用，只读属性）：在 <see cref="ShareRow"/> 之上算好图标与可见性。</summary>

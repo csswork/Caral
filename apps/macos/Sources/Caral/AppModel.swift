@@ -179,10 +179,10 @@ final class AppModel {
     var installingHelper = false
     var updatingId: String?
 
-    /// 局域网同步
+    /// 互传：总开关、设备与配对状态
     var lanInfo: LanSyncInfo?
-    /// 正在由本机发起配对或同步的设备
-    var lanBusy: Set<String> = []
+    /// 正在由本机发起配置同步
+    var lanSyncing = false
     private var lanGeneration: UInt64?
     /// 互传的设置与记录
     var share: ShareInfo?
@@ -287,7 +287,7 @@ final class AppModel {
                     model.updatingProviders = []
                     model.installingHelper = false
                     model.updatingId = nil
-                    model.lanBusy = []
+                    model.lanSyncing = false
                     model.hostsSaving = false
                     // hosts 已保存但写入失败：刷新状态以显示「未写入」
                     if model.tab == .hosts { model.refreshHosts() }
@@ -313,8 +313,8 @@ final class AppModel {
         guard !ticking else { return }
         ticking = true
         let wantConnections = tab == .connections
-        // 局域网同步开着，或在设置页时，跟进同步状态（其他设备的改动会在这里被发现）
-        let wantLan = lanInfo?.enabled == true || tab == .settings || tab == .share
+        // 互传开着，或在互传页时，跟进设备和同步状态（其他设备的改动会在这里被发现）
+        let wantLan = lanInfo?.enabled == true || tab == .share
         if wantLan { refreshShare() }
         perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil, AppModel.smartTick($0)) }) { s, t, c, lan, generation in
             let wasConnected = self.connected
@@ -753,7 +753,7 @@ final class AppModel {
     // MARK: - AI 批量判断
 
     /// 读取落到兜底规则的域名，并带出已有缓存的判断结果。
-    // MARK: - 局域网同步
+    // MARK: - 互传：设备、配对与同步配置
 
     func refreshLan() {
         perform({ $0.lanInfo() }) { self.applyLan($0) }
@@ -768,6 +768,7 @@ final class AppModel {
             message = L("lan.applied")
         }
         lanGeneration = info.generation
+        if let name = info.justPaired, let old = lanInfo, old.justPaired != name { message = L("lan.paired_with", name) }
         lanInfo = info
     }
 
@@ -780,6 +781,10 @@ final class AppModel {
         perform({ try $0.lanSetShareAiKey(on: on) }) { self.refreshLan() }
     }
 
+    func setSyncConfig(_ on: Bool) {
+        perform({ try $0.lanSetSyncConfig(on: on) }) { self.refreshLan() }
+    }
+
     func beginLanPairing() {
         perform({ try $0.lanBeginPairing() }) { _ in self.refreshLan() }
     }
@@ -788,19 +793,11 @@ final class AppModel {
         perform({ $0.lanCancelPairing() }) { self.refreshLan() }
     }
 
-    func pairLan(_ id: String, code: String) {
-        lanBusy.insert(id)
-        perform({ try $0.lanPair(deviceId: id, code: code) }) {
-            self.lanBusy.remove(id)
-            self.message = L("lan.paired_ok")
-            self.refreshLan()
-        }
-    }
-
-    func syncLan(_ id: String?) {
-        if let id { lanBusy.insert(id) }
-        perform({ try $0.lanSync(deviceId: id) }) {
-            if let id { self.lanBusy.remove(id) }
+    /// 立即与所有在线设备同步一次配置
+    func syncLan() {
+        lanSyncing = true
+        perform({ try $0.lanSync(deviceId: nil) }) {
+            self.lanSyncing = false
             self.message = L("lan.synced")
             self.refreshLan()
         }
@@ -863,7 +860,7 @@ final class AppModel {
 
     /// 每秒检查一次本机剪贴板（没变化时只比较一个计数）。
     private func pollClipboard() {
-        guard !frozen, lanInfo?.enabled == true, let s = share, s.enabled, s.clipboard else { return }
+        guard !frozen, lanInfo?.enabled == true, let s = share, s.clipboard else { return }
         let blocked = Clipboard.blocked
         if clipboardBlocked != blocked { clipboardBlocked = blocked }
         guard let content = Clipboard.poll() else { return }

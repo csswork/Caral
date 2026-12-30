@@ -167,7 +167,7 @@ object AppModel {
     var updatingId by mutableStateOf<String?>(null)
 
     var lanInfo by mutableStateOf<LanSyncInfo?>(null)
-    val lanBusy = mutableStateListOf<String>()
+    var lanSyncing by mutableStateOf(false)
     private var lanGeneration: ULong? = null
 
     /** 互传的设置与记录 */
@@ -269,7 +269,7 @@ object AppModel {
                 if (!frozen) done(r)
             } catch (e: Exception) {
                 busy = false; testing = false; testingNodes.clear(); loadingRules = false; probing = false
-                updatingId = null; lanBusy.clear(); savingSmart = false; savingFakeIp = false; savingRouting = false; savingAds = false; updatingAds = false
+                updatingId = null; lanSyncing = false; savingSmart = false; savingFakeIp = false; savingRouting = false; savingAds = false; updatingAds = false
                 if ((e as? CaralException.Failed)?.code == "cancelled") return@launch
                 message = describe(e)
             }
@@ -282,7 +282,7 @@ object AppModel {
         if (ticking) return
         ticking = true
         val wantConnections = tab == Tab.CONNECTIONS
-        val wantLan = lanInfo?.enabled == true || tab == Tab.SETTINGS || tab == Tab.SHARE
+        val wantLan = lanInfo?.enabled == true || tab == Tab.SHARE
         if (wantLan) refreshShare()
         perform({ e ->
             Quad(e.status() to e.smartGeneration(), e.traffic(), if (wantConnections) e.connections() else null, if (wantLan) e.lanInfo() else null)
@@ -824,10 +824,11 @@ object AppModel {
         perform({ it.setAiConfig(enabled, provider, baseUrl, model, apiKey) }) { aiConfig = it }
     }
 
-    // MARK: 局域网同步
+    // MARK: 互传：设备、配对与同步配置
 
     private fun applyLan(info: LanSyncInfo) {
         val gen = lanGeneration
+        info.justPaired?.let { if (lanInfo != null && lanInfo?.justPaired != it) message = L("lan.paired_with", it) }
         lanInfo = info
         lanGeneration = info.generation
         // 其他设备的改动应用到了本机：重新读取订阅、规则等
@@ -845,24 +846,17 @@ object AppModel {
     fun beginLanPairing() = perform({ it.lanBeginPairing(); it.lanInfo() }) { applyLan(it) }
     fun cancelLanPairing() = perform({ it.lanCancelPairing(); it.lanInfo() }) { applyLan(it) }
 
-    fun pairLan(id: String, code: String) {
-        lanBusy.add(id)
-        perform({ it.lanPair(id, code); it.lanInfo() }) {
-            lanBusy.remove(id)
-            applyLan(it)
-            message = L("lan.paired_ok")
-            reloadAll()
-        }
-    }
-
-    fun syncLan(id: String?) {
-        id?.let { lanBusy.add(it) }
-        perform({ it.lanSync(id); it.lanInfo() }) {
-            id?.let { lanBusy.remove(it) }
+    /** 立即与所有在线设备同步一次配置 */
+    fun syncLan() {
+        lanSyncing = true
+        perform({ it.lanSync(null); it.lanInfo() }) {
+            lanSyncing = false
             applyLan(it)
             message = L("lan.synced")
         }
     }
+
+    fun setSyncConfig(on: Boolean) = perform({ it.lanSetSyncConfig(on); it.lanInfo() }) { applyLan(it) }
 
     fun unpairLan(id: String) = perform({ it.lanUnpair(id); it.lanInfo() }) { applyLan(it) }
 
@@ -918,7 +912,7 @@ object AppModel {
     /** Caral 获得焦点时，把本机刚复制的内容发给其他设备。 */
     fun syncClipboard() {
         if (frozen) return
-        perform({ e -> e.lanInfo().enabled && e.shareInfo().let { it.enabled && it.clipboard } }) { on ->
+        perform({ e -> e.lanInfo().enabled && e.shareInfo().clipboard }) { on ->
             if (!on || !focused) return@perform
             val clip = runCatching { ShareBridge.freshClip(app) }.getOrNull() ?: return@perform
             // 自动同步失败不打扰用户，核心会记进日志

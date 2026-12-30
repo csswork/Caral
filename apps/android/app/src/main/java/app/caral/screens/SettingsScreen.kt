@@ -76,7 +76,6 @@ import app.caral.ui.Space
 import app.caral.ui.Theme
 import app.caral.ui.ToggleRow
 import app.caral.ui.Type
-import uniffi.caral_ffi.LanDeviceInfo
 import uniffi.caral_ffi.checkFakeIpDomain
 
 @Composable
@@ -86,7 +85,7 @@ fun SettingsScreen() {
         AppearanceSection()
         LanguageSection()
         FakeIpSection()
-        LanSyncSection()
+        ShareEntry()
         AiSection()
         BatterySection()
         AboutSection()
@@ -198,139 +197,19 @@ private fun FakeIpSection() {
     }
 }
 
-/** 局域网同步：与 macOS 版同一套流程（配对码一次有效、端到端加密直连）。 */
+/** 互传有自己的页面（配对、收发、剪贴板与配置同步），这里只放入口。 */
 @Composable
-private fun LanSyncSection() {
+private fun ShareEntry() {
     val c = Theme.colors
-    val m = AppModel
-    val info = m.lanInfo
-    var pairing by remember { mutableStateOf<LanDeviceInfo?>(null) }
-    var unpairing by remember { mutableStateOf<LanDeviceInfo?>(null) }
-    // 点「输入配对码」后、还不能直接输入时的说明（没发现设备 / 发现了多台）
-    var enterHint by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { m.refreshLan() }
-    val candidates = info?.devices?.filter { !it.paired && it.online }.orEmpty()
-    // 点过「输入配对码」后正好发现一台设备：直接弹出输入框
-    LaunchedEffect(candidates.map { it.id }) {
-        if (enterHint != null && candidates.size == 1) { enterHint = null; pairing = candidates[0] }
-    }
-    SectionLabel(L("lan.section"))
+    Spacer(Modifier.height(Space.xl))
     Card(padding = 0.dp) {
-        ToggleRow(IconName.SYNC, L("lan.enable"), L("lan.enable_hint"), info?.enabled == true) { m.setLanEnabled(it) }
-        if (info != null && info.enabled) {
-            RowDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L("lan.this_device", info.deviceName), fontSize = FontSize.body, color = c.text)
-                    Text(L("lan.device_id", info.deviceId.take(8)), fontSize = FontSize.caption, color = c.text3, style = Type.mono)
-                }
+        Row(Modifier.fillMaxWidth().clickable { AppModel.tab = Tab.SHARE }.padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(IconName.SEND, c.text2, c.inset)
+            Column(Modifier.weight(1f).padding(horizontal = Space.l)) {
+                Text(L("share.title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
+                Text(L("share.subtitle"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(top = 2.dp))
             }
-            if (info.pairingCode == null) {
-                // 手机屏幕窄：两个按钮单独一行
-                Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.xl, bottom = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                    SecondaryButton(L("lan.enter_code_button"), icon = IconName.HASH) {
-                        when (candidates.size) {
-                            1 -> { enterHint = null; pairing = candidates[0] }
-                            0 -> enterHint = L("lan.enter_code_none")
-                            else -> enterHint = L("lan.enter_code_choose")
-                        }
-                    }
-                    SecondaryButton(L("lan.pair_new"), icon = IconName.PLUS) { enterHint = null; m.beginLanPairing() }
-                }
-            }
-            val code = info.pairingCode
-            when {
-                code != null -> Column(
-                    Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l).fillMaxWidth().clip(RoundedCornerShape(Radius.control))
-                        .background(c.accentSoft).padding(Space.l),
-                ) {
-                    Text(L("lan.code_title"), fontSize = FontSize.footnote, color = c.text2)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(code.chunked(3).joinToString(" "), style = Type.number(FontSize.display), color = c.accentText, modifier = Modifier.weight(1f))
-                        LinkButton(L("common.cancel")) { m.cancelLanPairing() }
-                    }
-                    Text(L("lan.code_hint", info.pairingSecsLeft), fontSize = FontSize.caption, color = c.text3)
-                }
-                info.pairingFailed -> Text(L("lan.pair_failed_here"), fontSize = FontSize.footnote, color = c.red, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
-                info.justPaired != null -> Text(L("lan.paired_with", info.justPaired!!), fontSize = FontSize.footnote, color = c.mint, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
-            }
-            enterHint?.takeIf { code == null }?.let {
-                Text(it, fontSize = FontSize.footnote, color = c.text2, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
-            }
-            RowDivider()
-            if (info.devices.isEmpty()) {
-                Text(L("lan.searching"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(Space.xl))
-            }
-            info.devices.forEachIndexed { i, d ->
-                DeviceRow(d, onPair = { enterHint = null; pairing = d }, onSync = { m.syncLan(d.id) }, onUnpair = { unpairing = d })
-                if (i != info.devices.lastIndex) RowDivider(Space.xl)
-            }
-            RowDivider()
-            Row(Modifier.fillMaxWidth().clickable { m.tab = Tab.SHARE }.padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(IconName.SEND, c.text2, c.inset)
-                Column(Modifier.weight(1f).padding(horizontal = Space.l)) {
-                    Text(L("share.title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
-                    Text(L("share.subtitle"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(top = 2.dp))
-                }
-                Icon(IconName.CHEVRON_RIGHT, IconSize.s, c.text3)
-            }
-            RowDivider()
-            ToggleRow(IconName.KEY, L("lan.share_ai_key"), L("lan.share_ai_key_hint"), info.shareAiKey) { m.setLanShareAiKey(it) }
-            RowDivider()
-            Row(Modifier.padding(Space.xl), verticalAlignment = Alignment.Top) {
-                Icon(IconName.LOCK, IconSize.s, c.text3)
-                Spacer(Modifier.width(Space.m))
-                Text(L("lan.privacy"), fontSize = FontSize.caption, color = c.text3)
-            }
-        }
-    }
-    pairing?.let { d ->
-        var input by remember(d.id) { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { pairing = null },
-            title = { Text(L("lan.pair") + " · " + d.name) },
-            text = { InputField(input, { v -> input = v.filter(Char::isDigit).take(6) }, L("lan.enter_code"), keyboardType = KeyboardType.Number) },
-            confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = { m.pairLan(d.id, input.trim()); pairing = null }) { Text(L("lan.pair")) } },
-            dismissButton = { TextButton(onClick = { pairing = null }) { Text(L("common.cancel")) } },
-        )
-    }
-    unpairing?.let { d ->
-        AlertDialog(
-            onDismissRequest = { unpairing = null },
-            title = { Text(L("lan.unpair_confirm", d.name)) },
-            text = { Text(L("lan.unpair_hint")) },
-            confirmButton = { TextButton(onClick = { m.unpairLan(d.id); unpairing = null }) { Text(L("lan.unpair"), color = c.red) } },
-            dismissButton = { TextButton(onClick = { unpairing = null }) { Text(L("common.cancel")) } },
-        )
-    }
-}
-
-@Composable
-private fun DeviceRow(d: LanDeviceInfo, onPair: () -> Unit, onSync: () -> Unit, onUnpair: () -> Unit) {
-    val c = Theme.colors
-    val busy = d.id in AppModel.lanBusy || d.syncing
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
-        IconBadge(IconName.MONITOR, if (d.online) c.accentText else c.text3, if (d.online) c.accentSoft else c.inset)
-        Spacer(Modifier.width(Space.l))
-        Column(Modifier.weight(1f)) {
-            Text(d.name, fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
-            val state = when {
-                busy -> L("lan.syncing")
-                d.errorCode != null -> L("error.${d.errorCode}", d.errorDetail).takeIf { Localizer.has("error.${d.errorCode}") } ?: d.errorDetail
-                !d.paired -> L("lan.nearby_hint")
-                !d.online -> L("lan.offline")
-                d.lastSync != null -> L("lan.last_sync", Fmt.relative(d.lastSync!!))
-                else -> L("lan.never_synced")
-            }
-            Text(state, fontSize = FontSize.caption, color = if (d.errorCode != null) c.red else c.text3)
-        }
-        when {
-            !d.paired && d.online -> PrimaryButton(L("lan.pair"), loading = busy, onClick = onPair)
-            d.paired -> Row {
-                SecondaryButton(L("lan.sync_now"), enabled = d.online && !busy, onClick = onSync)
-                Spacer(Modifier.width(Space.s))
-                app.caral.ui.IconAction(IconName.CLOSE, onClick = onUnpair)
-            }
+            Icon(IconName.CHEVRON_RIGHT, IconSize.s, c.text3)
         }
     }
 }

@@ -170,17 +170,16 @@ Smart routing is off by default. Turn it on under **Routes → Smart routing**, 
 - Works with any OpenAI-compatible endpoint.
 - Sends only the domain, port, current route and matched rule type, never IPs, nodes, groups or subscription details. You confirm every request, and results are cached on your device for 30 days.
 
-### LAN sync
-
-- Pair Mac, Windows and Android devices with a one-time 6-digit code. Sync is end-to-end encrypted and uses no server.
-- Syncs subscriptions, manual rules and common settings. The AI API key syncs only if both devices turn it on.
-- Per-app settings from the Routing page do not sync yet.
-
 ### Share
 
-- Send text, images, files and folders of any size straight to your paired devices over the same encrypted LAN connection. Received files go to Downloads.
-- Clipboard sync: copy on one device, paste on another. Works for text, images and files up to 100 MB. It is off by default and must be on for every device. Items marked confidential by password managers are never synced.
-- Android does not let apps read the clipboard in the background, so open Caral once after copying on the phone, or use Share → Caral from any app.
+Connects your own Mac, Windows and Android devices directly on the same network. Everything is encrypted and no server is involved.
+
+- **Automatic pairing**: click Pair Devices on the Share page of both devices and they connect within seconds, no code needed. Pairing lasts 5 minutes and only connects devices that are also pairing, so do it on a network you trust.
+- **Send and receive**: text, images and files of any size, plus whole folders on desktop. Received files go to Downloads.
+- **Clipboard sync**: copy on one device, paste on another. Works for text, images and files up to 100 MB. It is off by default and must be on for every device. Items marked confidential by password managers are never synced.
+- **Settings sync**: keeps subscriptions, manual rules, node choices, proxy mode and AI settings the same. The AI API key syncs only if both devices turn it on. Per-app settings from the Routing page do not sync yet.
+
+Each feature has its own switch. Android does not let apps read the clipboard in the background, so open Caral once after copying on the phone, or use Share → Caral from any app.
 
 ### macOS integration
 

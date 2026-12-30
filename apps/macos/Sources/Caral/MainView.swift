@@ -10,7 +10,7 @@ struct MainView: View {
         HStack(spacing: 0) {
             Sidebar()
             Group {
-                if model.profiles.isEmpty, model.tab != .share { // 互传与代理无关，没有订阅也能用
+                if model.profiles.isEmpty, model.tab != .share { // 互传与代理无关，没有订阅也能用（还能把订阅同步过来）
                     WelcomeView()
                 } else {
                     ScrollView {

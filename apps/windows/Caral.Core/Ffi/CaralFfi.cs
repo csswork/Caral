@@ -1624,7 +1624,7 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
-     RustBuffer uniffi_caral_ffi_fn_method_caralengine_lan_begin_pairing(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+     void uniffi_caral_ffi_fn_method_caralengine_lan_begin_pairing(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1657,17 +1657,6 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
-     void uniffi_caral_ffi_fn_method_caralengine_lan_pair(ulong @ptr,RustBuffer @deviceId,RustBuffer @code,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("caral_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
      RustBuffer uniffi_caral_ffi_fn_method_caralengine_lan_set_enabled(ulong @ptr,sbyte @enabled,RustBuffer @deviceName,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1680,6 +1669,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_caral_ffi_fn_method_caralengine_lan_set_share_ai_key(ulong @ptr,sbyte @on,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_lan_set_sync_config(ulong @ptr,sbyte @on,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3758,17 +3758,6 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
-     ushort uniffi_caral_ffi_checksum_method_caralengine_lan_pair(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("caral_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_lan_set_enabled(
     );
 
@@ -3781,6 +3770,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_lan_set_share_ai_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_lan_set_sync_config(
     );
 
     #if NET8_0_OR_GREATER
@@ -4956,8 +4956,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_lan_begin_pairing();
-            if (checksum != 47437) {
-                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_begin_pairing` checksum `47437`, library returned `{checksum}`");
+            if (checksum != 25815) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_begin_pairing` checksum `25815`, library returned `{checksum}`");
             }
         }
         {
@@ -4973,21 +4973,21 @@ static class _UniFFILib {
             }
         }
         {
-            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_lan_pair();
-            if (checksum != 59107) {
-                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_pair` checksum `59107`, library returned `{checksum}`");
-            }
-        }
-        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_lan_set_enabled();
-            if (checksum != 12839) {
-                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_set_enabled` checksum `12839`, library returned `{checksum}`");
+            if (checksum != 27154) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_set_enabled` checksum `27154`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_lan_set_share_ai_key();
             if (checksum != 52710) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_set_share_ai_key` checksum `52710`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_lan_set_sync_config();
+            if (checksum != 22627) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_lan_set_sync_config` checksum `22627`, library returned `{checksum}`");
             }
         }
         {
@@ -5923,19 +5923,14 @@ public interface ICaralEngine {
     /// </summary>
     string[] LanAddresses();
     /// <summary>
-    /// 生成配对码，等待另一台设备输入（2 分钟内有效，只接受一次尝试）。
+    /// 开启配对（限时）：与附近同样开启了配对的设备自动连上，成功后同步一次配置。
     /// </summary>
     /// <exception cref="CaralException"></exception>
-    string LanBeginPairing();
+    void LanBeginPairing();
     void LanCancelPairing();
     LanSyncInfo LanInfo();
     /// <summary>
-    /// 输入对方显示的配对码完成配对，成功后立即同步一次。
-    /// </summary>
-    /// <exception cref="CaralException"></exception>
-    void LanPair(string @deviceId, string @code);
-    /// <summary>
-    /// 开启或关闭局域网同步。`device_name` 是其他设备看到的名字。
+    /// 开启或关闭互传。还没有配对过设备时，开启后直接进入配对。`device_name` 是其他设备看到的名字。
     /// </summary>
     /// <exception cref="CaralException"></exception>
     LanSyncInfo LanSetEnabled(bool @enabled, string @deviceName);
@@ -5944,6 +5939,11 @@ public interface ICaralEngine {
     /// </summary>
     /// <exception cref="CaralException"></exception>
     void LanSetShareAiKey(bool @on);
+    /// <summary>
+    /// 是否同步配置（订阅、规则、节点选择等）。打开后立即同步一次。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void LanSetSyncConfig(bool @on);
     /// <summary>
     /// 立即同步：指定设备，或 nil 表示全部在线的已配对设备。
     /// </summary>
@@ -6720,15 +6720,16 @@ public class CaralEngine : ICaralEngine, IDisposable {
     
     
     /// <summary>
-    /// 生成配对码，等待另一台设备输入（2 分钟内有效，只接受一次尝试）。
+    /// 开启配对（限时）：与附近同样开启了配对的设备自动连上，成功后同步一次配置。
     /// </summary>
     /// <exception cref="CaralException"></exception>
-    public string LanBeginPairing() {
-        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    public void LanBeginPairing() {
+        CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_lan_begin_pairing(thisPtr,  ref _status)
-)));
+));
     }
+    
     
     
     public void LanCancelPairing() {
@@ -6749,20 +6750,7 @@ public class CaralEngine : ICaralEngine, IDisposable {
     
     
     /// <summary>
-    /// 输入对方显示的配对码完成配对，成功后立即同步一次。
-    /// </summary>
-    /// <exception cref="CaralException"></exception>
-    public void LanPair(string @deviceId, string @code) {
-        CallWithPointer(thisPtr =>
-    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_lan_pair(thisPtr, FfiConverterString.INSTANCE.Lower(@deviceId), FfiConverterString.INSTANCE.Lower(@code), ref _status)
-));
-    }
-    
-    
-    
-    /// <summary>
-    /// 开启或关闭局域网同步。`device_name` 是其他设备看到的名字。
+    /// 开启或关闭互传。还没有配对过设备时，开启后直接进入配对。`device_name` 是其他设备看到的名字。
     /// </summary>
     /// <exception cref="CaralException"></exception>
     public LanSyncInfo LanSetEnabled(bool @enabled, string @deviceName) {
@@ -6781,6 +6769,19 @@ public class CaralEngine : ICaralEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_lan_set_share_ai_key(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@on), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 是否同步配置（订阅、规则、节点选择等）。打开后立即同步一次。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void LanSetSyncConfig(bool @on) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_lan_set_sync_config(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@on), ref _status)
 ));
     }
     
@@ -9205,6 +9206,9 @@ class FfiConverterTypeIpInfoRecord: FfiConverterRustBuffer<IpInfoRecord> {
 /// <param name="LastSync">
 /// 最近一次成功同步（Unix 秒）
 /// </param>
+/// <param name="ConfigOff">
+/// 对方关闭了「同步配置」
+/// </param>
 /// <param name="ErrorCode">
 /// 最近一次失败的错误码（界面查本地化文案）与详情
 /// </param>
@@ -9225,6 +9229,10 @@ public record LanDeviceInfo (
     /// </summary>
     long? LastSync, 
     /// <summary>
+    /// 对方关闭了「同步配置」
+    /// </summary>
+    bool ConfigOff, 
+    /// <summary>
     /// 最近一次失败的错误码（界面查本地化文案）与详情
     /// </summary>
     string? ErrorCode, 
@@ -9243,6 +9251,7 @@ class FfiConverterTypeLanDeviceInfo: FfiConverterRustBuffer<LanDeviceInfo> {
             Online: FfiConverterBoolean.INSTANCE.Read(stream),
             Syncing: FfiConverterBoolean.INSTANCE.Read(stream),
             LastSync: FfiConverterOptionalInt64.INSTANCE.Read(stream),
+            ConfigOff: FfiConverterBoolean.INSTANCE.Read(stream),
             ErrorCode: FfiConverterOptionalString.INSTANCE.Read(stream),
             ErrorDetail: FfiConverterString.INSTANCE.Read(stream)
         );
@@ -9256,6 +9265,7 @@ class FfiConverterTypeLanDeviceInfo: FfiConverterRustBuffer<LanDeviceInfo> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Online)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Syncing)
             + FfiConverterOptionalInt64.INSTANCE.AllocationSize(value.LastSync)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.ConfigOff)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.ErrorCode)
             + FfiConverterString.INSTANCE.AllocationSize(value.ErrorDetail);
     }
@@ -9267,6 +9277,7 @@ class FfiConverterTypeLanDeviceInfo: FfiConverterRustBuffer<LanDeviceInfo> {
             FfiConverterBoolean.INSTANCE.Write(value.Online, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Syncing, stream);
             FfiConverterOptionalInt64.INSTANCE.Write(value.LastSync, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.ConfigOff, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.ErrorCode, stream);
             FfiConverterString.INSTANCE.Write(value.ErrorDetail, stream);
     }
@@ -9274,11 +9285,11 @@ class FfiConverterTypeLanDeviceInfo: FfiConverterRustBuffer<LanDeviceInfo> {
 
 
 
-/// <param name="PairingCode">
-/// 正在等待其他设备输入的配对码
+/// <param name="SyncConfig">
+/// 同步配置（订阅、规则等），互传的子功能
 /// </param>
-/// <param name="PairingFailed">
-/// 上一次配对尝试失败（配对码已作废）
+/// <param name="Pairing">
+/// 正在配对：与附近同样开启了配对的设备自动连上
 /// </param>
 /// <param name="JustPaired">
 /// 刚刚配对成功的设备名
@@ -9292,14 +9303,14 @@ public record LanSyncInfo (
     string DeviceName, 
     bool ShareAiKey, 
     /// <summary>
-    /// 正在等待其他设备输入的配对码
+    /// 同步配置（订阅、规则等），互传的子功能
     /// </summary>
-    string? PairingCode, 
-    uint PairingSecsLeft, 
+    bool SyncConfig, 
     /// <summary>
-    /// 上一次配对尝试失败（配对码已作废）
+    /// 正在配对：与附近同样开启了配对的设备自动连上
     /// </summary>
-    bool PairingFailed, 
+    bool Pairing, 
+    uint PairingSecsLeft, 
     /// <summary>
     /// 刚刚配对成功的设备名
     /// </summary>
@@ -9321,9 +9332,9 @@ class FfiConverterTypeLanSyncInfo: FfiConverterRustBuffer<LanSyncInfo> {
             DeviceId: FfiConverterString.INSTANCE.Read(stream),
             DeviceName: FfiConverterString.INSTANCE.Read(stream),
             ShareAiKey: FfiConverterBoolean.INSTANCE.Read(stream),
-            PairingCode: FfiConverterOptionalString.INSTANCE.Read(stream),
+            SyncConfig: FfiConverterBoolean.INSTANCE.Read(stream),
+            Pairing: FfiConverterBoolean.INSTANCE.Read(stream),
             PairingSecsLeft: FfiConverterUInt32.INSTANCE.Read(stream),
-            PairingFailed: FfiConverterBoolean.INSTANCE.Read(stream),
             JustPaired: FfiConverterOptionalString.INSTANCE.Read(stream),
             Generation: FfiConverterUInt64.INSTANCE.Read(stream),
             Devices: FfiConverterSequenceTypeLanDeviceInfo.INSTANCE.Read(stream)
@@ -9336,9 +9347,9 @@ class FfiConverterTypeLanSyncInfo: FfiConverterRustBuffer<LanSyncInfo> {
             + FfiConverterString.INSTANCE.AllocationSize(value.DeviceId)
             + FfiConverterString.INSTANCE.AllocationSize(value.DeviceName)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.ShareAiKey)
-            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.PairingCode)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.SyncConfig)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Pairing)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.PairingSecsLeft)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.PairingFailed)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.JustPaired)
             + FfiConverterUInt64.INSTANCE.AllocationSize(value.Generation)
             + FfiConverterSequenceTypeLanDeviceInfo.INSTANCE.AllocationSize(value.Devices);
@@ -9349,9 +9360,9 @@ class FfiConverterTypeLanSyncInfo: FfiConverterRustBuffer<LanSyncInfo> {
             FfiConverterString.INSTANCE.Write(value.DeviceId, stream);
             FfiConverterString.INSTANCE.Write(value.DeviceName, stream);
             FfiConverterBoolean.INSTANCE.Write(value.ShareAiKey, stream);
-            FfiConverterOptionalString.INSTANCE.Write(value.PairingCode, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.SyncConfig, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Pairing, stream);
             FfiConverterUInt32.INSTANCE.Write(value.PairingSecsLeft, stream);
-            FfiConverterBoolean.INSTANCE.Write(value.PairingFailed, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.JustPaired, stream);
             FfiConverterUInt64.INSTANCE.Write(value.Generation, stream);
             FfiConverterSequenceTypeLanDeviceInfo.INSTANCE.Write(value.Devices, stream);

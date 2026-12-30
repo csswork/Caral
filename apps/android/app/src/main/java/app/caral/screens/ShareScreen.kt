@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.caral.AppModel
 import app.caral.ShareContent
-import app.caral.Tab
 import app.caral.ui.Card
 import app.caral.ui.ControlHeight
 import app.caral.ui.EmptyState
@@ -58,7 +58,9 @@ import app.caral.ui.Fmt
 import app.caral.ui.FontSize
 import app.caral.ui.IconAction
 import app.caral.ui.IconBadge
+import app.caral.ui.Icon
 import app.caral.ui.IconName
+import app.caral.ui.IconSize
 import app.caral.ui.InputField
 import app.caral.ui.L
 import app.caral.ui.LinkButton
@@ -76,39 +78,40 @@ import app.caral.ui.Theme
 import app.caral.ui.ToggleRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import uniffi.caral_ffi.LanDeviceInfo
+import uniffi.caral_ffi.LanSyncInfo
 import uniffi.caral_ffi.ShareInfo
 import uniffi.caral_ffi.ShareItemInfo
 import uniffi.caral_ffi.ShareKind
 import uniffi.caral_ffi.ShareState
 
-/** 互传：与 macOS 版相同，在已配对的设备之间直接传文字、图片和文件，以及同步剪贴板。 */
+/**
+ * 互传：与 macOS 版相同。自己的设备在同一网络里直接连起来（自动配对，不用验证码），
+ * 下面有三个各自独立的子功能：收发文字和文件、同步剪贴板、同步配置。
+ */
 @Composable
 fun ShareScreen() {
     val m = AppModel
     val lan = m.lanInfo
     val share = m.share
-    val paired = lan?.enabled == true && lan.devices.any { it.paired }
+    val on = lan?.enabled == true
+    val paired = on && lan.devices.any { it.paired }
     var clearing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { m.refreshLan(); m.refreshShare() }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ScreenPadding) {
         item { PageHeader(L("share.title"), L("share.subtitle")) }
-        if (lan != null && !paired) {
-            item {
-                Card(highlighted = true) {
-                    Text(L("share.need_pair"), fontSize = FontSize.body, color = Theme.colors.text)
-                    Spacer(Modifier.height(Space.l))
-                    PrimaryButton(L("share.open_pairing"), icon = IconName.SYNC) { m.tab = Tab.SETTINGS }
+        if (paired && share?.enabled == true) item { Composer(); Spacer(Modifier.height(Space.xl)) }
+        item { Devices(lan) }
+        if (on && share != null) {
+            item { Features(lan, share) }
+            if (paired || share.items.isNotEmpty()) {
+                item {
+                    SectionLabel(L("share.history")) {
+                        if (share.items.isNotEmpty()) LinkButton(L("share.clear")) { clearing = true }
+                    }
                 }
+                if (share.items.isEmpty()) item { EmptyState(IconName.SEND, L("share.empty")) }
             }
-        } else if (share != null) {
-            if (share.enabled) item { Composer() }
-            item { Switches(share) }
-            item {
-                SectionLabel(L("share.history")) {
-                    if (share.items.isNotEmpty()) LinkButton(L("share.clear")) { clearing = true }
-                }
-            }
-            if (share.items.isEmpty()) item { EmptyState(IconName.SEND, L("share.empty")) }
             itemsIndexed(share.items, key = { _, i -> i.id }) { i, item ->
                 // 整段列表画成一张卡片：首尾圆角，中间用分隔线
                 val top = if (i == 0) Radius.card else 0.dp
@@ -117,6 +120,13 @@ fun ShareScreen() {
                     ShareRow(item)
                     if (i != share.items.lastIndex) RowDivider(Space.xl)
                 }
+            }
+        }
+        item {
+            Row(Modifier.padding(top = Space.xl), verticalAlignment = Alignment.Top) {
+                Icon(IconName.LOCK, IconSize.s, Theme.colors.text3)
+                Spacer(Modifier.width(Space.m))
+                Text(L("lan.privacy"), fontSize = FontSize.caption, color = Theme.colors.text3)
             }
         }
     }
@@ -193,18 +203,93 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     ) { Text(text, fontSize = FontSize.footnote, fontWeight = FontWeight.Medium, color = if (selected) c.onInverse else c.text2, maxLines = 1) }
 }
 
+/** 总开关、配对和设备列表。 */
 @Composable
-private fun Switches(s: ShareInfo) {
+private fun Devices(info: LanSyncInfo?) {
+    val c = Theme.colors
     val m = AppModel
-    Spacer(Modifier.height(Space.xl))
+    var unpairing by remember { mutableStateOf<LanDeviceInfo?>(null) }
+    Card(padding = 0.dp) {
+        ToggleRow(IconName.MONITOR, L("lan.enable"), L("lan.enable_hint"), info?.enabled == true) { m.setLanEnabled(it) }
+        if (info == null || !info.enabled) return@Card
+        RowDivider()
+        // 本机名称与「配对设备」；配对期间换成倒计时和说明
+        Column(Modifier.fillMaxWidth().background(if (info.pairing) c.accentSoft else Color.Transparent).padding(horizontal = Space.xl, vertical = Space.l)) {
+            val left = info.pairingSecsLeft.toInt()
+            Text(
+                if (info.pairing) L("lan.pair_wait", "%d:%02d".format(left / 60, left % 60)) else L("lan.this_device", info.deviceName),
+                fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = if (info.pairing) c.accentText else c.text,
+            )
+            Text(L(if (info.pairing) "lan.pair_wait_hint" else "lan.pair_new_help"), fontSize = FontSize.footnote, color = if (info.pairing) c.text2 else c.text3, modifier = Modifier.padding(top = 2.dp, bottom = Space.l))
+            when {
+                info.pairing -> SecondaryButton(L("lan.pair_stop")) { m.cancelLanPairing() }
+                info.devices.any { it.paired } -> SecondaryButton(L("lan.pair_new"), icon = IconName.PLUS) { m.beginLanPairing() }
+                else -> PrimaryButton(L("lan.pair_new"), icon = IconName.PLUS) { m.beginLanPairing() }
+            }
+        }
+        RowDivider()
+        if (info.devices.isEmpty()) Text(L("lan.searching"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(Space.xl))
+        info.devices.forEachIndexed { i, d ->
+            DeviceRow(d, info) { unpairing = d }
+            if (i != info.devices.lastIndex) RowDivider(Space.xl)
+        }
+    }
+    unpairing?.let { d ->
+        AlertDialog(
+            onDismissRequest = { unpairing = null },
+            title = { Text(L("lan.unpair_confirm", d.name)) },
+            text = { Text(L("lan.unpair_hint")) },
+            confirmButton = { TextButton(onClick = { m.unpairLan(d.id); unpairing = null }) { Text(L("lan.unpair"), color = c.red) } },
+            dismissButton = { TextButton(onClick = { unpairing = null }) { Text(L("common.cancel")) } },
+        )
+    }
+}
+
+@Composable
+private fun DeviceRow(d: LanDeviceInfo, info: LanSyncInfo, onUnpair: () -> Unit) {
+    val c = Theme.colors
+    val busy = d.syncing || (AppModel.lanSyncing && d.paired && d.online)
+    // 只有同步配置会留下错误；关掉它之后不再显示
+    val failed = d.errorCode != null && info.syncConfig && d.paired && !busy
+    val state = L(if (d.online) "lan.online" else "lan.offline")
+    val text = when {
+        busy -> L("lan.syncing")
+        !d.paired -> L(if (info.pairing) "lan.nearby_waiting" else "lan.nearby_hint")
+        failed -> "error.${d.errorCode}".let { if (Localizer.has(it)) L(it, d.errorDetail) else d.errorDetail }
+        !info.syncConfig -> state
+        d.configOff -> "$state · ${L("lan.config_off")}"
+        else -> "$state · ${d.lastSync?.let { L("lan.last_sync", Fmt.relative(it)) } ?: L("lan.never_synced")}"
+    }
+    Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.m, top = Space.l, bottom = Space.l), verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(IconName.MONITOR, if (d.online) c.accentText else c.text3, if (d.online) c.accentSoft else c.inset)
+        Column(Modifier.weight(1f).padding(horizontal = Space.l)) {
+            Text(d.name, fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
+            Text(text, fontSize = FontSize.caption, color = if (failed) c.red else c.text3)
+        }
+        if (d.paired) {
+            if (info.syncConfig) IconAction(IconName.SYNC, enabled = d.online, loading = busy) { AppModel.syncLan() }
+            IconAction(IconName.TRASH, onClick = onUnpair)
+        }
+    }
+}
+
+/** 三个子功能的开关。 */
+@Composable
+private fun Features(lan: LanSyncInfo, s: ShareInfo) {
+    val m = AppModel
+    SectionLabel(L("share.features"))
     Card(padding = 0.dp) {
         ToggleRow(IconName.SEND, L("share.enable"), L("share.enable_hint"), s.enabled) { m.setShareEnabled(it) }
-        if (s.enabled) {
+        RowDivider()
+        ToggleRow(IconName.CLIPBOARD, L("share.clipboard"), L("share.clipboard_hint"), s.clipboard) { m.setShareClipboard(it) }
+        if (s.clipboard && s.clipOff.isNotEmpty()) {
+            Text(L("share.clip_off", s.clipOff.joinToString("、")), fontSize = FontSize.footnote, color = Theme.colors.amber, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
+        }
+        RowDivider()
+        ToggleRow(IconName.SYNC, L("share.config"), L("share.config_hint"), lan.syncConfig) { m.setSyncConfig(it) }
+        if (lan.syncConfig) {
             RowDivider()
-            ToggleRow(IconName.CLIPBOARD, L("share.clipboard"), L("share.clipboard_hint"), s.clipboard) { m.setShareClipboard(it) }
-            if (s.clipboard && s.clipOff.isNotEmpty()) {
-                Text(L("share.clip_off", s.clipOff.joinToString("、")), fontSize = FontSize.footnote, color = Theme.colors.amber, modifier = Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.l))
-            }
+            ToggleRow(IconName.KEY, L("lan.share_ai_key"), L("lan.share_ai_key_hint"), lan.shareAiKey) { m.setLanShareAiKey(it) }
         }
     }
 }

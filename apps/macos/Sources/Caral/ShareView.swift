@@ -4,30 +4,29 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 互传：在已配对的设备之间直接传文字、图片和文件，以及同步剪贴板。
+/// 互传：自己的设备在同一网络里直接连起来（自动配对，不用验证码），下面有三个各自独立的子功能：
+/// 收发文字和文件、同步剪贴板、同步配置（订阅、规则等）。
 struct ShareView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmClear = false
 
     var body: some View {
         let lan = model.lanInfo
-        let paired = lan?.enabled == true && lan?.devices.contains(where: \.paired) == true
+        let on = lan?.enabled == true
+        let paired = on && lan?.devices.contains(where: \.paired) == true
         VStack(alignment: .leading, spacing: Space.xxl) {
             PageHeader(title: L("share.title"), subtitle: L("share.subtitle"))
-            if lan != nil, !paired {
-                HStack(alignment: .top, spacing: Space.l) {
-                    Icon(.info, size: IconSize.l).foregroundStyle(Theme.accentText)
-                    Text(L("share.need_pair")).font(.system(size: FontSize.body)).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .padding(Space.l)
-                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                LanSyncSection()
-            } else if let share = model.share {
-                if share.enabled { Composer() }
-                switches(share)
-                history(share)
+            if paired, model.share?.enabled == true { Composer() }
+            ShareDevices()
+            if on, let lan, let share = model.share {
+                features(lan, share)
+                if paired || !share.items.isEmpty { history(share) }
             }
+            HStack(alignment: .top, spacing: Space.m) {
+                Icon(.lock, size: IconSize.s)
+                Text(L("lan.privacy")).font(.system(size: FontSize.footnote)).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Theme.text3)
         }
         .onAppear {
             model.refreshLan()
@@ -36,12 +35,14 @@ struct ShareView: View {
         }
     }
 
-    private func switches(_ s: ShareInfo) -> some View {
-        VStack(spacing: 0) {
-            ToggleRow(icon: .send, title: L("share.enable"), hint: L("share.enable_hint"), isOn: Binding(
-                get: { s.enabled }, set: { model.setShareEnabled($0) }
-            ))
-            if s.enabled {
+    /// 三个子功能的开关
+    private func features(_ lan: LanSyncInfo, _ s: ShareInfo) -> some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            SectionLabel(text: L("share.features"))
+            VStack(spacing: 0) {
+                ToggleRow(icon: .send, title: L("share.enable"), hint: L("share.enable_hint"), isOn: Binding(
+                    get: { s.enabled }, set: { model.setShareEnabled($0) }
+                ))
                 RowDivider()
                 ToggleRow(icon: .clipboard, title: L("share.clipboard"), hint: L("share.clipboard_hint"), isOn: Binding(
                     get: { s.clipboard }, set: { model.setShareClipboard($0) }
@@ -57,9 +58,19 @@ struct ShareView: View {
                 if s.clipboard, !s.clipOff.isEmpty {
                     note(L("share.clip_off", s.clipOff.joined(separator: "、"))).padding(.bottom, Space.l)
                 }
+                RowDivider()
+                ToggleRow(icon: .sync, title: L("share.config"), hint: L("share.config_hint"), isOn: Binding(
+                    get: { lan.syncConfig }, set: { model.setSyncConfig($0) }
+                ))
+                if lan.syncConfig {
+                    RowDivider()
+                    ToggleRow(icon: .key, title: L("lan.share_ai_key"), hint: L("lan.share_ai_key_hint"), isOn: Binding(
+                        get: { lan.shareAiKey }, set: { model.setLanShareAiKey($0) }
+                    ))
+                }
             }
+            .cardFrame()
         }
-        .cardFrame()
     }
 
     private func note(_ text: String) -> some View {
@@ -108,6 +119,139 @@ private extension View {
         frame(maxWidth: .infinity)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.stroke))
+    }
+}
+
+// MARK: - 设备
+
+/// 互传总开关、配对和设备列表。
+struct ShareDevices: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let info = model.lanInfo
+        VStack(spacing: 0) {
+            ToggleRow(icon: .monitor, title: L("lan.enable"), hint: L("lan.enable_hint"), isOn: Binding(
+                get: { info?.enabled ?? false }, set: { model.setLanEnabled($0) }
+            ))
+            if let info, info.enabled {
+                RowDivider(inset: 0)
+                pairing(info)
+                ForEach(info.devices, id: \.id) { d in
+                    RowDivider(inset: Space.xl)
+                    DeviceRow(device: d, info: info)
+                }
+                if info.devices.isEmpty {
+                    RowDivider(inset: Space.xl)
+                    HStack(spacing: Space.m) {
+                        ProgressView().controlSize(.small)
+                        Text(L("lan.searching")).font(.system(size: FontSize.footnote)).foregroundStyle(Theme.text3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Space.xl)
+                    .padding(.vertical, Space.l)
+                }
+            }
+        }
+        .cardFrame()
+    }
+
+    /// 本机名称与「配对设备」；配对期间换成倒计时和说明。
+    private func pairing(_ info: LanSyncInfo) -> some View {
+        HStack(spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(info.pairing ? L("lan.pair_wait", Fmt.clock(UInt64(info.pairingSecsLeft))) : L("lan.this_device", info.deviceName))
+                    .font(.system(size: FontSize.body, weight: .medium).monospacedDigit())
+                    .foregroundStyle(info.pairing ? Theme.accentText : Theme.text)
+                Text(info.pairing ? L("lan.pair_wait_hint") : L("lan.pair_new_help"))
+                    .font(.system(size: FontSize.footnote))
+                    .foregroundStyle(info.pairing ? Theme.text2 : Theme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Space.m)
+            if info.pairing {
+                ProgressView().controlSize(.small)
+                Button(L("lan.pair_stop")) { model.cancelLanPairing() }.buttonStyle(SecondaryButtonStyle())
+            } else if info.devices.contains(where: \.paired) {
+                Button { model.beginLanPairing() } label: { IconLabel(icon: .plus, text: L("lan.pair_new")) }.buttonStyle(SecondaryButtonStyle())
+            } else {
+                Button { model.beginLanPairing() } label: { IconLabel(icon: .plus, text: L("lan.pair_new")) }.buttonStyle(PrimaryButtonStyle())
+            }
+        }
+        .padding(.horizontal, Space.xl)
+        .padding(.vertical, Space.l)
+        .background(info.pairing ? Theme.accentSoft.opacity(0.5) : .clear)
+    }
+}
+
+private struct DeviceRow: View {
+    @Environment(AppModel.self) private var model
+    let device: LanDeviceInfo
+    let info: LanSyncInfo
+    @State private var confirmUnpair = false
+
+    var body: some View {
+        let d = device
+        let busy = d.syncing || (model.lanSyncing && d.paired && d.online)
+        HStack(spacing: Space.l) {
+            Circle()
+                .fill(d.online ? Theme.mint : Theme.text3.opacity(0.5))
+                .frame(width: ui(8), height: ui(8))
+                .frame(width: ControlHeight.regular)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                HStack(spacing: Space.m) {
+                    Text(d.name).font(.system(size: FontSize.body, weight: .medium)).lineLimit(1)
+                    if d.paired { Tag(text: L("lan.paired"), tint: Theme.accentText, background: Theme.accentSoft) }
+                }
+                Text(status(busy))
+                    .font(.system(size: FontSize.footnote))
+                    .foregroundStyle(failed && !busy ? Theme.red : Theme.text3)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Space.m)
+            if busy {
+                ProgressView().controlSize(.small)
+            } else if d.paired {
+                if info.syncConfig {
+                    Button { model.syncLan() } label: { Icon(.sync, size: IconSize.m) }
+                        .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
+                        .disabled(!d.online)
+                        .opacity(d.online ? 1 : 0.4)
+                        .help(L("lan.sync_now"))
+                        .accessibilityLabel(L("lan.sync_now"))
+                }
+                Button { confirmUnpair = true } label: { Icon(.trash, size: IconSize.m) }
+                    .buttonStyle(IconButtonStyle(size: ControlHeight.regular))
+                    .help(L("lan.unpair"))
+                    .accessibilityLabel(L("lan.unpair"))
+            }
+        }
+        .padding(.horizontal, Space.xl)
+        .padding(.vertical, Space.l)
+        .alert(L("lan.unpair_confirm", d.name), isPresented: $confirmUnpair) {
+            Button(L("lan.unpair"), role: .destructive) { model.unpairLan(d.id) }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("lan.unpair_hint"))
+        }
+    }
+
+    /// 只有同步配置会留下错误；关掉它之后不再显示
+    private var failed: Bool { device.errorCode != nil && info.syncConfig }
+
+    private func status(_ busy: Bool) -> String {
+        let d = device
+        if busy { return L("lan.syncing") }
+        if !d.paired { return L(info.pairing ? "lan.nearby_waiting" : "lan.nearby_hint") }
+        if failed, let code = d.errorCode {
+            let key = "error.\(code)"
+            return Localizer.shared.has(key) ? L(key, d.errorDetail) : d.errorDetail
+        }
+        let state = L(d.online ? "lan.online" : "lan.offline")
+        guard info.syncConfig else { return state }
+        if d.configOff { return "\(state) · \(L("lan.config_off"))" }
+        return "\(state) · \(d.lastSync.map { L("lan.last_sync", Fmt.relative($0)) } ?? L("lan.never_synced"))"
     }
 }
 

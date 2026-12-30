@@ -330,6 +330,24 @@ public sealed class ShareTests : IDisposable
     }
 
     [Fact]
+    public async Task PairingStartsAutomaticallyAndConfigSyncIsSeparate()
+    {
+        using var m = new AppModel(new CaralEngine(_dir, null), new Prefs());
+        await m.SetLanEnabled(true);
+        Assert.True(m.LanInfo!.Pairing, "第一次开启互传时直接进入配对");
+        Assert.True(m.LanInfo.SyncConfig);
+        await m.CancelLanPairing();
+        Assert.False(m.LanInfo.Pairing);
+        await m.SetSyncConfig(false);
+        Assert.False(m.LanInfo.SyncConfig);
+        await m.BeginLanPairing();
+        Assert.True(m.LanInfo.Pairing);
+        await m.SetLanEnabled(false);
+        Assert.False(m.LanInfo.Pairing);
+        m.Shutdown();
+    }
+
+    [Fact]
     public async Task ReceiverStopsWhenAppQuits()
     {
         var token = TestContext.Current.CancellationToken;

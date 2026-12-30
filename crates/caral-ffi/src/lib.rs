@@ -756,6 +756,8 @@ pub struct LanDeviceInfo {
     pub syncing: bool,
     /// 最近一次成功同步（Unix 秒）
     pub last_sync: Option<i64>,
+    /// 对方关闭了「同步配置」
+    pub config_off: bool,
     /// 最近一次失败的错误码（界面查本地化文案）与详情
     pub error_code: Option<String>,
     pub error_detail: String,
@@ -767,11 +769,11 @@ pub struct LanSyncInfo {
     pub device_id: String,
     pub device_name: String,
     pub share_ai_key: bool,
-    /// 正在等待其他设备输入的配对码
-    pub pairing_code: Option<String>,
+    /// 同步配置（订阅、规则等），互传的子功能
+    pub sync_config: bool,
+    /// 正在配对：与附近同样开启了配对的设备自动连上
+    pub pairing: bool,
     pub pairing_secs_left: u32,
-    /// 上一次配对尝试失败（配对码已作废）
-    pub pairing_failed: bool,
     /// 刚刚配对成功的设备名
     pub just_paired: Option<String>,
     /// 其他设备的改动应用到本机的次数，变化时界面应重新读取数据
@@ -785,9 +787,9 @@ fn lan_out(i: core::LanInfo) -> LanSyncInfo {
         device_id: i.device_id,
         device_name: i.device_name,
         share_ai_key: i.share_ai_key,
-        pairing_code: i.pairing_code,
+        sync_config: i.sync_config,
+        pairing: i.pairing,
         pairing_secs_left: i.pairing_secs_left,
-        pairing_failed: i.pairing_failed,
         just_paired: i.just_paired,
         generation: i.generation,
         devices: i
@@ -800,6 +802,7 @@ fn lan_out(i: core::LanInfo) -> LanSyncInfo {
                 online: d.online,
                 syncing: d.syncing,
                 last_sync: d.last_sync,
+                config_off: d.config_off,
                 error_code: d.error_code,
                 error_detail: d.error_detail,
             })
@@ -1399,13 +1402,13 @@ impl CaralEngine {
         Ok(fake_ip_out(self.engine.set_fake_ip(enabled, exclude)?))
     }
 
-    // ---------- 局域网同步 ----------
+    // ---------- 互传：设备、配对与同步配置 ----------
 
     pub fn lan_info(&self) -> LanSyncInfo {
         lan_out(self.engine.lan_info())
     }
 
-    /// 开启或关闭局域网同步。`device_name` 是其他设备看到的名字。
+    /// 开启或关闭互传。还没有配对过设备时，开启后直接进入配对。`device_name` 是其他设备看到的名字。
     pub fn lan_set_enabled(&self, enabled: bool, device_name: String) -> R<LanSyncInfo> {
         Ok(lan_out(self.engine.lan_set_enabled(enabled, &device_name)?))
     }
@@ -1415,18 +1418,18 @@ impl CaralEngine {
         Ok(self.engine.lan_set_share_ai_key(on)?)
     }
 
-    /// 生成配对码，等待另一台设备输入（2 分钟内有效，只接受一次尝试）。
-    pub fn lan_begin_pairing(&self) -> R<String> {
+    /// 是否同步配置（订阅、规则、节点选择等）。打开后立即同步一次。
+    pub fn lan_set_sync_config(&self, on: bool) -> R<()> {
+        Ok(self.engine.lan_set_sync_config(on)?)
+    }
+
+    /// 开启配对（限时）：与附近同样开启了配对的设备自动连上，成功后同步一次配置。
+    pub fn lan_begin_pairing(&self) -> R<()> {
         Ok(self.engine.lan_begin_pairing()?)
     }
 
     pub fn lan_cancel_pairing(&self) {
         self.engine.lan_cancel_pairing();
-    }
-
-    /// 输入对方显示的配对码完成配对，成功后立即同步一次。
-    pub fn lan_pair(&self, device_id: String, code: String) -> R<()> {
-        Ok(self.engine.lan_pair(&device_id, &code)?)
     }
 
     /// 立即同步：指定设备，或 nil 表示全部在线的已配对设备。

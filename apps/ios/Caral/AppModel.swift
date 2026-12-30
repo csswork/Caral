@@ -339,9 +339,8 @@ final class AppModel {
         lanAction { _ = try $0.lanSetEnabled(enabled: on, deviceName: name) }
     }
 
-    func beginPairing() { lanAction { _ = try $0.lanBeginPairing() } }
+    func beginPairing() { lanAction { try $0.lanBeginPairing() } }
     func cancelPairing() { lanAction { $0.lanCancelPairing() } }
-    func pair(_ id: String, code: String) { lanAction { try $0.lanPair(deviceId: id, code: code) } }
     func unpair(_ id: String) { lanAction { try $0.lanUnpair(deviceId: id) } }
     func syncNow(_ id: String) { lanAction { try $0.lanSync(deviceId: id) } }
 
