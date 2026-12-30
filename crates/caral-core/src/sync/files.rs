@@ -149,6 +149,25 @@ pub fn move_into(src: &Path, dir: &Path) -> io::Result<PathBuf> {
     Ok(dest)
 }
 
+/// 把一个文件另存到指定位置，已有同名文件时替换（由界面先问过用户）。先写临时文件再改名，中途失败不会弄坏原来的文件。
+pub fn save_as(src: &Path, dest: &Path) -> io::Result<()> {
+    if let (Ok(a), Ok(b)) = (src.canonicalize(), dest.canonicalize())
+        && a == b
+    {
+        return Ok(()); // 选了它现在的位置
+    }
+    let mut tmp = dest.as_os_str().to_owned();
+    tmp.push(".caral-part");
+    let tmp = PathBuf::from(tmp);
+    std::fs::copy(src, &tmp).and_then(|_| std::fs::rename(&tmp, dest)).inspect_err(|_| remove_any(&tmp))
+}
+
+/// 复制一份（文件或文件夹）到目录里，重名时加序号。
+pub fn copy_into(src: &Path, dir: &Path) -> io::Result<()> {
+    let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    copy_all(src, &dir.join(unique(&name, |n| dir.join(n).symlink_metadata().is_ok())))
+}
+
 pub fn copy_all(src: &Path, dest: &Path) -> io::Result<()> {
     if !src.is_dir() {
         return std::fs::copy(src, dest).map(|_| ());

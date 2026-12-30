@@ -204,7 +204,7 @@ impl CaralEngine {
 | 规则 / 自定义规则 / 规则测试 / 兜底域名 / AI | `RulesView.swift` 等 | 结构与桌面端一致 |
 | hosts | `HostsView.swift` | 编辑器换成等宽字体的多行输入框 |
 | 设置 | `SettingsView.swift` | 去掉系统代理、助手、界面缩放；加上分应用代理、电池优化引导、始终开启 VPN 的说明 |
-| 互传 | `ShareView.swift` | 从首页右上角或设置进入 |
+| 互传 | `ShareView.swift` | 底部独立标签；收到内容时应用内弹卡片，在后台时发横幅通知，文字可复制，文件和图片可另存为或打开目录 |
 
 - **多语言**：直接读取 `apps/macos/Sources/Caral/i18n/*.json`（构建时复制到 `assets/i18n/`），用一个 Kotlin 版的 `L10n` 实现同样的 `{0}` 参数和 `#one` 复数规则。不转成 Android 的 `strings.xml`，两端共用一份文案。
 - **主题**：Material 3，跟随系统深浅色；品牌色取自 `Theme.swift`。

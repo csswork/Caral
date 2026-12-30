@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// 互传：自己的设备在同一网络里直接连起来（自动配对，不用验证码），下面有三个各自独立的子功能：
-/// 收发文字和文件、同步剪贴板、同步配置（订阅、规则等）。
+/// 收发文字和文件、同步剪贴板、同步配置（订阅、规则等）。记录在单独的子标签里。
 struct ShareView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmClear = false
@@ -15,18 +15,27 @@ struct ShareView: View {
         let on = lan?.enabled == true
         let paired = on && lan?.devices.contains(where: \.paired) == true
         VStack(alignment: .leading, spacing: Space.xxl) {
-            PageHeader(title: L("share.title"), subtitle: L("share.subtitle"))
-            if paired, model.share?.enabled == true { Composer() }
-            ShareDevices()
-            if on, let lan, let share = model.share {
-                features(lan, share)
-                if paired || !share.items.isEmpty { history(share) }
+            PageHeader(title: L("share.title"), subtitle: L("share.subtitle")) {
+                Segmented(
+                    items: [
+                        .init(value: AppModel.SharePane.send, title: L("share.tab_send"), icon: .send),
+                        .init(value: .history, title: L("share.history"), icon: .clock),
+                    ],
+                    selection: model.sharePane
+                ) { model.sharePane = $0 }
             }
-            HStack(alignment: .top, spacing: Space.m) {
-                Icon(.lock, size: IconSize.s)
-                Text(L("lan.privacy")).font(.system(size: FontSize.footnote)).fixedSize(horizontal: false, vertical: true)
+            if model.sharePane == .history {
+                history(model.share?.items ?? [])
+            } else {
+                if paired, model.share?.enabled == true { Composer() }
+                ShareDevices()
+                if on, let lan, let share = model.share { features(lan, share) }
+                HStack(alignment: .top, spacing: Space.m) {
+                    Icon(.lock, size: IconSize.s)
+                    Text(L("lan.privacy")).font(.system(size: FontSize.footnote)).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Theme.text3)
             }
-            .foregroundStyle(Theme.text3)
         }
         .onAppear {
             model.refreshLan()
@@ -82,23 +91,19 @@ struct ShareView: View {
             .padding(.leading, Space.xl + ControlHeight.regular + Space.l)
     }
 
-    private func history(_ s: ShareInfo) -> some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            HStack {
-                SectionLabel(text: L("share.history"))
-                Spacer()
-                if !s.items.isEmpty {
-                    Button(L("share.clear")) { confirmClear = true }.buttonStyle(LinkButtonStyle())
-                }
+    private func history(_ items: [ShareItemInfo]) -> some View {
+        VStack(alignment: .trailing, spacing: Space.l) {
+            if !items.isEmpty {
+                Button(L("share.clear")) { confirmClear = true }.buttonStyle(LinkButtonStyle())
             }
             Group {
-                if s.items.isEmpty {
+                if items.isEmpty {
                     EmptyState(icon: .send, text: L("share.empty"))
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(s.items, id: \.id) { item in
+                        ForEach(items, id: \.id) { item in
                             ShareRow(item: item)
-                            if item.id != s.items.last?.id { RowDivider() }
+                            if item.id != items.last?.id { RowDivider() }
                         }
                     }
                 }
@@ -386,6 +391,7 @@ private struct ShareRow: View {
                 action(.close, L("share.cancel")) { model.removeShare(item.id) }
             } else {
                 action(copied ? .check : .clipboard, copied ? L("share.copied") : L("share.copy_hint"), tint: copied ? Theme.mint : nil) { copy() }
+                action(.download, L("share.save_as")) { model.saveShare(item) }
                 if item.kind != .text { action(.folder, L("share.reveal_mac")) { model.revealShare(item) } }
                 Menu {
                     Menu(L("share.resend")) {
@@ -408,7 +414,7 @@ private struct ShareRow: View {
         .padding(.vertical, Space.l)
         .task(id: item.imagePath(ready: !active)) {
             guard let path = item.imagePath(ready: !active) else { return }
-            thumb = await Task.detached { Self.thumbnail(path) }.value
+            thumb = await Task.detached { ShareThumbnail.load(path) }.value
         }
     }
 
@@ -442,9 +448,11 @@ private struct ShareRow: View {
             }
         }
     }
+}
 
-    /// 只解码到缩略图大小，大照片也不占内存。
-    private nonisolated static func thumbnail(_ path: String) -> NSImage? {
+/// 只解码到缩略图大小，大照片也不占内存。
+enum ShareThumbnail {
+    static func load(_ path: String) -> NSImage? {
         guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 128, kCGImageSourceCreateThumbnailWithTransform: true]
         return CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary).map { NSImage(cgImage: $0, size: .zero) }
@@ -482,7 +490,7 @@ extension ShareItemInfo {
     /// 标题：文字内容，或文件名
     var title: String {
         switch kind {
-        case .text: text.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .text: String(text.prefix(600)).trimmingCharacters(in: .whitespacesAndNewlines) // 全文可能有几 MB，这里只用来预览
         case .image: L("share.image")
         case .files: names.count > 1 ? L("share.files_more", names[0], names.count) : names.first ?? ""
         }
@@ -497,7 +505,7 @@ extension ShareItemInfo {
         return parts.joined(separator: " · ")
     }
 
-    fileprivate var icon: IconName {
+    var icon: IconName {
         switch kind {
         case .text: clipboard ? .clipboard : .listRows
         case .image: .image
@@ -506,7 +514,7 @@ extension ShareItemInfo {
     }
 
     /// 单张图片时用来显示缩略图；还在接收时文件不完整，不读
-    fileprivate func imagePath(ready: Bool) -> String? {
+    func imagePath(ready: Bool) -> String? {
         guard ready, paths.count == 1, let p = paths.first, let t = UTType(filenameExtension: (p as NSString).pathExtension), t.conforms(to: .image) else { return nil }
         return p
     }

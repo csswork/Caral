@@ -189,6 +189,11 @@ final class AppModel {
     private var shareGeneration: UInt64?
     /// 发给哪台设备；nil 表示所有在线的已配对设备
     var shareTarget: String?
+    /// 互传页的子标签
+    enum SharePane: Hashable { case send, history }
+    var sharePane = SharePane.send
+    /// 打开主窗口（窗口关着时只有 SwiftUI 的 openWindow 能打开，由界面设置）
+    @ObservationIgnored var openMain: (() -> Void)?
     /// macOS 不允许自动读取剪贴板（见 `Clipboard.blocked`）
     var clipboardBlocked = false
     /// 开发截图时固定示例状态，不被后台刷新覆盖
@@ -845,17 +850,13 @@ final class AppModel {
             Clipboard.write(kind: item.kind, text: item.text, paths: item.paths)
             return
         }
-        let from = item.transfers.first?.deviceName ?? ""
-        if item.kind == .text {
-            message = L("share.got_text", from)
-        } else {
-            message = L("share.got_files", from, item.title)
+        ShareAlerts.shared.show(item)
+        if item.kind != .text {
             // 让程序坞里的「下载」弹跳一下，与浏览器下载完成时相同
             for p in item.paths {
                 DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: p)
             }
         }
-        if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     }
 
     /// 每秒检查一次本机剪贴板（没变化时只比较一个计数）。
@@ -946,6 +947,31 @@ final class AppModel {
     func copyShare(_ item: ShareItemInfo, then: @escaping @MainActor () -> Void) {
         perform({ $0.shareText(id: item.id) }) { text in
             if Clipboard.write(kind: item.kind, text: text, paths: item.paths) { then() } else { self.message = L("share.file_missing") }
+        }
+    }
+
+    /// 另存为：文字和单个文件选保存位置，多个文件或文件夹选目标目录。
+    func saveShare(_ item: ShareItemInfo, then: @escaping @MainActor () -> Void = {}) {
+        var isDir: ObjCBool = false
+        let single = item.kind == .text || (item.paths.count == 1 && FileManager.default.fileExists(atPath: item.paths[0], isDirectory: &isDir) && !isDir.boolValue)
+        NSApp.activate(ignoringOtherApps: true)
+        let url: URL?
+        if single {
+            let p = NSSavePanel()
+            p.nameFieldStringValue = item.kind == .text ? L("share.text_name", item.transfers.first?.deviceName ?? "") : item.names[0]
+            url = p.runModal() == .OK ? p.url : nil
+        } else {
+            let p = NSOpenPanel()
+            p.canChooseFiles = false
+            p.canChooseDirectories = true
+            p.canCreateDirectories = true
+            p.prompt = L("share.save_as")
+            url = p.runModal() == .OK ? p.url : nil
+        }
+        guard let url else { return }
+        perform({ try $0.shareSave(id: item.id, dest: url.path, intoDir: !single) }) {
+            self.message = L("share.saved")
+            then()
         }
     }
 

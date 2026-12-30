@@ -91,7 +91,6 @@ fun HomeScreen(onConnect: () -> Unit) {
             },
             subtitle = if (on) L("home.subtitle_running", Fmt.uptime(m.status?.uptimeSecs ?: 0u)) else L("home.subtitle_idle"),
         ) {
-            IconAction(IconName.SEND) { m.tab = Tab.SHARE }
             m.currentProfile?.let { p -> ProfileChip(p.name + (m.activeProfiles.size - 1).let { if (it > 0) " +$it" else "" }) { m.tab = Tab.SUBSCRIPTIONS } }
         }
         ConnectCard(onConnect) { showAds = true }

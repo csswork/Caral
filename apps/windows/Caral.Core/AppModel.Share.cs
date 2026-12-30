@@ -25,14 +25,17 @@ public sealed partial class AppModel
     [NotifyPropertyChangedFor(nameof(ShareRows), nameof(ClipboardSyncOn))]
     public partial ShareInfo? Share { get; private set; }
 
+    /// <summary>互传页显示「记录」子标签（否则是「传送」）。</summary>
+    [ObservableProperty] public partial bool ShareHistoryShown { get; set; }
+
     /// <summary>发给哪台设备；null 表示所有在线的已配对设备。</summary>
     [ObservableProperty] public partial string? ShareTarget { get; set; }
 
     /// <summary>其他设备复制的内容，应写入本机剪贴板（在界面线程上触发）。</summary>
     public event Action<ShareItemInfo>? ClipboardArrived;
 
-    /// <summary>收到其他设备主动发来的内容，参数是提示文字（在界面线程上触发）。</summary>
-    public event Action<string>? ShareArrived;
+    /// <summary>收到其他设备主动发来的内容，应弹出提醒（在界面线程上触发）。</summary>
+    public event Action<ShareItemInfo>? ShareArrived;
 
     /// <summary>在线的已配对设备（可以发送的目标）。</summary>
     public IReadOnlyList<LanDeviceInfo> ShareDevices => (LanInfo?.Devices ?? []).Where(d => d.Paired && d.Online).ToList();
@@ -61,7 +64,7 @@ public sealed partial class AppModel
 
     public static string TitleOf(ShareItemInfo i) => i.Kind switch
     {
-        ShareKind.Text => i.Text.Trim(),
+        ShareKind.Text => (i.Text.Length > 600 ? i.Text[..600] : i.Text).Trim(), // 全文可能有几 MB，这里只用来预览
         ShareKind.Image => L.T("share.image"),
         _ => i.Names.Length > 1 ? L.T("share.files_more", i.Names[0], i.Names.Length) : i.Names.FirstOrDefault() ?? "",
     };
@@ -113,10 +116,7 @@ public sealed partial class AppModel
             ClipboardArrived?.Invoke(item);
             return;
         }
-        var from = item.Transfers.FirstOrDefault()?.DeviceName ?? "";
-        var text = item.Kind == ShareKind.Text ? L.T("share.got_text", from) : L.T("share.got_files", from, TitleOf(item));
-        Message = text;
-        ShareArrived?.Invoke(text);
+        ShareArrived?.Invoke(item);
     }
 
     /// <summary>执行一个操作，然后重新读取互传状态。</summary>
@@ -163,6 +163,19 @@ public sealed partial class AppModel
     public Task ResendShare(string id, string? device) => ChangeShare(e => e.ShareResend(id, device));
     public Task RemoveShare(string id) => ChangeShare(e => e.ShareRemove(id));
     public Task ClearShare() => ChangeShare(e => e.ShareClear());
+
+    /// <summary>另存为：写到 dest，或把全部文件复制到目录 dest 里。返回是否已保存；出错时显示原因。</summary>
+    public async Task<bool> SaveShare(string id, string dest, bool intoDir)
+    {
+        var ok = false;
+        await ChangeShare(e =>
+        {
+            e.ShareSave(id, dest, intoDir);
+            ok = true;
+        });
+        if (ok) Message = L.T("share.saved");
+        return ok;
+    }
 
     /// <summary>一条记录的完整文字（列表里只有开头一段）。</summary>
     public string ShareText(string id) => _engine?.ShareText(id) ?? "";

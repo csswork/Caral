@@ -386,6 +386,19 @@ impl Engine {
         self.share().item(id).map(|i| i.text.clone()).unwrap_or_default()
     }
 
+    /// 另存为：文字和单个文件写到 `dest`；`into_dir` 时把全部文件、文件夹复制到目录 `dest` 里（重名加序号）。
+    pub fn share_save(&self, id: &str, dest: &Path, into_dir: bool) -> Result<()> {
+        let item = self.share().item(id).cloned().ok_or(CoreError::ShareGone)?;
+        if item.kind == ShareKind::Text {
+            let text = if cfg!(windows) { item.text.replace('\n', "\r\n") } else { item.text };
+            return Ok(std::fs::write(dest, text)?);
+        }
+        for p in &item.paths {
+            if into_dir { files::copy_into(p, dest) } else { files::save_as(p, dest) }.map_err(file_err)?;
+        }
+        Ok(())
+    }
+
     /// 删除一条记录；还在传输的会随之取消。已放进下载目录的文件不删除。
     pub fn share_remove(&self, id: &str) {
         let mut s = self.share();
@@ -944,6 +957,9 @@ mod tests {
         assert_eq!(got[0].transfers[0].device_name, "Mac");
         assert_eq!(got[0].transfers[0].state, ShareState::Done);
         assert!(b.e.share_wait(SHORT).unwrap().is_empty(), "同一条只通知一次");
+        let txt = write(&b, "已有.txt", b"old");
+        b.e.share_save(&got[0].id, &txt, false).unwrap();
+        assert!(std::fs::read_to_string(&txt).unwrap().contains("secret-text"));
         a.e.share_settle();
         assert_eq!(a.e.share_info().items[0].transfers[0].state, ShareState::Done);
 
@@ -975,6 +991,13 @@ mod tests {
         assert_eq!(std::fs::read(dl.join("项目/src/main.rs")).unwrap(), b"fn main() {}");
         assert_eq!(std::fs::read(dl.join("项目/空.txt")).unwrap(), b"");
         assert_eq!(std::fs::read_dir(b.dir.path().join("data/share")).unwrap().count(), 0, "数据目录里不留副本");
+
+        // 另存为：全部放进一个目录（重名加序号）
+        let out = b.dir.path().join("别处");
+        std::fs::create_dir_all(out.join("视频.mov")).unwrap();
+        b.e.share_save(&got.id, &out, true).unwrap();
+        assert_eq!(std::fs::read(out.join("视频 (2).mov")).unwrap(), big);
+        assert!(out.join("项目/src/main.rs").exists() && dl.join("视频.mov").exists());
 
         // 再发一次：沿用原来的记录，对方那边另存一份
         a.e.share_settle();
@@ -1041,6 +1064,12 @@ mod tests {
         std::fs::write(&again, b"png-data").unwrap();
         assert!(!b.e.share_clip_files(vec![again.clone()], true).unwrap());
         assert!(!again.exists());
+
+        // 单个文件另存为：替换同名文件；选原来的位置时不动它
+        let to = write(&b, "图.png", b"old");
+        b.e.share_save(&got.id, &to, false).unwrap();
+        b.e.share_save(&got.id, &got.paths[0], false).unwrap();
+        assert_eq!((std::fs::read(&to).unwrap(), std::fs::read(&got.paths[0]).unwrap()), (b"png-data".to_vec(), b"png-data".to_vec()));
 
         let f = write(&a, "报告.pdf", b"pdf");
         assert!(a.e.share_clip_files(vec![f], false).unwrap());

@@ -175,7 +175,7 @@ Smart routing is off by default. Turn it on under **Routes → Smart routing**, 
 Connects your own Mac, Windows and Android devices directly on the same network. Everything is encrypted and no server is involved.
 
 - **Automatic pairing**: click Pair Devices on the Share page of both devices and they connect within seconds, no code needed. Pairing lasts 5 minutes and only connects devices that are also pairing, so do it on a network you trust.
-- **Send and receive**: text, images and files of any size, plus whole folders on desktop. Received files go to Downloads.
+- **Send and receive**: text, images and files of any size, plus whole folders on desktop. A pop-up lets you copy text, or save files and open their folder; files also go to Downloads, and everything stays in History.
 - **Clipboard sync**: copy on one device, paste on another. Works for text, images and files up to 100 MB. It is off by default and must be on for every device. Items marked confidential by password managers are never synced.
 - **Settings sync**: keeps subscriptions, manual rules, node choices, proxy mode and AI settings the same. The AI API key syncs only if both devices turn it on. Per-app settings from the Routing page do not sync yet.
 

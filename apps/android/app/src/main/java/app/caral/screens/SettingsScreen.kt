@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.caral.AppModel
 import app.caral.BuildConfig
-import app.caral.Tab
 import app.caral.ui.AppearancePref
 import app.caral.ui.Card
 import app.caral.ui.DarkColors
@@ -85,7 +84,6 @@ fun SettingsScreen() {
         AppearanceSection()
         LanguageSection()
         FakeIpSection()
-        ShareEntry()
         AiSection()
         BatterySection()
         AboutSection()
@@ -193,23 +191,6 @@ private fun FakeIpSection() {
                 }
                 if (invalid.isNotEmpty()) Text(L("bypass.invalid", invalid.joinToString("、")), fontSize = FontSize.footnote, color = c.red)
             }
-        }
-    }
-}
-
-/** 互传有自己的页面（配对、收发、剪贴板与配置同步），这里只放入口。 */
-@Composable
-private fun ShareEntry() {
-    val c = Theme.colors
-    Spacer(Modifier.height(Space.xl))
-    Card(padding = 0.dp) {
-        Row(Modifier.fillMaxWidth().clickable { AppModel.tab = Tab.SHARE }.padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(IconName.SEND, c.text2, c.inset)
-            Column(Modifier.weight(1f).padding(horizontal = Space.l)) {
-                Text(L("share.title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
-                Text(L("share.subtitle"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(top = 2.dp))
-            }
-            Icon(IconName.CHEVRON_RIGHT, IconSize.s, c.text3)
         }
     }
 }

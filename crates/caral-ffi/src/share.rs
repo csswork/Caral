@@ -155,6 +155,11 @@ impl CaralEngine {
         self.engine.share_text(&id)
     }
 
+    /// 另存为：文字和单个文件写到 `dest`；`into_dir` 时把全部文件、文件夹复制到目录 `dest` 里。
+    pub fn share_save(&self, id: String, dest: String, into_dir: bool) -> R<()> {
+        Ok(self.engine.share_save(&id, dest.as_ref(), into_dir)?)
+    }
+
     /// 删除记录；还在传输的随之取消。
     pub fn share_remove(&self, id: String) {
         self.engine.share_remove(&id);

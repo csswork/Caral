@@ -12,6 +12,7 @@ public partial class App : Application
     private readonly string[] _args;
     private MainWindow? _window;
     private TrayIcon? _tray;
+    private ShareToast? _toast;
     private DispatcherQueue? _ui;
 
     /// <summary>剪贴板同步；界面启动后才有。</summary>
@@ -57,10 +58,19 @@ public partial class App : Application
         if (!_args.Contains(Startup.HiddenArg)) _window.Activate();
 
         Clipboard = new ClipboardSync(Model);
-        // 窗口关着（只在通知区域运行）时收到内容，用系统通知提示
-        Model.ShareArrived += text =>
+        _toast = new ShareToast(Model);
+        Model.ShareArrived += item =>
         {
-            if (_window?.AppWindow.IsVisible != true) _tray?.Notify(text);
+            try
+            {
+                _toast.Show(item);
+            }
+            catch (Exception)
+            {
+                // 小窗口建不起来时至少用系统通知提示一下
+                var from = item.Transfers.FirstOrDefault()?.DeviceName ?? "";
+                _tray?.Notify($"{L.T(item.Kind == Ffi.ShareKind.Text ? "share.got_text" : "share.got_file", from)}\n{AppModel.TitleOf(item)}");
+            }
         };
         Model.StartShareReceiver(Ui.DownloadsFolder());
         Model.StartTicking();
@@ -74,6 +84,14 @@ public partial class App : Application
 
     public void Navigate(Tab tab) => _window?.Navigate(tab);
 
+    /// <summary>打开主窗口并显示互传的记录（点了弹出的提醒）。</summary>
+    public void ShowShareHistory()
+    {
+        Model.ShareHistoryShown = true;
+        ShowMainWindow();
+        Navigate(Tab.Share);
+    }
+
     public void ApplyTheme() => _window?.ApplyTheme();
 
     /// <summary>另一个实例启动时转交过来的激活（不在界面线程上）。</summary>
@@ -84,6 +102,7 @@ public partial class App : Application
     {
         Quitting = true;
         Model.Shutdown();
+        _toast?.Close();
         _tray?.Dispose();
         _window?.Close();
         Model.Dispose();

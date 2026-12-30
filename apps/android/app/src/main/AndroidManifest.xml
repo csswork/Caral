@@ -46,6 +46,9 @@
             </intent-filter>
         </activity>
 
+        <!-- 通知上的「复制」：不打开界面，直接放进剪贴板 -->
+        <receiver android:name=".ShareCopyReceiver" android:exported="false" />
+
         <!-- 把互传收到的文件提供给要打开、粘贴它的应用 -->
         <provider
             android:name="androidx.core.content.FileProvider"

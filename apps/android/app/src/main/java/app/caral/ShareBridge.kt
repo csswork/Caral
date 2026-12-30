@@ -1,8 +1,11 @@
 package app.caral
 
+import android.app.DownloadManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -12,10 +15,15 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import app.caral.ui.L
 import uniffi.caral_ffi.CaralEngine
@@ -42,7 +50,7 @@ object ShareBridge {
     private const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
     /** 只自动发送刚复制的内容：隔了很久才打开 Caral 时，不把旧内容盖到其他设备上 */
     private const val FRESH_MS = 10 * 60_000L
-    private const val CHANNEL = "share"
+    private const val CHANNEL = "share-received"
 
     private fun clipboard(c: Context) = c.getSystemService(ClipboardManager::class.java)
     private fun prefs(c: Context) = c.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -155,6 +163,15 @@ object ShareBridge {
         return runCatching { c.startActivity(intent) }.isSuccess
     }
 
+    /** 在文件管理器里打开「下载/Caral」；系统的文件管理器不支持直接定位时，打开「下载」。 */
+    fun openFolder(c: Context): Boolean {
+        val dir = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:${Environment.DIRECTORY_DOWNLOADS}/Caral")
+        return listOf(
+            Intent(Intent.ACTION_VIEW).setDataAndType(dir, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            Intent(DownloadManager.ACTION_VIEW_DOWNLOADS),
+        ).any { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+    }
+
     /** 收到的文件另存到系统的「下载/Caral」。安卓 10 以下没有免权限的写入方式，存到应用自己的外部目录。 */
     fun saveToDownloads(c: Context, item: ShareItemInfo) {
         item.paths.map(::File).forEach { root ->
@@ -185,18 +202,87 @@ object ShareBridge {
         }
     }
 
-    // ---------- 通知 ----------
+    /** 只有一段文字或一个文件：另存为时直接选文件名；否则选一个目录。 */
+    fun isSingle(item: ShareItemInfo) = item.kind == ShareKind.TEXT || (item.paths.size == 1 && File(item.paths[0]).isFile)
 
-    /** Caral 不在前台时收到主动发来的内容：发一条通知，点开回到互传页。 */
-    fun notify(c: Context, id: String, text: String) {
-        val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, L("share.title"), NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(c, 2, Intent(c, MainActivity::class.java).setAction(ACTION_OPEN), PendingIntent.FLAG_IMMUTABLE)
-        val n = android.app.Notification.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification).setContentTitle("Caral").setContentText(text)
-            .setContentIntent(open).setAutoCancel(true).build()
-        nm.notify(id.hashCode(), n)
+    /** 另存为单个文件：写到用户选好的位置。 */
+    fun saveTo(c: Context, item: ShareItemInfo, text: String, uri: Uri) {
+        c.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+            if (item.kind == ShareKind.TEXT) out.write(text.toByteArray()) else File(item.paths[0]).inputStream().use { it.copyTo(out, 1 shl 18) }
+        }
     }
 
+    /** 另存为多个文件或文件夹：在用户选好的目录里照原来的结构新建。 */
+    fun saveInto(c: Context, item: ShareItemInfo, tree: Uri) {
+        val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        fun put(f: File, parent: Uri) {
+            val type = if (f.isDirectory) DocumentsContract.Document.MIME_TYPE_DIR else mime(f)
+            val uri = DocumentsContract.createDocument(c.contentResolver, parent, type, f.name) ?: error(f.name)
+            if (f.isDirectory) f.listFiles().orEmpty().forEach { put(it, uri) }
+            else c.contentResolver.openOutputStream(uri)!!.use { out -> f.inputStream().use { it.copyTo(out, 1 shl 18) } }
+        }
+        item.paths.map(::File).filter { it.exists() }.forEach { put(it, root) }
+    }
+
+    // ---------- 通知 ----------
+
+    /** Caral 不在前台时收到主动发来的内容：横幅通知，文字可以直接复制，文件和图片可以另存为或打开所在目录，点开回到互传的记录。 */
+    fun notify(c: Context, item: ShareItemInfo, title: String, text: String) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        // 重要性「高」才会从屏幕顶部弹出来
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, L("share.title"), NotificationManager.IMPORTANCE_HIGH))
+        val n = item.id.hashCode()
+        fun page(action: String) = PendingIntent.getActivity(
+            c, n, Intent(c, MainActivity::class.java).setAction(action).putExtra(EXTRA_ID, item.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val copy = PendingIntent.getBroadcast(c, n, Intent(c, ShareCopyReceiver::class.java).putExtra(EXTRA_ID, item.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = Notification.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(page(ACTION_OPEN)).setAutoCancel(true)
+        fun action(key: String, intent: PendingIntent) = b.addAction(Notification.Action.Builder(null, L(key), intent).build())
+        if (item.kind == ShareKind.TEXT) {
+            action("common.copy", copy)
+        } else {
+            action("share.save_as", page(ACTION_SAVE))
+            action("share.open_folder", page(ACTION_FOLDER))
+        }
+        nm.notify(n, b.build())
+    }
+
+    /** 系统是否允许 Caral 弹出收到内容的通知（应用或这一类通知都可能被关掉）。 */
+    fun canNotify(c: Context): Boolean {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        return nm.areNotificationsEnabled() && nm.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    fun openNotificationSettings(c: Context) {
+        c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun cancelNotification(c: Context, id: String) = c.getSystemService(NotificationManager::class.java).cancel(id.hashCode())
+
     const val ACTION_OPEN = "app.caral.OPEN_SHARE"
+    const val ACTION_FOLDER = "app.caral.OPEN_SHARE_FOLDER"
+    const val ACTION_SAVE = "app.caral.SAVE_SHARE"
+    const val EXTRA_ID = "share"
+}
+
+/** 通知上的「复制」。 */
+class ShareCopyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(ShareBridge.EXTRA_ID) ?: return
+        val app = CaralApp.instance
+        val pending = goAsync()
+        Thread {
+            val item = runCatching { app.engine.shareInfo().items.firstOrNull { it.id == id } }.getOrNull()
+            val text = if (item == null) "" else app.engine.shareText(id)
+            Handler(Looper.getMainLooper()).post {
+                val ok = item != null && ShareBridge.write(app, item, text)
+                Toast.makeText(app, L(if (ok) "share.copied" else "share.file_missing"), Toast.LENGTH_SHORT).show()
+                ShareBridge.cancelNotification(app, id)
+                pending.finish()
+            }
+        }.start()
+    }
 }

@@ -1113,6 +1113,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2406,6 +2408,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_caral_ffi_fn_method_caralengine_share_resend(ulong @ptr,RustBuffer @id,RustBuffer @target,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_caral_ffi_fn_method_caralengine_share_save(ulong @ptr,RustBuffer @id,RustBuffer @dest,sbyte @intoDir,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4517,6 +4530,17 @@ static class _UniFFILib {
     [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_caral_ffi_checksum_method_caralengine_share_save(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("caral_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("caral_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_caral_ffi_checksum_method_caralengine_share_send_files(
     );
 
@@ -5387,6 +5411,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_share_save();
+            if (checksum != 9661) {
+                throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_share_save` checksum `9661`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_caral_ffi_checksum_method_caralengine_share_send_files();
             if (checksum != 17214) {
                 throw new UniffiContractChecksumException($"Caral.Ffi: uniffi bindings expected function `uniffi_caral_ffi_checksum_method_caralengine_share_send_files` checksum `17214`, library returned `{checksum}`");
@@ -6151,6 +6181,11 @@ public interface ICaralEngine {
     /// </summary>
     /// <exception cref="CaralException"></exception>
     void ShareResend(string @id, string? @target);
+    /// <summary>
+    /// 另存为：文字和单个文件写到 `dest`；`into_dir` 时把全部文件、文件夹复制到目录 `dest` 里。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    void ShareSave(string @id, string @dest, bool @intoDir);
     /// <exception cref="CaralException"></exception>
     void ShareSendFiles(string[] @paths, bool @image, string? @target);
     /// <summary>
@@ -7478,6 +7513,19 @@ public class CaralEngine : ICaralEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_share_resend(thisPtr, FfiConverterString.INSTANCE.Lower(@id), FfiConverterOptionalString.INSTANCE.Lower(@target), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// 另存为：文字和单个文件写到 `dest`；`into_dir` 时把全部文件、文件夹复制到目录 `dest` 里。
+    /// </summary>
+    /// <exception cref="CaralException"></exception>
+    public void ShareSave(string @id, string @dest, bool @intoDir) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCaralError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_caral_ffi_fn_method_caralengine_share_save(thisPtr, FfiConverterString.INSTANCE.Lower(@id), FfiConverterString.INSTANCE.Lower(@dest), FfiConverterBoolean.INSTANCE.Lower(@intoDir), ref _status)
 ));
     }
     

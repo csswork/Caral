@@ -120,5 +120,5 @@
  "ads.lists_updated": "名单已是最新",
  "error.ad_list": "广告名单下载失败，请检查网络后再试",
  "share.clipboard_hint": "其他设备上复制的内容会自动到这台手机的剪贴板。安卓不允许后台读取剪贴板：在手机上复制后，打开一下 Caral 就会发出去。每台设备都要打开这个开关",
- "android.share_not_saved": "收到「{0}」发来的 {1}，可以在互传里打开"
+ "android.share_notify_off": "系统关闭了 Caral 的通知：Caral 不在前台时，收到内容不会有提醒"
 }

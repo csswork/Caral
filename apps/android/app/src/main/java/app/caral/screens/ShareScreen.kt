@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,14 +44,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caral.AppModel
+import app.caral.ShareBridge
 import app.caral.ShareContent
+import app.caral.SharePane
+import app.caral.Tab
 import app.caral.ui.Card
 import app.caral.ui.ControlHeight
 import app.caral.ui.EmptyState
@@ -72,11 +79,13 @@ import app.caral.ui.RowDivider
 import app.caral.ui.ScreenPadding
 import app.caral.ui.SecondaryButton
 import app.caral.ui.SectionLabel
+import app.caral.ui.Segmented
 import app.caral.ui.Space
 import app.caral.ui.Tag
 import app.caral.ui.Theme
 import app.caral.ui.ToggleRow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uniffi.caral_ffi.LanDeviceInfo
 import uniffi.caral_ffi.LanSyncInfo
@@ -99,29 +108,33 @@ fun ShareScreen() {
     var clearing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { m.refreshLan(); m.refreshShare() }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ScreenPadding) {
-        item { PageHeader(L("share.title"), L("share.subtitle")) }
-        if (paired && share?.enabled == true) item { Composer(); Spacer(Modifier.height(Space.xl)) }
-        item { Devices(lan) }
-        if (on && share != null) {
-            item { Features(lan, share) }
-            if (paired || share.items.isNotEmpty()) {
-                item {
-                    SectionLabel(L("share.history")) {
-                        if (share.items.isNotEmpty()) LinkButton(L("share.clear")) { clearing = true }
-                    }
-                }
-                if (share.items.isEmpty()) item { EmptyState(IconName.SEND, L("share.empty")) }
-            }
-            itemsIndexed(share.items, key = { _, i -> i.id }) { i, item ->
+        item {
+            PageHeader(L("share.title"), L("share.subtitle"))
+            Segmented(
+                listOf(SharePane.SEND, SharePane.HISTORY), m.sharePane, { m.sharePane = it }, Modifier.fillMaxWidth(),
+                label = { L(if (it == SharePane.SEND) "share.tab_send" else "share.history") },
+                icon = { if (it == SharePane.SEND) IconName.SEND else IconName.CLOCK },
+            )
+            Spacer(Modifier.height(Space.xl))
+        }
+        if (m.sharePane == SharePane.HISTORY) {
+            val items = share?.items.orEmpty()
+            if (items.isEmpty()) item { EmptyState(IconName.SEND, L("share.empty")) }
+            else item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { LinkButton(L("share.clear")) { clearing = true } } }
+            itemsIndexed(items, key = { _, i -> i.id }) { i, item ->
                 // 整段列表画成一张卡片：首尾圆角，中间用分隔线
                 val top = if (i == 0) Radius.card else 0.dp
-                val bottom = if (i == share.items.lastIndex) Radius.card else 0.dp
+                val bottom = if (i == items.lastIndex) Radius.card else 0.dp
                 Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(Theme.colors.surface)) {
                     ShareRow(item)
-                    if (i != share.items.lastIndex) RowDivider(Space.xl)
+                    if (i != items.lastIndex) RowDivider(Space.xl)
                 }
             }
+            return@LazyColumn
         }
+        if (paired && share?.enabled == true) item { Composer(); Spacer(Modifier.height(Space.xl)) }
+        item { Devices(lan) }
+        if (on && share != null) item { Features(lan, share) }
         item {
             Row(Modifier.padding(top = Space.xl), verticalAlignment = Alignment.Top) {
                 Icon(IconName.LOCK, IconSize.s, Theme.colors.text3)
@@ -280,6 +293,19 @@ private fun Features(lan: LanSyncInfo, s: ShareInfo) {
     SectionLabel(L("share.features"))
     Card(padding = 0.dp) {
         ToggleRow(IconName.SEND, L("share.enable"), L("share.enable_hint"), s.enabled) { m.setShareEnabled(it) }
+        // 从系统设置回来时重新检查
+        val context = LocalContext.current
+        var canNotify by remember { mutableStateOf(true) }
+        LifecycleResumeEffect(Unit) {
+            canNotify = ShareBridge.canNotify(context)
+            onPauseOrDispose {}
+        }
+        if (s.enabled && !canNotify) {
+            Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.m, bottom = Space.l), verticalAlignment = Alignment.CenterVertically) {
+                Text(L("android.share_notify_off"), fontSize = FontSize.footnote, color = Theme.colors.amber, modifier = Modifier.weight(1f))
+                LinkButton(L("android.battery_open")) { ShareBridge.openNotificationSettings(context) }
+            }
+        }
         RowDivider()
         ToggleRow(IconName.CLIPBOARD, L("share.clipboard"), L("share.clipboard_hint"), s.clipboard) { m.setShareClipboard(it) }
         if (s.clipboard && s.clipOff.isNotEmpty()) {
@@ -348,9 +374,42 @@ private fun ShareRow(item: ShareItemInfo) {
                 IconAction(IconName.MORE) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
                     if (item.kind != ShareKind.TEXT) DropdownMenuItem({ Text(L("share.open")) }, { menu = false; m.openShare(item) })
+                    DropdownMenuItem({ Text(L("share.save_as")) }, { menu = false; m.saveShare(item) })
                     m.shareDevices.forEach { d -> DropdownMenuItem({ Text(L("share.resend") + " · " + d.name) }, { menu = false; m.resendShare(item.id, d.id) }) }
                     DropdownMenuItem({ Text(L("share.remove"), color = c.red) }, { menu = false; m.removeShare(item.id) })
                 }
+            }
+        }
+    }
+}
+
+/** 收到内容时从顶部弹出的提醒：文字可以直接复制，文件和图片可以另存为或打开所在目录，点内容进入记录，十几秒后自动收起。 */
+@Composable
+fun ShareAlertCard(item: ShareItemInfo) {
+    val c = Theme.colors
+    val m = AppModel
+    LaunchedEffect(item.id) { delay(15_000); m.dismissAlert(item.id) }
+    val shape = RoundedCornerShape(Radius.card)
+    Column(Modifier.fillMaxWidth().shadow(12.dp, shape).clip(shape).background(c.surface).border(1.dp, c.strokeStrong, shape).padding(Space.l)) {
+        Row(verticalAlignment = Alignment.Top) {
+            val thumb by thumbnail(item, false)
+            thumb?.let { Image(it.asImageBitmap(), null, Modifier.size(44.dp).clip(RoundedCornerShape(Radius.control)), contentScale = ContentScale.Crop) }
+                ?: IconBadge(if (item.kind == ShareKind.TEXT) IconName.LIST_ROWS else if (item.kind == ShareKind.IMAGE) IconName.IMAGE else IconName.FILE, c.accentText, c.accentSoft)
+            Column(
+                Modifier.weight(1f).padding(horizontal = Space.l).clickable { m.tab = Tab.SHARE; m.sharePane = SharePane.HISTORY; m.dismissAlert(item.id) },
+            ) {
+                Text(L(if (item.kind == ShareKind.TEXT) "share.got_text" else "share.got_file", item.transfers.firstOrNull()?.deviceName.orEmpty()), fontSize = FontSize.caption, color = c.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(m.shareTitle(item), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                if (item.kind != ShareKind.TEXT) Text("${Fmt.bytes(item.size)} · ${L("share.in_downloads")}", fontSize = FontSize.caption, color = c.text3)
+            }
+            IconAction(IconName.CLOSE) { m.dismissAlert(item.id) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            if (item.kind == ShareKind.TEXT) {
+                PrimaryButton(L("common.copy"), Modifier.weight(1f), icon = IconName.CLIPBOARD) { m.copyShare(item) }
+            } else {
+                PrimaryButton(L("share.save_as"), Modifier.weight(1f), icon = IconName.DOWNLOAD) { m.saveShare(item) }
+                SecondaryButton(L("share.open_folder"), Modifier.weight(1f), icon = IconName.FOLDER) { m.openShareFolder(); m.dismissAlert(item.id) }
             }
         }
     }

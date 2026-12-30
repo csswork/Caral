@@ -120,5 +120,6 @@
  "ads.lists_updated": "Lists are up to date",
  "error.ad_list": "Couldn't download the block lists. Check your connection and try again",
  "share.clipboard_hint": "Anything copied on your other devices lands on this phone's clipboard. Android doesn't let apps read the clipboard in the background: after copying on the phone, open Caral once to send it. Turn this on for every device",
- "android.share_not_saved": "Received {1} from “{0}”. Open it from Share"
+ "nav.subscriptions": "Subs",
+ "android.share_notify_off": "Notifications are off for Caral, so you won't be alerted when something arrives in the background"
 }

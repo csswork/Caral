@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,7 @@ import app.caral.screens.HomeScreen
 import app.caral.screens.NodesScreen
 import app.caral.screens.RoutingScreen
 import app.caral.screens.SettingsScreen
+import app.caral.screens.ShareAlertCard
 import app.caral.screens.ShareScreen
 import app.caral.screens.SubscriptionsScreen
 import app.caral.screens.WelcomeScreen
@@ -64,6 +66,7 @@ import app.caral.ui.RowDivider
 import app.caral.ui.Space
 import app.caral.ui.Theme
 import kotlinx.coroutines.delay
+import uniffi.caral_ffi.ShareKind
 
 class MainActivity : ComponentActivity() {
     override fun onStart() {
@@ -86,7 +89,18 @@ class MainActivity : ComponentActivity() {
     /** 从其他应用分享来的内容，或点了「收到文件」的通知。 */
     private fun handle(intent: Intent) {
         when (intent.action) {
-            ShareBridge.ACTION_OPEN -> AppModel.tab = Tab.SHARE
+            ShareBridge.ACTION_OPEN -> {
+                AppModel.tab = Tab.SHARE
+                AppModel.sharePane = SharePane.HISTORY
+            }
+            ShareBridge.ACTION_FOLDER -> {
+                intent.getStringExtra(ShareBridge.EXTRA_ID)?.let { ShareBridge.cancelNotification(this, it) }
+                AppModel.openShareFolder()
+            }
+            ShareBridge.ACTION_SAVE -> intent.getStringExtra(ShareBridge.EXTRA_ID)?.let {
+                ShareBridge.cancelNotification(this, it)
+                AppModel.saveShare(it)
+            }
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> AppModel.receiveIntent(intent)
         }
     }
@@ -125,12 +139,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 底部导航的入口（连接记录、互传从首页进入，设置里也能进互传；其余与 macOS 侧栏对应）。 */
+/** 底部导航的入口（连接记录从首页、规则页进入，其余与 macOS 侧栏对应）。 */
 private val bottomTabs = listOf(
     Tab.HOME to (IconName.POWER to "nav.home"),
     Tab.NODES to (IconName.GLOBE to "nav.nodes"),
     Tab.RULES to (IconName.SPLIT to "nav.rules"),
     Tab.SUBSCRIPTIONS to (IconName.LAYERS to "nav.subscriptions"),
+    Tab.SHARE to (IconName.SEND to "nav.share"),
     Tab.SETTINGS to (IconName.SLIDERS to "nav.settings"),
 )
 
@@ -161,6 +176,18 @@ private fun Root() {
             m.message = null
         }
     }
+    // 互传的「另存为」：文字和单个文件选保存位置，多个文件或文件夹选目录
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { m.finishSave(it) }
+    val saveTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { m.finishSave(it) }
+    LaunchedEffect(m.saving) {
+        val item = m.saving
+        if (item == null || m.savePicking) return@LaunchedEffect
+        m.savePicking = true
+        runCatching {
+            if (!ShareBridge.isSingle(item)) saveTree.launch(null)
+            else saveFile.launch(if (item.kind == ShareKind.TEXT) L("share.text_name", item.transfers.firstOrNull()?.deviceName.orEmpty()) else item.names[0])
+        }.onFailure { m.finishSave(null) }
+    }
     BackHandler(enabled = m.tab != Tab.HOME) { m.tab = if (m.tab == Tab.CONNECTIONS) Tab.HOME else Tab.HOME }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -181,6 +208,10 @@ private fun Root() {
                 }
             }
             BottomBar()
+        }
+        // 收到其他设备发来的内容：从顶部弹出，在哪个页面都看得到
+        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            m.shareAlerts.forEach { item -> key(item.id) { ShareAlertCard(item) } }
         }
         AnimatedVisibility(
             visible = m.message != null,
@@ -203,7 +234,7 @@ private fun Root() {
 @Composable
 private fun BottomBar() {
     val c = Theme.colors
-    val current = if (AppModel.tab == Tab.CONNECTIONS || AppModel.tab == Tab.SHARE) Tab.HOME else AppModel.tab
+    val current = if (AppModel.tab == Tab.CONNECTIONS) Tab.HOME else AppModel.tab
     Column(Modifier.fillMaxWidth().background(c.sidebar).navigationBarsPadding()) {
         RowDivider()
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {

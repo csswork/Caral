@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Caral.Core;
 using Caral.Ffi;
 using Microsoft.UI.Xaml;
@@ -19,23 +18,31 @@ public sealed partial class SharePage : CaralPage
     private IReadOnlyList<ShareRow> _shown = [];
     private IReadOnlyList<LanDeviceRow> _shownDevices = [];
 
-    public SharePage() => InitializeComponent();
+    public SharePage()
+    {
+        InitializeComponent();
+        PaneSegments.SetItems([new() { Text = L.T("share.tab_send"), Value = false }, new() { Text = L.T("share.history"), Value = true }]);
+    }
+
+    private void Pane_Changed(object? sender, int index) => Model.ShareHistoryShown = index == 1;
 
     protected override void OnShown() => _ = Model.RefreshShare();
 
     protected override void OnModelChanged(string property)
     {
-        if (property is nameof(AppModel.Share) or nameof(AppModel.LanInfo) or nameof(AppModel.LanDeviceRows) or nameof(AppModel.ShareTarget)) Refresh();
+        if (property is nameof(AppModel.Share) or nameof(AppModel.LanInfo) or nameof(AppModel.LanDeviceRows) or nameof(AppModel.ShareTarget) or nameof(AppModel.ShareHistoryShown)) Refresh();
     }
 
     protected override void Refresh()
     {
+        PaneSegments.SelectedIndex = Model.ShareHistoryShown ? 1 : 0;
+        SendPane.Visibility = Ui.Show(!Model.ShareHistoryShown);
+        HistoryPanel.Visibility = Ui.Show(Model.ShareHistoryShown);
         RefreshDevices();
         var on = Model.LanInfo?.Enabled == true;
         var paired = Model.HasPairedDevice;
         FeaturePanel.Visibility = Ui.Show(on && Model.Share is not null);
         Composer.Visibility = Ui.Show(paired && Model.Share?.Enabled == true);
-        HistoryPanel.Visibility = Ui.Show(on && Model.Share is { } h && (paired || h.Items.Length > 0));
         if (Model.Share is not { } s) return;
 
         _syncing = true;
@@ -222,17 +229,17 @@ public sealed partial class SharePage : CaralPage
     private async void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is not { } i) return;
-        var ok = await ClipboardSync.Write(i.Kind, i.Kind == ShareKind.Text ? Model.ShareText(i.Id) : "", i.Paths);
-        Model.Message = L.T(ok ? "share.copied" : "share.file_missing");
+        Model.Message = L.T(await ShareActions.Copy(Model, i) ? "share.copied" : "share.file_missing");
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is { } i) await ShareActions.SaveAs(Model, i, XamlRoot.ContentIslandEnvironment.AppWindowId);
     }
 
     private void Reveal_Click(object sender, RoutedEventArgs e)
     {
-        if (ItemOf(sender) is not { } i) return;
-        if (i.Paths.FirstOrDefault(p => File.Exists(p) || Directory.Exists(p)) is { } path)
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
-        else
-            Model.Message = L.T("share.file_missing");
+        if (ItemOf(sender) is { } i) ShareActions.Reveal(Model, i);
     }
 
     private void Resend_Click(object sender, RoutedEventArgs e)

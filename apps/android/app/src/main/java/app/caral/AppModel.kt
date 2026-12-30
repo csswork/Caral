@@ -86,6 +86,9 @@ data class TrafficSample(val up: Double, val down: Double, val timeMs: Long)
 /** 流量曲线保留的秒数（与 macOS 版相同） */
 const val TRAFFIC_HISTORY_SECONDS = 300
 
+/** 互传页的两个标签 */
+enum class SharePane { SEND, HISTORY }
+
 /** 节点页的两个标签 */
 enum class NodesPane { LIST, SMART }
 
@@ -173,6 +176,7 @@ object AppModel {
     /** 互传的设置与记录 */
     var share by mutableStateOf<ShareInfo?>(null)
     private var shareGeneration: ULong? = null
+    var sharePane by mutableStateOf(SharePane.SEND)
     /** 发给哪台设备；null 表示所有在线的已配对设备 */
     var shareTarget by mutableStateOf<String?>(null)
     /** 从其他应用分享来、还没发送的内容 */
@@ -890,21 +894,48 @@ object AppModel {
             return
         }
         val from = item.transfers.firstOrNull()?.deviceName.orEmpty()
-        val text = if (item.kind == ShareKind.TEXT) {
-            L("share.got_text", from)
-        } else {
-            val saved = runCatching { ShareBridge.saveToDownloads(app, item) }.isSuccess
-            L(if (saved && Build.VERSION.SDK_INT >= 29) "share.got_files" else "android.share_not_saved", from, shareTitle(item))
-        }
+        val file = item.kind != ShareKind.TEXT
+        if (file) runCatching { ShareBridge.saveToDownloads(app, item) }
         scope.launch {
             refreshShare()
-            message = text
-            if (!visible.value) ShareBridge.notify(app, item.id, text)
+            if (visible.value) {
+                shareAlerts.add(0, item)
+                while (shareAlerts.size > 3) shareAlerts.removeAt(shareAlerts.lastIndex)
+            } else {
+                ShareBridge.notify(app, item, L(if (file) "share.got_file" else "share.got_text", from), shareTitle(item))
+            }
+        }
+    }
+
+    /** 收到的内容在界面上弹出的提醒，新的在前 */
+    val shareAlerts = mutableStateListOf<ShareItemInfo>()
+
+    fun dismissAlert(id: String) { shareAlerts.removeAll { it.id == id } }
+
+    /** 等待用户选择保存位置的记录；界面据此打开系统的保存窗口 */
+    var saving by mutableStateOf<ShareItemInfo?>(null)
+    /** 保存窗口已经打开，界面重建时不再打开一次 */
+    var savePicking = false
+
+    fun saveShare(item: ShareItemInfo) { savePicking = false; saving = item }
+
+    /** 从通知上点「另存为」 */
+    fun saveShare(id: String) = perform({ e -> e.shareInfo().items.firstOrNull { it.id == id } }) { if (it != null) saveShare(it) else message = L("share.file_missing") }
+
+    /** 用户选好了位置（取消时为 null） */
+    fun finishSave(uri: Uri?) {
+        val item = saving ?: return
+        saving = null
+        savePicking = false
+        if (uri == null) return
+        perform({ e -> if (ShareBridge.isSingle(item)) ShareBridge.saveTo(app, item, e.shareText(item.id), uri) else ShareBridge.saveInto(app, item, uri) }) {
+            message = L("share.saved")
+            dismissAlert(item.id)
         }
     }
 
     fun shareTitle(i: ShareItemInfo): String = when (i.kind) {
-        ShareKind.TEXT -> i.text.trim()
+        ShareKind.TEXT -> i.text.take(600).trim() // 全文可能有几 MB，放进通知会超出系统限制
         ShareKind.IMAGE -> L("share.image")
         ShareKind.FILES -> if (i.names.size > 1) L("share.files_more", i.names[0], i.names.size) else i.names.firstOrNull().orEmpty()
     }
@@ -965,6 +996,7 @@ object AppModel {
     /** 其他应用分享来的内容：先存一份（临时读取权限随界面结束失效），选好设备再发送。 */
     fun receiveIntent(intent: Intent) {
         tab = Tab.SHARE
+        sharePane = SharePane.SEND
         @Suppress("DEPRECATION")
         val uris = if (intent.action == Intent.ACTION_SEND_MULTIPLE) intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
         else listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
@@ -984,6 +1016,12 @@ object AppModel {
 
     fun copyShare(item: ShareItemInfo) = perform({ it.shareText(item.id) }) { text ->
         message = L(if (ShareBridge.write(app, item, text)) "share.copied" else "share.file_missing")
+        dismissAlert(item.id)
+    }
+
+    /** 打开收到的文件所在的「下载/Caral」 */
+    fun openShareFolder() {
+        if (!ShareBridge.openFolder(app)) message = L("share.file_missing")
     }
 
     fun openShare(item: ShareItemInfo) {

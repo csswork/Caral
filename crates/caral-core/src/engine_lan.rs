@@ -273,6 +273,27 @@ fn rule_key(r: &CustomRule) -> String {
     format!("rule:{kind}:{}", r.value.trim().to_lowercase())
 }
 
+/// 自定义规则及其顺序对应的条目
+fn rule_items(rules: &[CustomRule]) -> Items {
+    let mut items = Items::new();
+    let mut order = Vec::new();
+    for r in rules {
+        let k = rule_key(r);
+        if let Ok(v) = serde_json::to_value(r)
+            && !items.contains_key(&k)
+        {
+            order.push(Value::String(k.clone()));
+            items.insert(k, v);
+        }
+    }
+    items.insert("rules:order".into(), Value::Array(order));
+    items
+}
+
+fn is_rule_key(k: &str) -> bool {
+    k.starts_with("rule:") || k == "rules:order"
+}
+
 pub(super) fn connect_any(addrs: &[SocketAddr]) -> Result<TcpStream> {
     for a in addrs {
         if let Ok(s) = TcpStream::connect_timeout(a, CONNECT_TIMEOUT) {
@@ -788,9 +809,9 @@ impl Engine {
         }
         st.prune(now_ms());
 
-        let changed = self.lan_apply(&st, &local);
-        let after = self.lan_export();
-        st.set_baseline(&after.items);
+        // 只把同步写入的内容记为「已知」。同步期间用户自己做的改动（订阅下载可能要好几秒）不在其中，下次对账时才会发现并发出去
+        let (changed, applied) = self.lan_apply(&st, &local);
+        st.set_baseline(&applied);
         self.lan_save_state(&st)?;
         if changed {
             self.lan().generation += 1;
@@ -943,17 +964,7 @@ impl Engine {
         let s = &g.settings;
         let mut items = Items::new();
 
-        let mut order = Vec::new();
-        for r in &s.custom_rules {
-            let k = rule_key(r);
-            if let Ok(v) = serde_json::to_value(r)
-                && !items.contains_key(&k)
-            {
-                order.push(Value::String(k.clone()));
-                items.insert(k, v);
-            }
-        }
-        items.insert("rules:order".into(), Value::Array(order));
+        items.extend(rule_items(&s.custom_rules));
 
         let active = g.store.active_ids();
         let mut current_sub = None;
@@ -1000,9 +1011,11 @@ impl Engine {
         Local { items, current_sub, subs, share_ai_key }
     }
 
-    /// 把合并后的结果应用到本机，返回是否有改动。单项失败（如订阅下载失败）不影响其他项，下次同步再试。
-    fn lan_apply(&self, st: &SyncState, local: &Local) -> bool {
+    /// 把合并后的结果应用到本机，返回是否有改动，以及应用后本机应有的条目。
+    /// 单项失败（如订阅下载失败）不影响其他项，下次同步再试。
+    fn lan_apply(&self, st: &SyncState, local: &Local) -> (bool, Items) {
         let mut changed = false;
+        let mut applied = local.items.clone();
 
         // 自定义规则：按同步的顺序排列，顺序里没有的接在后面
         let order: Vec<String> = st.live("rules:order").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
@@ -1014,14 +1027,23 @@ impl Engine {
         let mut rules: Vec<CustomRule> = order.iter().filter_map(|k| live.get(k.as_str()).filter(|_| used.insert(k.clone())).cloned()).collect();
         rules.extend(live.iter().filter(|(k, _)| !used.contains(**k)).map(|(_, r)| r.clone()));
         rules.retain(|r| custom::check(r).is_ok());
-        if rules != self.lock().settings.custom_rules && self.set_custom_rules(rules).is_ok() {
-            changed = true;
+        let current = self.lock().settings.custom_rules.clone();
+        // 读取之后用户又改过规则：这次不覆盖，下次对账时把用户的改动一起合并
+        let untouched = rule_items(&current).iter().all(|(k, v)| local.items.get(k) == Some(v));
+        if rules != current && untouched {
+            let items = rule_items(&rules);
+            if self.set_custom_rules(rules).is_ok() {
+                applied.retain(|k, _| !is_rule_key(k));
+                applied.extend(items);
+                changed = true;
+            }
         }
 
         if let Some(m) = st.live("set:mode").and_then(|v| serde_json::from_value::<ProxyMode>(v.clone()).ok())
             && m != self.lock().settings.mode
             && self.set_mode(m).is_ok()
         {
+            applied.insert("set:mode".into(), json!(m));
             changed = true;
         }
 
@@ -1032,7 +1054,12 @@ impl Engine {
                 (g.settings.ai.clone(), g.ai_secrets.get(AI_KEY).ok().flatten())
             };
             let key_changed = key.as_ref().is_some_and(|k| Some(k) != cur_key.as_ref());
-            if (a != cur || key_changed) && self.set_ai_config(a, key.filter(|_| key_changed)).is_ok() {
+            let settings = json!(a);
+            if (a != cur || key_changed) && self.set_ai_config(a, key.clone().filter(|_| key_changed)).is_ok() {
+                applied.insert("ai:settings".into(), settings);
+                if let Some(k) = key.filter(|k| !k.trim().is_empty()) {
+                    applied.insert("ai:key".into(), json!(k.trim()));
+                }
                 changed = true;
             }
         }
@@ -1044,6 +1071,7 @@ impl Engine {
             match local.subs.get(key) {
                 Some((id, n)) if n != name => {
                     if self.rename_subscription(id, name).is_ok() {
+                        applied.insert(k.to_owned(), v.clone());
                         changed = true;
                     }
                 }
@@ -1058,6 +1086,7 @@ impl Engine {
                         false
                     };
                     if added {
+                        applied.insert(k.to_owned(), v.clone());
                         changed = true;
                     }
                 }
@@ -1066,6 +1095,7 @@ impl Engine {
         let active = self.lock().store.active_ids();
         for (key, (id, _)) in &local.subs {
             if st.is_deleted(&format!("sub:{key}")) && !active.contains(id) && self.remove_subscription(id).is_ok() {
+                applied.remove(&format!("sub:{key}"));
                 changed = true;
             }
         }
@@ -1079,11 +1109,12 @@ impl Engine {
                 .collect();
             for (group, node) in wanted {
                 if self.lock().settings.selections.get(&group) != Some(&node) && self.select_keep_auto(&group, &node).is_ok() {
+                    applied.insert(format!("{prefix}{group}"), json!(node));
                     changed = true;
                 }
             }
         }
-        changed
+        (changed, applied)
     }
 
     /// 保存其他设备同步来的本地配置（内容原样保存，保证两边算出的键一致）
@@ -1246,8 +1277,8 @@ mod tests {
         b.set_custom_rules(vec![rule("new.org", custom::Target::Reject), rule("example.com", custom::Target::Proxy)]).unwrap();
         b.set_mode(ProxyMode::Global).unwrap();
         b.lan_sync(None).unwrap();
+        wait_for("A 应用 B 的改动", || a.settings().mode == ProxyMode::Global);
         assert_eq!(a.custom_rules().rules, vec![rule("new.org", custom::Target::Reject), rule("example.com", custom::Target::Proxy)]);
-        assert_eq!(a.settings().mode, ProxyMode::Global);
 
         // A 删除一条，再由 A 发起同步，删除传到 B
         a.set_custom_rules(vec![rule("example.com", custom::Target::Proxy)]).unwrap();
@@ -1281,6 +1312,36 @@ mod tests {
 
         a.lan_set_enabled(false, "").unwrap();
         assert_eq!(a.lan_port(), 0);
+    }
+
+    /// 同步写入之后、记下基线之前，用户又删了一条规则：不能当成「已同步」，否则删掉的规则下次又回来
+    #[test]
+    fn edits_made_during_a_sync_are_not_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = engine(dir.path(), "A");
+        let (x, y, z) = (rule("x.com", custom::Target::Direct), rule("y.com", custom::Target::Direct), rule("z.com", custom::Target::Direct));
+        a.set_custom_rules(vec![x.clone()]).unwrap();
+        let mut st = SyncState::default();
+        let local = a.lan_export();
+        st.absorb_local(&local.items, |_| true, 100);
+        let remote: Entries = rule_items(&[x.clone(), y.clone()]).into_iter().map(|(k, value)| (k, crate::sync::state::Entry { ts: 200, deleted: false, value })).collect();
+        st.merge(&remote);
+        let (changed, applied) = a.lan_apply(&st, &local);
+        assert!(changed);
+        a.set_custom_rules(vec![y.clone()]).unwrap(); // 用户这时删掉了 x
+        st.set_baseline(&applied);
+        assert!(st.absorb_local(&a.lan_export().items, |_| true, 300));
+        assert!(st.is_deleted(&rule_key(&x)) && !st.is_deleted(&rule_key(&y)));
+
+        // 读取之后、写入之前用户改了规则：不覆盖用户的改动
+        let local = a.lan_export();
+        a.set_custom_rules(vec![y.clone(), z.clone()]).unwrap();
+        st.merge(&[(rule_key(&y), crate::sync::state::Entry { ts: 400, deleted: true, value: Value::Null })].into());
+        let (_, applied) = a.lan_apply(&st, &local);
+        assert_eq!(a.custom_rules().rules, vec![y, z.clone()]);
+        st.set_baseline(&applied);
+        assert!(st.absorb_local(&a.lan_export().items, |_| true, 500));
+        assert!(st.live(&rule_key(&z)).is_some());
     }
 
     #[test]
