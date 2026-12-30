@@ -248,7 +248,7 @@
 xattr -dr com.apple.quarantine /Applications/Caral.app
 ```
 
-**Windows 首次启动**：需要微软的 Windows App Runtime。电脑上没有时，Caral 会提示下载官方安装包，每台电脑只需装一次。
+**Windows**：安装包自带全部运行时，解压后直接运行 `Caral.exe`，不需要另外安装任何东西。
 
 ## 安全与隐私
 

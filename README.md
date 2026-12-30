@@ -248,7 +248,7 @@ Download the file for your platform from [Releases](https://github.com/csswork/C
 xattr -dr com.apple.quarantine /Applications/Caral.app
 ```
 
-**First launch on Windows**: Caral needs the Microsoft Windows App Runtime. If it is missing, Caral offers to download the official installer, once per computer.
+**Windows**: the package is self-contained. Unzip it and run `Caral.exe`; nothing else needs to be installed.
 
 ## Security & privacy
 
