@@ -2,6 +2,9 @@ package app.caral
 
 import app.caral.screens.routeLabel
 import android.content.Context
+import android.os.Build
+import android.net.Uri
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
@@ -35,6 +38,9 @@ import uniffi.caral_ffi.CustomRulesInfo
 import uniffi.caral_ffi.FallbackDomainInfo
 import uniffi.caral_ffi.IpInfoRecord
 import uniffi.caral_ffi.LanSyncInfo
+import uniffi.caral_ffi.ShareInfo
+import uniffi.caral_ffi.ShareItemInfo
+import uniffi.caral_ffi.ShareKind
 import uniffi.caral_ffi.ProbeInfo
 import uniffi.caral_ffi.ProfileInfo
 import uniffi.caral_ffi.ProxyGroup
@@ -83,7 +89,7 @@ const val TRAFFIC_HISTORY_SECONDS = 300
 /** 节点页的两个标签 */
 enum class NodesPane { LIST, SMART }
 
-enum class Tab { HOME, NODES, SUBSCRIPTIONS, RULES, CONNECTIONS, SETTINGS }
+enum class Tab { HOME, NODES, SUBSCRIPTIONS, RULES, CONNECTIONS, SHARE, SETTINGS }
 
 /**
  * 界面状态，对应 macOS 版 AppModel.swift。所有 Rust 调用都在后台线程执行，结果回到主线程更新界面。
@@ -164,6 +170,16 @@ object AppModel {
     val lanBusy = mutableStateListOf<String>()
     private var lanGeneration: ULong? = null
 
+    /** 互传的设置与记录 */
+    var share by mutableStateOf<ShareInfo?>(null)
+    private var shareGeneration: ULong? = null
+    /** 发给哪台设备；null 表示所有在线的已配对设备 */
+    var shareTarget by mutableStateOf<String?>(null)
+    /** 从其他应用分享来、还没发送的内容 */
+    var sharePending by mutableStateOf<ShareContent?>(null)
+    /** Caral 是否获得焦点（系统只允许这时读取剪贴板） */
+    var focused = false
+
     /** 底部提示条 */
     var message by mutableStateOf<String?>(null)
 
@@ -192,6 +208,9 @@ object AppModel {
         testSites = loadSites()
         fillHistory(emptyList())
         reloadAll()
+        startShareReceiver()
+        // 停留在 Caral 里复制的内容
+        app.getSystemService(android.content.ClipboardManager::class.java).addPrimaryClipChangedListener { if (focused) syncClipboard() }
         scope.launch {
             visible.collectLatest { shown ->
                 if (shown) {
@@ -263,7 +282,8 @@ object AppModel {
         if (ticking) return
         ticking = true
         val wantConnections = tab == Tab.CONNECTIONS
-        val wantLan = lanInfo?.enabled == true || tab == Tab.SETTINGS
+        val wantLan = lanInfo?.enabled == true || tab == Tab.SETTINGS || tab == Tab.SHARE
+        if (wantLan) refreshShare()
         perform({ e ->
             Quad(e.status() to e.smartGeneration(), e.traffic(), if (wantConnections) e.connections() else null, if (wantLan) e.lanInfo() else null)
         }) { (st, t, c, lan) ->
@@ -845,4 +865,134 @@ object AppModel {
     }
 
     fun unpairLan(id: String) = perform({ it.lanUnpair(id); it.lanInfo() }) { applyLan(it) }
+
+    // MARK: 互传
+
+    /** 在线的已配对设备（可以发送的目标） */
+    val shareDevices get() = lanInfo?.devices?.filter { it.paired && it.online }.orEmpty()
+
+    /** 记录、设置或进度有变化时才重新读取。 */
+    fun refreshShare() {
+        val known = shareGeneration
+        perform({ e -> e.shareGeneration().takeIf { it != known }?.let { it to e.shareInfo() } }) { r ->
+            if (r != null) { shareGeneration = r.first; share = r.second }
+        }
+    }
+
+    /** 后台线程一直等着收新内容，收到立即处理；界面不在前台时也有效。 */
+    private fun startShareReceiver() {
+        Thread({
+            while (true) {
+                val items = engine.shareWait(60_000u) ?: break
+                items.forEach(::received)
+            }
+        }, "caral-share").apply { isDaemon = true }.start()
+    }
+
+    /** 在接收线程上调用。 */
+    private fun received(item: ShareItemInfo) {
+        if (item.clipboard) {
+            scope.launch { ShareBridge.write(app, item, item.text); refreshShare() }
+            return
+        }
+        val from = item.transfers.firstOrNull()?.deviceName.orEmpty()
+        val text = if (item.kind == ShareKind.TEXT) {
+            L("share.got_text", from)
+        } else {
+            val saved = runCatching { ShareBridge.saveToDownloads(app, item) }.isSuccess
+            L(if (saved && Build.VERSION.SDK_INT >= 29) "share.got_files" else "android.share_not_saved", from, shareTitle(item))
+        }
+        scope.launch {
+            refreshShare()
+            message = text
+            if (!visible.value) ShareBridge.notify(app, item.id, text)
+        }
+    }
+
+    fun shareTitle(i: ShareItemInfo): String = when (i.kind) {
+        ShareKind.TEXT -> i.text.trim()
+        ShareKind.IMAGE -> L("share.image")
+        ShareKind.FILES -> if (i.names.size > 1) L("share.files_more", i.names[0], i.names.size) else i.names.firstOrNull().orEmpty()
+    }
+
+    /** Caral 获得焦点时，把本机刚复制的内容发给其他设备。 */
+    fun syncClipboard() {
+        if (frozen) return
+        perform({ e -> e.lanInfo().enabled && e.shareInfo().let { it.enabled && it.clipboard } }) { on ->
+            if (!on || !focused) return@perform
+            val clip = runCatching { ShareBridge.freshClip(app) }.getOrNull() ?: return@perform
+            // 自动同步失败不打扰用户，核心会记进日志
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    when (val content = ShareBridge.read(app, engine, clip)) {
+                        is ShareContent.Text -> engine.shareClipText(content.text)
+                        is ShareContent.Files -> engine.shareClipFiles(content.paths, content.image)
+                        null -> {}
+                    }
+                }
+            }
+        }
+    }
+
+    fun setShareEnabled(on: Boolean) = perform({ it.shareSetEnabled(on) }) { refreshShare() }
+
+    fun setShareClipboard(on: Boolean) {
+        runCatching { ShareBridge.markSeen(app) }
+        perform({ it.shareSetClipboard(on) }) { refreshShare() }
+    }
+
+    private fun send(content: ShareContent, then: () -> Unit = {}) {
+        val to = shareTarget
+        perform({ e ->
+            when (content) {
+                is ShareContent.Text -> e.shareSendText(content.text, to)
+                is ShareContent.Files -> e.shareSendFiles(content.paths, content.image, to)
+            }
+        }) { refreshShare(); then() }
+    }
+
+    fun shareText(text: String, then: () -> Unit) = send(ShareContent.Text(text), then)
+
+    /** 发送选择的图片或文件 */
+    fun shareUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        perform({ ShareBridge.stage(app, it, uris) }) { if (it == null) message = L("error.share_gone") else send(it) }
+    }
+
+    fun shareClipboardNow() {
+        val clip = runCatching { ShareBridge.currentClip(app) }.getOrNull()
+        perform({ e -> clip?.let { ShareBridge.read(app, e, it) } }) { if (it == null) message = L("share.clipboard_empty") else send(it) }
+    }
+
+    fun sendPending() {
+        sharePending?.let { send(it) { sharePending = null } }
+    }
+
+    /** 其他应用分享来的内容：先存一份（临时读取权限随界面结束失效），选好设备再发送。 */
+    fun receiveIntent(intent: Intent) {
+        tab = Tab.SHARE
+        @Suppress("DEPRECATION")
+        val uris = if (intent.action == Intent.ACTION_SEND_MULTIPLE) intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        else listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        // 只接受其他应用通过内容提供方分享的数据：file:// 可能指向 Caral 自己的私有文件
+        val safe = uris.filter { it.scheme == "content" && it.authority != "${app.packageName}.files" }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (safe.isEmpty()) {
+            sharePending = text?.takeIf { it.isNotEmpty() }?.let { ShareContent.Text(it) }
+            return
+        }
+        perform({ ShareBridge.stage(app, it, safe) }) { if (it == null) message = L("error.share_gone") else sharePending = it }
+    }
+
+    fun resendShare(id: String, device: String) = perform({ it.shareResend(id, device) }) { refreshShare() }
+    fun removeShare(id: String) = perform({ it.shareRemove(id) }) { refreshShare() }
+    fun clearShare() = perform({ it.shareClear() }) { refreshShare() }
+
+    fun copyShare(item: ShareItemInfo) = perform({ it.shareText(item.id) }) { text ->
+        message = L(if (ShareBridge.write(app, item, text)) "share.copied" else "share.file_missing")
+    }
+
+    fun openShare(item: ShareItemInfo) {
+        if (!ShareBridge.open(app, item)) message = L("share.file_missing")
+    }
 }

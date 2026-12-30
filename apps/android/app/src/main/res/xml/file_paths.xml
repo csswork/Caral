@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只对外提供互传收发的文件（核心放在数据目录的 share/ 下），用于打开、粘贴和分享 -->
+<paths>
+    <files-path name="share" path="share/" />
+</paths>

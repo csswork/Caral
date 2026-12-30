@@ -73,6 +73,9 @@ public sealed partial class TrayIcon : IDisposable
         _icon.ContextFlyout = menu;
     }
 
+    /// <summary>从通知区域弹出一条系统通知。</summary>
+    public void Notify(string text) => _icon.ShowNotification("Caral", text);
+
     public void Dispose()
     {
         _model.PropertyChanged -= OnModelChanged;

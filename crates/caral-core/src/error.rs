@@ -64,6 +64,26 @@ pub enum CoreError {
     LanUntrusted,
     #[error("同步失败：{0}")]
     Lan(String),
+    #[error("局域网互传未开启")]
+    ShareOff,
+    #[error("没有在线的已配对设备")]
+    ShareNoDevice,
+    #[error("没有可发送的内容")]
+    ShareEmpty,
+    #[error("内容太大")]
+    ShareTooLarge,
+    #[error("对方的 Caral 版本过旧，不支持互传，请先更新")]
+    ShareOutdated,
+    #[error("对方没有接受，请确认它仍与本机配对")]
+    ShareRefused,
+    #[error("对方关闭了互传")]
+    SharePeerOff,
+    #[error("对方没有打开「同步剪贴板」")]
+    ShareClipOff,
+    #[error("传输中断")]
+    ShareInterrupted,
+    #[error("原文件已移动、删除或正在变化")]
+    ShareGone,
     #[error("「{0}」不是有效的排除项：可填域名（支持 *. 通配）、IP、网段或 <local>")]
     InvalidBypass(String),
     #[error("智能选路未启用")]
@@ -123,6 +143,16 @@ impl CoreError {
             CoreError::LanBadCode => "lan_bad_code",
             CoreError::LanUntrusted => "lan_untrusted",
             CoreError::Lan(_) => "lan_failed",
+            CoreError::ShareOff => "share_off",
+            CoreError::ShareNoDevice => "share_no_device",
+            CoreError::ShareEmpty => "share_empty",
+            CoreError::ShareTooLarge => "share_too_large",
+            CoreError::ShareOutdated => "share_outdated",
+            CoreError::ShareRefused => "share_refused",
+            CoreError::SharePeerOff => "share_peer_off",
+            CoreError::ShareClipOff => "share_clip_off",
+            CoreError::ShareInterrupted => "share_interrupted",
+            CoreError::ShareGone => "share_gone",
             CoreError::InvalidBypass(_) => "bypass_invalid",
             CoreError::SmartOff => "smart_off",
             CoreError::SmartNeedsRule => "smart_needs_rule",

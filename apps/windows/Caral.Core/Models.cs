@@ -5,7 +5,7 @@ using Caral.Ffi;
 
 namespace Caral.Core;
 
-public enum Tab { Home, Nodes, Subscriptions, Rules, Connections, Settings }
+public enum Tab { Home, Nodes, Subscriptions, Rules, Connections, Share, Settings }
 
 public enum AppearancePref { System, Light, Dark }
 

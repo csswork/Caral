@@ -10,7 +10,7 @@ struct MainView: View {
         HStack(spacing: 0) {
             Sidebar()
             Group {
-                if model.profiles.isEmpty {
+                if model.profiles.isEmpty, model.tab != .share { // 互传与代理无关，没有订阅也能用
                     WelcomeView()
                 } else {
                     ScrollView {
@@ -48,6 +48,7 @@ struct MainView: View {
         case .subscriptions: SubscriptionsView()
         case .rules: RoutingView()
         case .connections: ConnectionsView()
+        case .share: ShareView()
         case .hosts: HostsView()
         case .settings: SettingsView()
         }
@@ -72,6 +73,7 @@ private struct Sidebar: View {
             NavItem(tab: .rules, title: L("nav.rules"), icon: .split)
             NavItem(tab: .connections, title: L("nav.connections"), icon: .activity)
             NavItem(tab: .subscriptions, title: L("nav.subscriptions"), icon: .layers)
+            NavItem(tab: .share, title: L("nav.share"), icon: .send)
             NavItem(tab: .hosts, title: L("nav.hosts"), icon: .server)
             NavItem(tab: .settings, title: L("nav.settings"), icon: .sliders)
 

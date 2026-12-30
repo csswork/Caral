@@ -296,3 +296,56 @@ public sealed class EngineTests : IDisposable
         Assert.DoesNotContain(Prefs.Load(Path.Combine(_dir, "ui.json")).Sites!, s => s.Url == "https://example.com");
     }
 }
+
+/// <summary>互传：设置读写、没有设备时的提示、记录行的文字，以及退出时接收线程能结束。</summary>
+public sealed class ShareTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("caral-share-").FullName;
+
+    public ShareTests() => Localizer.Load(
+        [Path.Combine(AppContext.BaseDirectory, "i18n"), Path.Combine(AppContext.BaseDirectory, "i18n-windows")], "zh-Hans");
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task TogglesAndReportsMissingDevices()
+    {
+        using var m = new AppModel(new CaralEngine(_dir, null), new Prefs());
+        await m.RefreshShare();
+        Assert.True(m.Share!.Enabled);
+        Assert.False(m.Share.Clipboard);
+        Assert.False(m.HasPairedDevice);
+        await m.SetShareClipboard(true);
+        await m.RefreshShare();
+        Assert.True(m.Share.Clipboard);
+        Assert.False(m.ClipboardSyncOn, "局域网同步没开时不监视剪贴板");
+
+        Assert.False(await m.SendShare(ShareContent.OfText("x")));
+        Assert.Equal(L.T("error.lan_disabled"), m.Message);
+        Assert.False(await m.SyncClipboard(ShareContent.OfText("x")));
+        m.Shutdown();
+    }
+
+    [Fact]
+    public async Task ReceiverStopsWhenAppQuits()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var e = new CaralEngine(_dir, null);
+        var t = Task.Run(() => e.ShareWait(60_000), token);
+        await Task.Delay(100, token);
+        e.Shutdown();
+        Assert.Null(await t.WaitAsync(TimeSpan.FromSeconds(5), token));
+    }
+
+    [Fact]
+    public void DescribesItems()
+    {
+        var files = new ShareItemInfo("1", ShareKind.Files, false, true, "", ["a", "b"], ["a.txt", "b"], 3, 1000, 0,
+            [new ShareTransferInfo("d", "Mac", ShareState.Failed, 0, "share_gone", "")]);
+        Assert.Equal("a.txt 等 2 项", AppModel.TitleOf(files));
+        Assert.Equal("hi", AppModel.TitleOf(files with { Kind = ShareKind.Text, Text = " hi\n" }));
+    }
+}

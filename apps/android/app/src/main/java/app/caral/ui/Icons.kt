@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.Dp
  * 界面图标：24×24 网格、1.5 描边、圆头圆角。路径数据由 macOS 版 Icons.swift 原样转换而来
  * （改动图标时两边一起改）。
  */
-enum class IconName { POWER, GLOBE, LAYERS, SLIDERS, ARROW_DOWN, ARROW_UP, ARROW_RIGHT, SPLIT, MONITOR, ROUTE, CHIP, CHEVRON_RIGHT, CHECK, CHECK_CIRCLE, CIRCLE, GAUGE, SEARCH, LINK, CLIPBOARD, REFRESH, MORE, SERVER, CLOCK, SYNC, DRIVE, DOWNLOAD, INFO, CLOSE, TERMINAL, FOLDER, HASH, WIFI, BOLT, SHIELD, SHIELD_CHECK, KEY, TRASH, LOCK, MENUBAR, WINDOW, SUN, MOON, CONTRAST, PLUS, ACTIVITY, SIGNAL, LIST_ROWS, GRID, FILTER, SPARKLES, EYE, EYE_OFF }
+enum class IconName { POWER, GLOBE, LAYERS, SLIDERS, ARROW_DOWN, ARROW_UP, ARROW_RIGHT, SPLIT, MONITOR, ROUTE, CHIP, CHEVRON_RIGHT, CHECK, CHECK_CIRCLE, CIRCLE, GAUGE, SEARCH, LINK, CLIPBOARD, REFRESH, MORE, SERVER, CLOCK, SYNC, DRIVE, DOWNLOAD, INFO, CLOSE, TERMINAL, FOLDER, HASH, WIFI, BOLT, SHIELD, SHIELD_CHECK, KEY, TRASH, LOCK, MENUBAR, WINDOW, SUN, MOON, CONTRAST, PLUS, ACTIVITY, SIGNAL, LIST_ROWS, GRID, FILTER, SPARKLES, EYE, EYE_OFF, SEND, FILE, IMAGE }
 
 private class IconPart(val d: String, val fill: Boolean = false)
 
@@ -83,6 +83,9 @@ private fun parts(name: IconName): List<IconPart> = when (name) {
         IconName.SUN -> listOf(circle(12, 12, 3.75), p("M12 3v1.75M12 19.25V21M3 12h1.75M19.25 12H21M5.64 5.64l1.24 1.24M17.12 17.12l1.24 1.24M5.64 18.36l1.24-1.24M17.12 6.88l1.24-1.24"))
         IconName.MOON -> listOf(p("M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"))
         IconName.CONTRAST -> listOf(circle(12, 12, 8.75), p("M12 3.25a8.75 8.75 0 0 1 0 17.5z", fill = true))
+        IconName.SEND -> listOf(p("M20.25 3.75 10.5 13.5"), p("M20.25 3.75 14.25 20.25 10.5 13.5 3.75 9.75z"))
+        IconName.FILE -> listOf(p("M13.5 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.5z"), p("M13.5 3.5v5h5"))
+        IconName.IMAGE -> listOf(rrect(3.5, 4.5, 17, 15, 2.5), circle(8.75, 9.5, 1.5), p("M4 17l4.5-4 3.5 3 3-2.5 5 4"))
         IconName.PLUS -> listOf(p("M12 5v14"), p("M5 12h14"))
         IconName.ACTIVITY -> listOf(p("M3.5 12h3.25l2.5-6 5.5 12 2.5-6h3.25"))
         IconName.LIST_ROWS -> listOf(circle(5, 6.5, 1.25, fill = true), circle(5, 12, 1.25, fill = true), circle(5, 17.5, 1.25, fill = true), p("M9 6.5h11M9 12h11M9 17.5h11"))

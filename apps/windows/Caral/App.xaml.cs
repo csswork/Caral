@@ -14,6 +14,9 @@ public partial class App : Application
     private TrayIcon? _tray;
     private DispatcherQueue? _ui;
 
+    /// <summary>剪贴板同步；界面启动后才有。</summary>
+    public ClipboardSync? Clipboard { get; private set; }
+
     /// <summary>真正退出（托盘「退出」）时为 true；否则关闭窗口只是隐藏到通知区域。</summary>
     public bool Quitting { get; private set; }
 
@@ -53,6 +56,13 @@ public partial class App : Application
         // 开机自启动时带 --hidden：只在通知区域运行，不弹出窗口
         if (!_args.Contains(Startup.HiddenArg)) _window.Activate();
 
+        Clipboard = new ClipboardSync(Model);
+        // 窗口关着（只在通知区域运行）时收到内容，用系统通知提示
+        Model.ShareArrived += text =>
+        {
+            if (_window?.AppWindow.IsVisible != true) _tray?.Notify(text);
+        };
+        Model.StartShareReceiver(Ui.DownloadsFolder());
         Model.StartTicking();
         _ = Model.AutoConnect();
     }

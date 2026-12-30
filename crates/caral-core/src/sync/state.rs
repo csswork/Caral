@@ -133,30 +133,28 @@ impl SyncState {
     }
 
     pub fn seal(&self, key: &[u8; 32]) -> Vec<u8> {
-        let mut nonce = [0u8; 24];
-        getrandom::fill(&mut nonce).expect("系统随机数不可用");
-        let cipher = XChaCha20Poly1305::new(key.into());
-        let plain = serde_json::to_vec(self).unwrap_or_default();
-        let mut out = nonce.to_vec();
-        out.extend(
-            cipher
-                .encrypt(XNonce::from_slice(&nonce), Payload { msg: &plain, aad: STATE_AAD })
-                .expect("加密失败"),
-        );
-        out
+        seal_bytes(&serde_json::to_vec(self).unwrap_or_default(), key, STATE_AAD)
     }
 
     /// 解不开（密钥丢失、文件损坏或被改动）时返回 None。
     pub fn open(data: &[u8], key: &[u8; 32]) -> Option<SyncState> {
-        if data.len() < 24 {
-            return None;
-        }
-        let cipher = XChaCha20Poly1305::new(key.into());
-        let plain = cipher
-            .decrypt(XNonce::from_slice(&data[..24]), Payload { msg: &data[24..], aad: STATE_AAD })
-            .ok()?;
-        serde_json::from_slice(&plain).ok()
+        serde_json::from_slice(&open_bytes(data, key, STATE_AAD)?).ok()
     }
+}
+
+/// 用本机密钥加密要落盘的内容；`aad` 标明用途，不同用途的文件不能互换。
+pub fn seal_bytes(plain: &[u8], key: &[u8; 32], aad: &[u8]) -> Vec<u8> {
+    let mut nonce = [0u8; 24];
+    getrandom::fill(&mut nonce).expect("系统随机数不可用");
+    let cipher = XChaCha20Poly1305::new(key.into());
+    let mut out = nonce.to_vec();
+    out.extend(cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: plain, aad }).expect("加密失败"));
+    out
+}
+
+pub fn open_bytes(data: &[u8], key: &[u8; 32], aad: &[u8]) -> Option<Vec<u8>> {
+    let (nonce, body) = data.split_at_checked(24)?;
+    XChaCha20Poly1305::new(key.into()).decrypt(XNonce::from_slice(nonce), Payload { msg: body, aad }).ok()
 }
 
 #[cfg(test)]

@@ -221,7 +221,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         try
         {
             var wantConnections = Tab == Tab.Connections;
-            var wantLan = LanInfo?.Enabled == true || Tab == Tab.Settings;
+            var wantLan = LanInfo?.Enabled == true || Tab is Tab.Settings or Tab.Share;
+            if (wantLan) _ = RefreshShare();
             var (s, t, c, lan, generation) = await Task.Run(() =>
             {
                 engine.SetNetwork(NetworkIdentity.Current()); // 没变时核心不做任何事
@@ -722,6 +723,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         LanInfo = info;
         _lanGeneration = info.Generation;
         OnPropertyChanged(nameof(LanDeviceRows));
+        OnPropertyChanged(nameof(ClipboardSyncOn));
         // 其他设备的改动应用到了本机：重新读取订阅、规则等
         if (gen is not null && gen != info.Generation)
         {

@@ -50,7 +50,7 @@ let trafficHistorySeconds = 300
 final class AppModel {
     static let shared = AppModel()
 
-    enum Tab: Hashable { case home, nodes, rules, connections, subscriptions, hosts, settings }
+    enum Tab: Hashable { case home, nodes, rules, connections, subscriptions, share, hosts, settings }
 
     var tab: Tab = .home
     /// 核心状态，每秒读一次。运行时长每秒都变，单独放在 `uptime`（这里的 `uptimeSecs` 恒为 0）：
@@ -184,6 +184,13 @@ final class AppModel {
     /// 正在由本机发起配对或同步的设备
     var lanBusy: Set<String> = []
     private var lanGeneration: UInt64?
+    /// 互传的设置与记录
+    var share: ShareInfo?
+    private var shareGeneration: UInt64?
+    /// 发给哪台设备；nil 表示所有在线的已配对设备
+    var shareTarget: String?
+    /// macOS 不允许自动读取剪贴板（见 `Clipboard.blocked`）
+    var clipboardBlocked = false
     /// 开发截图时固定示例状态，不被后台刷新覆盖
     var lanFrozen = false
     /// README 截图时为 true：界面只显示 `Demo` 里的示例数据，不再调用核心
@@ -220,6 +227,7 @@ final class AppModel {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             Task { @MainActor in AppModel.shared.tick() }
         }
+        startShareReceiver()
     }
 
     func applyAppearance() {
@@ -301,11 +309,13 @@ final class AppModel {
     }
 
     private func tick() {
+        pollClipboard()
         guard !ticking else { return }
         ticking = true
         let wantConnections = tab == .connections
         // 局域网同步开着，或在设置页时，跟进同步状态（其他设备的改动会在这里被发现）
-        let wantLan = lanInfo?.enabled == true || tab == .settings
+        let wantLan = lanInfo?.enabled == true || tab == .settings || tab == .share
+        if wantLan { refreshShare() }
         perform({ ($0.status(), $0.traffic(), wantConnections ? $0.connections() : nil, wantLan ? $0.lanInfo() : nil, AppModel.smartTick($0)) }) { s, t, c, lan, generation in
             let wasConnected = self.connected
             self.status = s
@@ -798,6 +808,153 @@ final class AppModel {
 
     func unpairLan(_ id: String) {
         perform({ try $0.lanUnpair(deviceId: id) }) { self.refreshLan() }
+    }
+
+    // MARK: - 互传
+
+    /// 在线的已配对设备（可以发送的目标）
+    var shareDevices: [LanDeviceInfo] { lanInfo?.devices.filter { $0.paired && $0.online } ?? [] }
+
+    /// 记录、设置或进度有变化时才重新读取。
+    func refreshShare() {
+        let known = shareGeneration
+        perform({ e -> (UInt64, ShareInfo)? in
+            let g = e.shareGeneration()
+            return g == known ? nil : (g, e.shareInfo())
+        }) { r in
+            guard let (g, info) = r else { return }
+            self.shareGeneration = g
+            self.share = info
+        }
+    }
+
+    /// 后台线程一直等着收新内容，收到立即处理。
+    private func startShareReceiver() {
+        guard let engine else { return }
+        engine.shareSetDownloadDir(dir: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path)
+        let t = Thread {
+            while let items = engine.shareWait(timeoutMs: 60_000) {
+                if items.isEmpty { continue }
+                Task { @MainActor in items.forEach(AppModel.shared.received) }
+            }
+        }
+        t.name = "caral-share"
+        t.start()
+    }
+
+    private func received(_ item: ShareItemInfo) {
+        refreshShare()
+        if item.clipboard {
+            Clipboard.write(kind: item.kind, text: item.text, paths: item.paths)
+            return
+        }
+        let from = item.transfers.first?.deviceName ?? ""
+        if item.kind == .text {
+            message = L("share.got_text", from)
+        } else {
+            message = L("share.got_files", from, item.title)
+            // 让程序坞里的「下载」弹跳一下，与浏览器下载完成时相同
+            for p in item.paths {
+                DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: p)
+            }
+        }
+        if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+    }
+
+    /// 每秒检查一次本机剪贴板（没变化时只比较一个计数）。
+    private func pollClipboard() {
+        guard !frozen, lanInfo?.enabled == true, let s = share, s.enabled, s.clipboard else { return }
+        let blocked = Clipboard.blocked
+        if clipboardBlocked != blocked { clipboardBlocked = blocked }
+        guard let content = Clipboard.poll() else { return }
+        let name = imageName()
+        // 自动同步失败不打扰用户，核心会记进日志
+        performQuietly { e in
+            switch content {
+            case .text(let s): _ = try e.shareClipText(text: s)
+            case .files(let paths): _ = try e.shareClipFiles(paths: paths, image: false)
+            case .image(let data):
+                if let p = try e.stageImage(data, name: name) { _ = try e.shareClipFiles(paths: [p], image: true) }
+            }
+        }
+    }
+
+    private func performQuietly(_ work: @escaping (CaralEngine) throws -> Void) {
+        guard let engine else { return }
+        Task.detached { try? work(engine) }
+    }
+
+    private func imageName() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return L("share.image_name", f.string(from: Date()))
+    }
+
+    func setShareEnabled(_ on: Bool) {
+        perform({ try $0.shareSetEnabled(on: on) }) { self.refreshShare() }
+    }
+
+    func setShareClipboard(_ on: Bool) {
+        Clipboard.markSeen()
+        if on {
+            // 主动读一次：macOS 只有在 App 读过剪贴板之后，才会把它列进「从其他 App 粘贴」的设置里
+            if !Clipboard.blocked { _ = Clipboard.read() }
+            clipboardBlocked = Clipboard.blocked
+        }
+        perform({ try $0.shareSetClipboard(on: on) }) { self.refreshShare() }
+    }
+
+    /// 实际发送的目标：选中的设备已不在线时发给所有在线设备会出人意料，所以照样发给它，由核心报错。
+    func shareText(_ text: String, then: @escaping @MainActor () -> Void) {
+        let to = shareTarget
+        perform({ try $0.shareSendText(text: text, target: to) }) { self.refreshShare(); then() }
+    }
+
+    func shareFiles(_ paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let to = shareTarget
+        perform({ try $0.shareSendFiles(paths: paths, image: false, target: to) }) { self.refreshShare() }
+    }
+
+    func shareClipboardNow() {
+        guard let content = Clipboard.read() else {
+            message = L("share.clipboard_empty")
+            return
+        }
+        switch content {
+        case .text(let s): shareText(s) {}
+        case .files(let paths): shareFiles(paths)
+        case .image(let data):
+            let (to, name) = (shareTarget, imageName())
+            perform({ e in
+                if let p = try e.stageImage(data, name: name) { try e.shareSendFiles(paths: [p], image: true, target: to) }
+            }) { self.refreshShare() }
+        }
+    }
+
+    func resendShare(_ id: String, to device: String?) {
+        perform({ try $0.shareResend(id: id, target: device) }) { self.refreshShare() }
+    }
+
+    func removeShare(_ id: String) {
+        perform({ $0.shareRemove(id: id) }) { self.refreshShare() }
+    }
+
+    func clearShare() {
+        perform({ $0.shareClear() }) { self.refreshShare() }
+    }
+
+    /// 把一条记录的内容放到剪贴板。
+    func copyShare(_ item: ShareItemInfo, then: @escaping @MainActor () -> Void) {
+        perform({ $0.shareText(id: item.id) }) { text in
+            if Clipboard.write(kind: item.kind, text: text, paths: item.paths) { then() } else { self.message = L("share.file_missing") }
+        }
+    }
+
+    func revealShare(_ item: ShareItemInfo) {
+        let urls = item.paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+        if urls.isEmpty { message = L("share.file_missing") } else { NSWorkspace.shared.activateFileViewerSelecting(urls) }
     }
 
     // MARK: - hosts

@@ -1,6 +1,7 @@
 package app.caral
 
 import android.Manifest
+import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -45,6 +46,7 @@ import app.caral.screens.HomeScreen
 import app.caral.screens.NodesScreen
 import app.caral.screens.RoutingScreen
 import app.caral.screens.SettingsScreen
+import app.caral.screens.ShareScreen
 import app.caral.screens.SubscriptionsScreen
 import app.caral.screens.WelcomeScreen
 import app.caral.ui.AppearancePref
@@ -69,6 +71,26 @@ class MainActivity : ComponentActivity() {
         AppModel.setVisible(true)
     }
 
+    /** 只有获得焦点时系统才允许读取剪贴板：回到 Caral 时把刚复制的内容发出去。 */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        AppModel.focused = hasFocus
+        if (hasFocus) AppModel.syncClipboard()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** 从其他应用分享来的内容，或点了「收到文件」的通知。 */
+    private fun handle(intent: Intent) {
+        when (intent.action) {
+            ShareBridge.ACTION_OPEN -> AppModel.tab = Tab.SHARE
+            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> AppModel.receiveIntent(intent)
+        }
+    }
+
     override fun onStop() {
         AppModel.setVisible(false)
         super.onStop()
@@ -76,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handle(intent) // 旋转屏幕等重建时不重复处理
         // 调试版截图：am start … --es demo home --es lang en --es look LIGHT
         val demo = if (BuildConfig.DEBUG) intent.getStringExtra("demo") else null
         setContent {
@@ -102,7 +125,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 底部导航的入口（连接记录从首页、规则页进入，与 macOS 侧栏的七项对应）。 */
+/** 底部导航的入口（连接记录、互传从首页进入，设置里也能进互传；其余与 macOS 侧栏对应）。 */
 private val bottomTabs = listOf(
     Tab.HOME to (IconName.POWER to "nav.home"),
     Tab.NODES to (IconName.GLOBE to "nav.nodes"),
@@ -143,7 +166,7 @@ private fun Root() {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
-                if (m.settingsLoaded && m.profiles.isEmpty() && m.tab != Tab.SETTINGS) {
+                if (m.settingsLoaded && m.profiles.isEmpty() && m.tab != Tab.SETTINGS && m.tab != Tab.SHARE) {
                     WelcomeScreen()
                 } else {
                     when (m.tab) {
@@ -152,6 +175,7 @@ private fun Root() {
                         Tab.SUBSCRIPTIONS -> SubscriptionsScreen()
                         Tab.RULES -> RoutingScreen()
                         Tab.CONNECTIONS -> ConnectionsScreen()
+                        Tab.SHARE -> ShareScreen()
                         Tab.SETTINGS -> SettingsScreen()
                     }
                 }
@@ -179,7 +203,7 @@ private fun Root() {
 @Composable
 private fun BottomBar() {
     val c = Theme.colors
-    val current = if (AppModel.tab == Tab.CONNECTIONS) Tab.HOME else AppModel.tab
+    val current = if (AppModel.tab == Tab.CONNECTIONS || AppModel.tab == Tab.SHARE) Tab.HOME else AppModel.tab
     Column(Modifier.fillMaxWidth().background(c.sidebar).navigationBarsPadding()) {
         RowDivider()
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {

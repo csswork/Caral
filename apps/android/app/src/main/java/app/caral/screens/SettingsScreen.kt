@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.caral.AppModel
 import app.caral.BuildConfig
+import app.caral.Tab
 import app.caral.ui.AppearancePref
 import app.caral.ui.Card
 import app.caral.ui.DarkColors
@@ -263,6 +264,15 @@ private fun LanSyncSection() {
             info.devices.forEachIndexed { i, d ->
                 DeviceRow(d, onPair = { enterHint = null; pairing = d }, onSync = { m.syncLan(d.id) }, onUnpair = { unpairing = d })
                 if (i != info.devices.lastIndex) RowDivider(Space.xl)
+            }
+            RowDivider()
+            Row(Modifier.fillMaxWidth().clickable { m.tab = Tab.SHARE }.padding(horizontal = Space.xl, vertical = Space.l), verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(IconName.SEND, c.text2, c.inset)
+                Column(Modifier.weight(1f).padding(horizontal = Space.l)) {
+                    Text(L("share.title"), fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = c.text)
+                    Text(L("share.subtitle"), fontSize = FontSize.footnote, color = c.text3, modifier = Modifier.padding(top = 2.dp))
+                }
+                Icon(IconName.CHEVRON_RIGHT, IconSize.s, c.text3)
             }
             RowDivider()
             ToggleRow(IconName.KEY, L("lan.share_ai_key"), L("lan.share_ai_key_hint"), info.shareAiKey) { m.setLanShareAiKey(it) }

@@ -177,6 +177,7 @@ public sealed partial class MainWindow : Window
         (Tab.Rules, "nav.rules", "split"),
         (Tab.Connections, "nav.connections", "activity"),
         (Tab.Subscriptions, "nav.subscriptions", "layers"),
+        (Tab.Share, "nav.share", "send"),
         (Tab.Settings, "nav.settings", "sliders"),
     ];
 
@@ -258,13 +259,14 @@ public sealed partial class MainWindow : Window
     public void Navigate(Tab tab, bool force = false)
     {
         Model.Tab = tab;
-        Type page = !Model.HasProfiles && tab is not Tab.Settings ? typeof(WelcomePage) : tab switch
+        Type page = !Model.HasProfiles && tab is not (Tab.Settings or Tab.Share) ? typeof(WelcomePage) : tab switch
         {
             Tab.Home => typeof(HomePage),
             Tab.Nodes => typeof(NodesPage),
             Tab.Subscriptions => typeof(SubscriptionsPage),
             Tab.Rules => typeof(RoutingPage),
             Tab.Connections => typeof(ConnectionsPage),
+            Tab.Share => typeof(SharePage),
             _ => typeof(SettingsPage),
         };
         UpdateNav();

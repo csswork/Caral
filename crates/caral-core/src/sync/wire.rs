@@ -4,6 +4,7 @@
 //!   网络上的旁观者拿到全部报文也无法离线猜出配对码；猜错会让握手失败，配对码随即作废。
 //!   握手过程中双方交换长期设备公钥，配对成功后各自记住对方。
 //! - 同步：Noise XX，双方出示设备公钥，只与已配对的设备继续通信。
+//! - 互传（文字、图片、文件、剪贴板）：与同步相同的握手，用途标记不同。
 //!
 //! 报文格式：TCP 上依次是 7 字节开头（魔数 + 模式），之后每帧为 2 字节长度 + 内容。
 //! 应用消息可能超过单个 Noise 消息的上限，按块加密，每块首字节标记是否为最后一块。
@@ -18,11 +19,14 @@ const MAGIC: &[u8; 6] = b"CARAL1";
 pub const MODE_PAIR: u8 = b'P';
 /// 连接用途：同步
 pub const MODE_SYNC: u8 = b'S';
+/// 连接用途：互传。旧版本不认识这个标记，会直接断开
+pub const MODE_SHARE: u8 = b'X';
 
 const NOISE_PAIR: &str = "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s";
 const NOISE_SYNC: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 const PROLOGUE_PAIR: &[u8] = b"caral-lan-pair-v1";
 const PROLOGUE_SYNC: &[u8] = b"caral-lan-sync-v1";
+const PROLOGUE_SHARE: &[u8] = b"caral-lan-share-v1";
 const SPAKE_ID_A: &[u8] = b"caral-pair-initiator";
 const SPAKE_ID_B: &[u8] = b"caral-pair-responder";
 
@@ -68,8 +72,11 @@ impl Keypair {
 
 fn write_frame(s: &mut impl Write, b: &[u8]) -> WResult<()> {
     let len = u16::try_from(b.len()).map_err(|_| WireError::Protocol)?;
-    s.write_all(&len.to_be_bytes())?;
-    s.write_all(b)?;
+    // 长度和内容一次写出：分两次写会多出一个 2 字节的小包
+    let mut frame = Vec::with_capacity(b.len() + 2);
+    frame.extend_from_slice(&len.to_be_bytes());
+    frame.extend_from_slice(b);
+    s.write_all(&frame)?;
     s.flush()?;
     Ok(())
 }
@@ -93,7 +100,7 @@ fn write_intro(s: &mut impl Write, mode: u8) -> WResult<()> {
 pub fn read_intro(s: &mut impl Read) -> WResult<u8> {
     let mut b = [0u8; 7];
     s.read_exact(&mut b)?;
-    if &b[..6] != MAGIC || !matches!(b[6], MODE_PAIR | MODE_SYNC) {
+    if &b[..6] != MAGIC || !matches!(b[6], MODE_PAIR | MODE_SYNC | MODE_SHARE) {
         return Err(WireError::Protocol);
     }
     Ok(b[6])
@@ -215,20 +222,38 @@ pub fn pair_responder<S: Read + Write>(mut s: S, me: &Keypair, code: &str) -> WR
 }
 
 /// 发起同步。调用方需核对 [`Channel::remote_static`] 是预期的设备。
-pub fn sync_initiator<S: Read + Write>(mut s: S, me: &Keypair) -> WResult<Channel<S>> {
-    write_intro(&mut s, MODE_SYNC)?;
+pub fn sync_initiator<S: Read + Write>(s: S, me: &Keypair) -> WResult<Channel<S>> {
+    initiator(s, me, MODE_SYNC, PROLOGUE_SYNC)
+}
+
+/// 发起互传。与同步一样，调用方需核对对方是预期的设备。
+pub fn share_initiator<S: Read + Write>(s: S, me: &Keypair) -> WResult<Channel<S>> {
+    initiator(s, me, MODE_SHARE, PROLOGUE_SHARE)
+}
+
+fn initiator<S: Read + Write>(mut s: S, me: &Keypair, mode: u8, prologue: &[u8]) -> WResult<Channel<S>> {
+    write_intro(&mut s, mode)?;
     let hs = Builder::new(NOISE_SYNC.parse()?)
         .local_private_key(&me.private)?
-        .prologue(PROLOGUE_SYNC)?
+        .prologue(prologue)?
         .build_initiator()?;
     handshake(s, hs)
 }
 
 /// 接受同步，连接开头已由调用方读过。调用方需核对对方是已配对的设备。
 pub fn sync_responder<S: Read + Write>(s: S, me: &Keypair) -> WResult<Channel<S>> {
+    responder(s, me, PROLOGUE_SYNC)
+}
+
+/// 接受互传，要求同 [`sync_responder`]。
+pub fn share_responder<S: Read + Write>(s: S, me: &Keypair) -> WResult<Channel<S>> {
+    responder(s, me, PROLOGUE_SHARE)
+}
+
+fn responder<S: Read + Write>(s: S, me: &Keypair, prologue: &[u8]) -> WResult<Channel<S>> {
     let hs = Builder::new(NOISE_SYNC.parse()?)
         .local_private_key(&me.private)?
-        .prologue(PROLOGUE_SYNC)?
+        .prologue(prologue)?
         .build_responder()?;
     handshake(s, hs)
 }

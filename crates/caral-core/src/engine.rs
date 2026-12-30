@@ -352,6 +352,10 @@ pub struct Engine {
     guard: Arc<GuardState>,
     /// 局域网同步的运行状态
     lan: Mutex<lan::Runtime>,
+    /// 局域网互传的记录与设置
+    share: Mutex<share::Runtime>,
+    /// 收到新内容时唤醒等待的界面线程
+    share_cv: std::sync::Condvar,
     /// 智能选路：测速的运行状态与历史
     smart: Arc<smart::Runtime>,
     /// 同步会话互斥（对账、合并、应用一次只做一份）
@@ -402,6 +406,10 @@ mod merge;
 #[path = "engine_lan.rs"]
 mod lan;
 pub use lan::{LanDevice, LanInfo};
+
+#[path = "engine_share.rs"]
+mod share;
+pub use share::{ShareInfo, ShareItem, ShareKind, ShareState, ShareTransfer};
 
 /// AI 判断结果的缓存文件（数据目录下）
 const AI_CACHE: &str = "ai-cache.json";
@@ -526,6 +534,7 @@ impl Engine {
             .unwrap_or_default();
 
         let lan = lan::Runtime::load(&paths.root);
+        let share = share::Runtime::load(&paths.root);
         let hosts: crate::hosts::HostsDoc = std::fs::read(paths.root.join(hosts_ui::HOSTS_FILE))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -576,6 +585,8 @@ impl Engine {
             fallback_path,
             guard: Arc::default(),
             lan: Mutex::new(lan),
+            share: Mutex::new(share),
+            share_cv: std::sync::Condvar::new(),
             smart,
             lan_op: Mutex::new(()),
             rt,
@@ -1738,6 +1749,7 @@ impl Engine {
 
     /// 退出 App 前调用：断开并恢复系统代理。
     pub fn shutdown(&self) {
+        self.share_close();
         self.lan_stop();
         let mut g = self.lock();
         Self::teardown(&mut g, "App 退出");

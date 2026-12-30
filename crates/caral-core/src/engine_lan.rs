@@ -172,6 +172,14 @@ struct SyncMsg {
     entries: Entries,
 }
 
+/// 连到一台已配对设备所需的信息
+pub(super) struct Route {
+    pub addrs: Vec<SocketAddr>,
+    /// 对方的设备公钥（十六进制）
+    pub public_key: String,
+    pub my_port: u16,
+}
+
 /// 本机当前数据及其范围
 struct Local {
     items: Items,
@@ -191,14 +199,14 @@ impl Local {
     }
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or_default()
 }
 
-fn hex(b: &[u8]) -> String {
+pub(super) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -240,7 +248,7 @@ fn pairing_code() -> String {
     }
 }
 
-fn connect_any(addrs: &[SocketAddr]) -> Result<TcpStream> {
+pub(super) fn connect_any(addrs: &[SocketAddr]) -> Result<TcpStream> {
     for a in addrs {
         if let Ok(s) = TcpStream::connect_timeout(a, CONNECT_TIMEOUT) {
             let _ = s.set_read_timeout(Some(Duration::from_secs(30)));
@@ -251,7 +259,7 @@ fn connect_any(addrs: &[SocketAddr]) -> Result<TcpStream> {
     Err(CoreError::LanOffline)
 }
 
-fn wire_err(e: WireError) -> CoreError {
+pub(super) fn wire_err(e: WireError) -> CoreError {
     match e {
         WireError::Io(_) => CoreError::LanOffline,
         e => CoreError::Lan(e.to_string()),
@@ -264,7 +272,7 @@ impl Engine {
     }
 
     /// 设备密钥：首次使用时生成，私钥只存钥匙串。
-    fn lan_keys(&self) -> Result<Keypair> {
+    pub(super) fn lan_keys(&self) -> Result<Keypair> {
         if let Some(k) = self.lan().keys.clone() {
             return Ok(k);
         }
@@ -286,7 +294,7 @@ impl Engine {
         Ok(keys)
     }
 
-    fn lan_state_key(&self) -> Result<[u8; 32]> {
+    pub(super) fn lan_state_key(&self) -> Result<[u8; 32]> {
         let g = self.lock();
         if let Some(k) = g.lan_secrets.get(KEY_STATE)?.and_then(|s| unhex(&s)).and_then(|v| <[u8; 32]>::try_from(v).ok()) {
             return Ok(k);
@@ -295,6 +303,38 @@ impl Engine {
         getrandom::fill(&mut k).map_err(|e| CoreError::Lan(e.to_string()))?;
         g.lan_secrets.set(KEY_STATE, &hex(&k))?;
         Ok(k)
+    }
+
+    pub(super) fn lan_running(&self) -> bool {
+        self.lan().service.is_some()
+    }
+
+    /// 在线的已配对设备：(ID, 名字)
+    pub(super) fn lan_online_peers(&self) -> Result<Vec<(String, String)>> {
+        let l = self.lan();
+        if l.service.is_none() {
+            return Err(CoreError::LanDisabled);
+        }
+        Ok(l.config.peers.iter().filter_map(|p| l.nearby.get(&p.id).map(|n| (p.id.clone(), n.name.clone()))).collect())
+    }
+
+    pub(super) fn lan_route(&self, id: &str) -> Result<Route> {
+        let l = self.lan();
+        let my_port = l.service.as_ref().ok_or(CoreError::LanDisabled)?.port;
+        let public_key = l.peer(id).ok_or(CoreError::LanUnknownDevice)?.public_key.clone();
+        let addrs = l.nearby.get(id).map(|n| n.addrs.clone()).ok_or(CoreError::LanOffline)?;
+        Ok(Route { addrs, public_key, my_port })
+    }
+
+    /// 对方主动连进来时记下它的地址：对方的 mDNS 广播可能还没收到。
+    fn lan_learn_addr(&self, peer: &Peer, ip: Option<std::net::IpAddr>, port: u16) {
+        let Some(ip) = ip.filter(|_| port != 0) else { return };
+        let mut l = self.lan();
+        let n = l.nearby.entry(peer.id.clone()).or_insert(Nearby { name: peer.name.clone(), addrs: vec![] });
+        let a = SocketAddr::new(ip, port);
+        if !n.addrs.contains(&a) {
+            n.addrs.insert(0, a);
+        }
     }
 
     /// 读取同步状态。解不开（密钥丢失或文件损坏）时从空状态开始，下次同步会从对方补齐。
@@ -436,6 +476,7 @@ impl Engine {
             l.ticker_stop = Some(stop.clone());
         }
         Self::spawn_lan_ticker(Arc::downgrade(self), stop);
+        self.share_load();
         Ok(())
     }
 
@@ -695,11 +736,19 @@ impl Engine {
             return;
         }
 
-        let Ok(mut ch) = wire::sync_responder(s, &keys) else { return };
+        let share = mode == wire::MODE_SHARE;
+        let _ = s.set_nodelay(true);
+        let Ok(mut ch) = (if share { wire::share_responder(s, &keys) } else { wire::sync_responder(s, &keys) }) else { return };
         let pk = hex(&ch.remote_static());
         let Some(peer) = self.lan().config.peers.iter().find(|p| p.public_key == pk).cloned() else {
             return; // 未配对的设备：直接断开
         };
+        if share {
+            if let Some(port) = self.share_accept(&mut ch, &peer.id, &peer.name) {
+                self.lan_learn_addr(&peer, peer_ip, port);
+            }
+            return;
+        }
         // 对方可能同时在向本机发起同步；等不到锁就放弃，稍后由定时任务重试
         let deadline = Instant::now() + Duration::from_secs(3);
         let op = loop {
@@ -713,15 +762,8 @@ impl Engine {
         let Some(_op) = op else { return };
         self.lan().syncing.insert(peer.id.clone());
         let r = self.lan_session(&mut ch, false, my_port);
-        if let (Ok(port), Some(ip)) = (&r, peer_ip)
-            && *port != 0
-        {
-            let mut l = self.lan();
-            let n = l.nearby.entry(peer.id.clone()).or_insert(Nearby { name: peer.name.clone(), addrs: vec![] });
-            let a = SocketAddr::new(ip, *port);
-            if !n.addrs.contains(&a) {
-                n.addrs.insert(0, a);
-            }
+        if let Ok(port) = &r {
+            self.lan_learn_addr(&peer, peer_ip, *port);
         }
         self.lan_finish(&peer.id, &r.map(|_| ()));
     }

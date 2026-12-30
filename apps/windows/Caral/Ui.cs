@@ -69,6 +69,20 @@ public static class Ui
         Clipboard.SetContent(p);
     }
 
+    /// <summary>用户的「下载」文件夹（可能被移到别的磁盘）。</summary>
+    public static string DownloadsFolder()
+    {
+        try
+        {
+            if (Windows.Storage.UserDataPaths.GetDefault().Downloads is { Length: > 0 } p) return p;
+        }
+        catch (Exception)
+        {
+            // 取不到时用默认位置
+        }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    }
+
     public static void OpenFolder(string path)
     {
         Directory.CreateDirectory(path);

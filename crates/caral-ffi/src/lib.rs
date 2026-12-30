@@ -3,6 +3,7 @@
 
 mod ads;
 mod routing;
+mod share;
 
 use std::sync::Arc;
 

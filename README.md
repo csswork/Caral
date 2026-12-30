@@ -176,6 +176,12 @@ Smart routing is off by default. Turn it on under **Routes → Smart routing**, 
 - Syncs subscriptions, manual rules and common settings. The AI API key syncs only if both devices turn it on.
 - Per-app settings from the Routing page do not sync yet.
 
+### Share
+
+- Send text, images, files and folders of any size straight to your paired devices over the same encrypted LAN connection. Received files go to Downloads.
+- Clipboard sync: copy on one device, paste on another. Works for text, images and files up to 100 MB. It is off by default and must be on for every device. Items marked confidential by password managers are never synced.
+- Android does not let apps read the clipboard in the background, so open Caral once after copying on the phone, or use Share → Caral from any app.
+
 ### macOS integration
 
 <table>
